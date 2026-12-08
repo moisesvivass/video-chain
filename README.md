@@ -59,7 +59,7 @@ Then, for each one: enable it in your settings file, run `videochain connect <pl
 
 To let Claude write the first drafts: `videochain connect claude` (stores your Anthropic key in the OS
 keyring) and set `writer = "claude"`. One request per video, with a few small frames, capped in size
-and in number per day. See [docs/setup/claude.md](docs/setup/claude.md).
+and in number per day. See [docs/setup/anthropic.md](docs/setup/anthropic.md).
 
 ## Scheduling
 
