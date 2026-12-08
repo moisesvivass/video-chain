@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
+from pathlib import Path
 
 from ..domain.models import Problem, PublishRequest
 from ..domain.ports import Clock, Platform
@@ -29,6 +30,11 @@ class HasProblems(ValueError):
     def __init__(self, problems: list[Problem]) -> None:
         super().__init__("; ".join(f"{p.field}: {p.message}" for p in problems))
         self.problems = problems
+
+
+def post_folder(work_dir: Path, post_id: int) -> Path:
+    """Where the chain keeps one post's working files (frames, a muted copy)."""
+    return work_dir / f"post-{post_id}"
 
 
 @dataclass(frozen=True)

@@ -8,8 +8,10 @@ import pytest
 from tests.fake_platform import STEPS, Crash, FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target
+from videochain.domain.digest import approval_digest
 from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.states import State
+from videochain.services.approve import approve
 from videochain.services.context import Context, Refused
 from videochain.services.publish import publish, reconcile, resolve, resume
 from videochain.services.tick import tick
@@ -162,3 +164,14 @@ def test_a_crash_at_any_step_never_uploads_twice(
         assert final is State.UNCERTAIN  # nothing saved: the chain cannot know, so it asks
     else:
         assert final in (State.PUBLISHED, State.VERIFIED)  # the saved session was resumed
+
+
+def test_approval_is_refused_if_the_target_changed_during_review(ctx: Context, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    shown = approval_digest(ctx.request_for(ctx.targets.get(target_id)))
+    ctx.targets.write_draft(
+        target_id, text="edited meanwhile", title="A title", tags=(), author="x", now=ctx.clock.now()
+    )
+    with pytest.raises(Refused, match="changed while you were reviewing"):
+        approve(ctx, target_id, shown_digest=shown)
+    assert ctx.targets.get(target_id).state is State.DRAFTED
