@@ -13,16 +13,19 @@ https://developers.tiktok.com/application/content-posting-api once the app works
 ## 1. Create the app
 
 1. Sign up at https://developers.tiktok.com and create an app (an individual developer account is fine).
-2. Fill in the app details. TikTok asks you to verify a Terms of Service URL, a Privacy Policy URL and a
-   website: pages you control (a simple personal site works).
-3. Add products:
-   - **Login Kit**: add the redirect URI `http://localhost:8765/callback`.
+2. Fill in the app details: a 1024x1024 icon, a Terms of Service URL, a Privacy Policy URL and a website.
+   TikTok checks these pages, so they must be pages you control (a simple personal site works).
+3. Platform: choose **Desktop**. Only a Desktop app may use an `http://localhost` redirect; a Web app must
+   use `https`.
+4. Add products:
+   - **Login Kit**: add the redirect URI `http://localhost:8765/callback`, exactly as written (no trailing
+     slash).
    - **Content Posting API**: turn on **Direct Post**.
-4. Scopes: `video.publish` and `video.list`.
-5. Copy the **Client key** and **Client secret**.
+5. Scopes: `video.publish` and `video.list`.
+6. Copy the **Client key** and **Client secret**.
 
 While the app is in review you can use a **Sandbox**: switch the app to Sandbox, create one, and add your
-own TikTok account as a target user.
+own TikTok account as a target user. A login with an account that is not a target user fails.
 
 ## 2. Tell the chain
 

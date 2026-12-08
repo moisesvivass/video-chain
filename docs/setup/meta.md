@@ -22,8 +22,15 @@ You can use only Facebook (skip the Instagram link) or both.
 4. In **App settings > Basic**, copy the **App ID** and the **App secret**.
 
 Your own app in development mode works with your own Page and Instagram account; no App Review is needed
-for that. (A first real run should confirm Meta accepts the `localhost` redirect for your app type; if it
-refuses, the error appears in the browser. Note it in `docs/platforms/facebook.md`.)
+for that. Two things come with development mode:
+
+- **Who sees the posts.** While the app is in development mode, Meta shows what it publishes only to people
+  with a role on the app. To make the posts public, the app must go Live, which needs App Review for
+  `pages_manage_posts` and `instagram_content_publish`.
+- **The redirect.** Meta allows an `http://localhost` redirect while the app is in development mode; a Live
+  app may require `https` for every redirect. This is UNVERIFIED for this chain: a first real run should
+  confirm it, and the error appears in the browser if Meta refuses. Note the result in
+  `docs/platforms/facebook.md`.
 
 ## 2. Tell the chain, and connect once
 
@@ -57,4 +64,7 @@ the Instagram id under `[platforms.instagram]`. `uv run videochain doctor` shoul
 - Facebook Reels: 3 to 90 seconds, vertical. Facebook schedules natively from 10 minutes to 29 days ahead.
 - Instagram cannot schedule through the API: the chain waits and publishes at the time (`tick`).
 - Instagram allows a limited number of API posts per day; when it is reached, targets pause until it resets.
-- The Page token does not expire. If you change your Facebook password or remove the app, connect again.
+- The Page token itself does not expire, but Meta's access to your data does: 90 days after you connect,
+  calls start failing until you connect again. Run `videochain connect facebook` before that date. Changing
+  your Facebook password or removing the app also ends it.
+- A Page held in a business portfolio needs the `business_management` permission, which the chain asks for.
