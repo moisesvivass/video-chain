@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,7 @@ import platformdirs
 KNOWN_PLATFORMS = ("local", "youtube", "tiktok", "instagram", "facebook", "pinterest")
 WRITERS = ("manual", "claude")
 HOME_ENV = "VIDEOCHAIN_HOME"
+CONFIG_NAME = "config.toml"
 
 TEMPLATE = """\
 # video-chain settings. Secrets are never written here: `videochain connect` keeps them in your
@@ -77,7 +79,7 @@ class Settings:
 
     @property
     def file(self) -> Path:
-        return self.home / "config.toml"
+        return self.home / CONFIG_NAME
 
 
 def default_home() -> Path:
@@ -88,7 +90,7 @@ def default_home() -> Path:
 
 
 def write_template(home: Path, timezone: str) -> Path:
-    path = home / "config.toml"
+    path = home / CONFIG_NAME
     if path.exists():
         raise ConfigError(f"{path} already exists: edit it instead")
     home.mkdir(parents=True, exist_ok=True)
@@ -98,7 +100,7 @@ def write_template(home: Path, timezone: str) -> Path:
 
 
 def load(home: Path) -> Settings:
-    path = home / "config.toml"
+    path = home / CONFIG_NAME
     if not path.exists():
         raise ConfigError(f"no settings at {path}: run `videochain init`")
     try:
@@ -124,7 +126,7 @@ def parse(home: Path, data: dict[str, Any]) -> Settings:
         if not isinstance(table, dict) or not table.get("enabled", False):
             continue
         account = str(table.get("account", "")).strip()
-        if not account or not account.replace("-", "").replace("_", "").replace(".", "").isalnum():
+        if not re.fullmatch(r"[\w.-]+", account):
             raise ConfigError(f"[platforms.{name}] needs an `account` label: letters, digits, - _ .")
         platforms[name] = PlatformSettings(account=account, client_id=str(table.get("client_id", "")))
 
