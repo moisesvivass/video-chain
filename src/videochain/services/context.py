@@ -1,0 +1,83 @@
+"""What every service needs, built once by the CLI (or a test) and passed in."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+
+from ..domain.models import Problem, PublishRequest
+from ..domain.ports import Clock, Platform
+from ..domain.rules import check
+from ..store.events import EventLog
+from ..store.posts import PostRepo
+from ..store.records import TargetRecord
+from ..store.targets import TargetRepo
+
+
+class NotReady(ValueError):
+    """The target is missing something a person must add first."""
+
+
+class Refused(ValueError):
+    """The chain will not do this to the target in its current state. Nothing was sent."""
+
+
+class HasProblems(ValueError):
+    """The request breaks a platform rule: the person must fix the draft or its settings."""
+
+    def __init__(self, problems: list[Problem]) -> None:
+        super().__init__("; ".join(f"{p.field}: {p.message}" for p in problems))
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class Context:
+    posts: PostRepo
+    targets: TargetRepo
+    events: EventLog
+    platforms: Mapping[str, Platform]
+    clock: Clock
+
+    def platform(self, name: str) -> Platform:
+        try:
+            return self.platforms[name]
+        except KeyError:
+            raise NotReady(f"the {name} platform is not enabled or not connected") from None
+
+    def request_for(self, target: TargetRecord) -> PublishRequest:
+        """The exact request that would be published for this target: what a person approves."""
+        draft = self.targets.draft(target.id)
+        if draft is None:
+            raise NotReady(f"target {target.id} has no draft yet")
+        post = self.posts.get(target.post_id)
+        return PublishRequest(
+            target_id=target.id,
+            platform=target.platform,
+            account_id=target.account_id,
+            file=target.prepared_path or post.source_path,
+            file_sha256=target.prepared_sha256 or post.source_sha256,
+            media=post.media,
+            draft=draft,
+            visibility=target.visibility,
+            sound=target.sound,
+            publish_at=target.publish_at,
+            options=target.options,
+        )
+
+    def due_at(self, request: PublishRequest) -> datetime | None:
+        """When the chain itself must start the upload: the scheduled time on a platform that cannot schedule."""
+        native = self.platform(request.platform).capabilities.native_schedule
+        return request.publish_at if native is None else None
+
+    def outgoing(self, request: PublishRequest) -> PublishRequest:
+        """What is sent: without the time when the chain did the scheduling, since the platform cannot."""
+        return replace(request, publish_at=None) if self.due_at(request) else request
+
+    def adapter_request(self, target: TargetRecord) -> PublishRequest:
+        """The request as an adapter receives it."""
+        return self.outgoing(self.request_for(target))
+
+    def problems(self, request: PublishRequest, now: datetime) -> list[Problem]:
+        platform = self.platform(request.platform)
+        return check(request, platform.capabilities, now) + platform.validate(request)
