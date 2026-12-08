@@ -2,86 +2,148 @@
 
 video-chain takes one finished video and publishes it to the platforms a person chooses, through each
 platform's official API, with the person's own developer keys. Nothing is published without the person's
-approval of the exact text, file, account and visibility, and nothing is ever uploaded twice.
+approval of the exact file, text, account and visibility, and the chain never starts a second upload for
+the same target.
 
 ## The flow
 
 ```
-add ──> draft ──> review/approve ──> publish ──> verify
- │        │             │               │           │
- │        │             │               │           └─ read the post back, compare to what was approved
- │        │             │               └─ the gate: approval current? first attempt? then the adapter
- │        │             └─ a person, at an interactive terminal, approves each target
- │        └─ one draft per platform: written by Claude, or by hand
- └─ probe the file (hash, duration, size), create one target per chosen platform
+add ──> draft ──> approve ──> publish ──> verify
+ │        │          │           │           │
+ │        │          │           │           └─ read the post back, compare with what was approved
+ │        │          │           └─ the gate: approval current? no open intent? then the adapter
+ │        │          └─ a person, at an interactive terminal, approves each target
+ │        └─ one draft per target: written by Claude, or by hand; every edit is a new version
+ └─ probe the file, create one target per chosen platform
 ```
 
-A **post** is one video. A **target** is that post on one platform. Every step works on targets, so one
-platform failing never holds the others.
+A **post** is one video. A **target** is that post on one platform and one account. Every step works on
+targets, so one platform failing never holds the others.
 
 ## Layers
 
-Each layer imports only from the layers above it in this list.
+Each layer imports only from the layers above it in this list. A test checks this.
 
 | Package | Holds | Does I/O |
 |---|---|---|
-| `videochain.domain` | Types, the approval digest, error kinds, the pure policy (`next_step`) | No |
-| `videochain.store` | SQLite: posts, targets, approvals, upload intents, append-only events | Disk |
-| `videochain.platforms` | One adapter per platform behind one `Platform` protocol, each declaring its capabilities | Network |
-| `videochain.media` | ffprobe/ffmpeg, the masters folder | Disk, processes |
+| `videochain.domain` | Types, the target state machine, the approval digest, error kinds, the gate decision, and the protocols other layers implement (`Platform`, `TokenProvider`, `Clock`) | No |
+| `videochain.store` | SQLite: one repository per aggregate (posts, targets with drafts, approvals and intents, events) | Disk |
+| `videochain.media` | ffprobe/ffmpeg, preparing a file for a platform, the masters folder | Disk, processes |
+| `videochain.auth` | Secret storage (OS keyring) and the OAuth loopback flow; implements `TokenProvider` | Keyring, network |
+| `videochain.platforms` | One adapter per platform implementing `Platform`; shared HTTP helpers in `_http.py`. Adapters get tokens, the clock and the HTTP client injected; they never import `auth` or `store` | Network |
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |
-| `videochain.auth` | Secret storage (OS keyring) and the OAuth loopback flow | Keyring, network |
-| `videochain.services` | The use cases: add, draft, approve, publish (through the gate), verify, tick, catalog, doctor | Via the layers above |
-| `videochain.cli` | Argument parsing and printing only; every command calls one service | Terminal |
+| `videochain.services` | One module per use case: add, draft, approve, publish, verify, tick, catalog, doctor, resolve. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
+| `videochain.cli` | Argument parsing and printing only; each command calls one service | Terminal |
+
+## Target states
+
+```
+new ─> drafted ─> approved ─> publishing ─> processing ─> published ─> verified
+          ^  │         │  │         │  │           │             │
+          │  │         │  └> queued ┘  ├> paused ──┘ (resumes)   └> mismatch ─> verified (person)
+          │  │         │               ├> uncertain ─> published (found, or person gives the id)
+          │  │         │               │           └> drafted (person declares nothing was posted)
+          │  │         │               └> failed ─> drafted
+          └──┴─────────┘ any edit after approval returns the target to drafted
+new, drafted, approved, queued ─> cancelled
+```
+
+- `queued`: approved, waiting for its time on a platform that cannot schedule through its API.
+- `publishing`: an intent is open and the adapter is working. If the chain finds a `publishing` target at
+  startup (a crash), it resumes from the saved checkpoint when there is one, and otherwise marks it
+  `uncertain`.
+- `processing`: the platform accepted the upload and is still processing it.
+- `paused`: a limit or an auth error. It keeps the intent and resumes from the checkpoint.
+- `uncertain`: something may have been posted. See rule 2.
+
+The transition table lives in `domain/states.py`. Every state change goes through it, and property tests
+check that no sequence of events breaks the rules below.
+
+## The Platform protocol
+
+```python
+class Platform(Protocol):
+    name: str
+    capabilities: Capabilities                      # max visibility, native scheduling, limits, readable fields
+
+    def validate(self, request: PublishRequest) -> list[Problem]: ...          # no network
+    def publish(self, request: PublishRequest, checkpoint: Checkpoint | None,
+                save: Callable[[Checkpoint], None]) -> Published | Processing: ...
+    def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> Found | NotFound | CannotTell: ...
+    def readback(self, remote_id: str) -> RemotePost: ...
+```
+
+- `publish` is one resumable call. The adapter calls `save` after every durable step (a session URI, a
+  container id, an upload offset), and the service stores the checkpoint on the intent row in the same
+  transaction. Calling `publish` again with a checkpoint resumes, or polls a `Processing` result.
+- Errors are raised as `PlatformError(kind, reason, retry_after)`.
+- Optional protocols: `SupportsCatalog` (list one's own posts) and `SupportsDownload` (download one's own
+  video file). Only the platforms that allow it implement them.
 
 ## The rules the code enforces
 
 These live in code and are tested. They are not instructions to a model.
 
-1. **One upload per target.** Before an adapter is called, the gate writes an intent row. A database unique
-   constraint on the target makes a second intent impossible. The intent stores the adapter's checkpoint
-   (for example a resumable session URI) as soon as the adapter reports one.
-2. **Uncertain is its own state.** If a publish call fails in a way that does not prove nothing was posted
-   (timeout, connection drop, a 5xx after the upload began), the target becomes `uncertain`. The chain then
-   asks the platform (`reconcile`). Found means published. Not found is never permission to retry: a person
-   decides with `videochain resolve`.
-3. **The approval is bound to a digest.** The digest covers the file hash, the text, the account, the
-   visibility, the schedule and the sound decision. The gate recomputes it before publishing and refuses if
-   it changed.
-4. **Approving needs a person.** `approve` requires an interactive terminal and a short code typed back.
-   Coding agents are told never to approve (AGENTS.md); the code makes it hard, not impossible, and the
-   private-by-default visibility is the backstop. SECURITY.md says this plainly.
-5. **Five error kinds, each with one handling.** `transient` (retry with backoff, only on idempotent calls),
-   `limit` (pause until the reset time), `auth` (pause, reconnect), `invalid` (fail with the reason),
-   `uncertain` (rule 2). Each adapter maps its platform's errors with a table that has its own test.
-6. **Secrets never leave the keyring.** No secret is printed, logged, written to the database or accepted as
-   a command-line argument. `doctor` shows names and states, never values.
+1. **The chain never starts a second upload for a target.** The gate writes an intent row before the
+   adapter is called. A partial unique index (`target_id WHERE released_at IS NULL`) makes a second open
+   intent impossible. An intent is released only when an error proves nothing was posted, or when a person
+   runs `videochain resolve --not-posted`. This cannot survive the database being deleted, and the docs
+   say so.
+2. **Uncertain is its own state.** An error that does not prove nothing was posted makes the target
+   `uncertain`. The chain asks the platform (`reconcile`). Found means published. Not found or cannot tell
+   is never permission to retry: a person decides with `videochain resolve`.
+3. **The approval is bound to a digest.** The digest (versioned, over a canonical JSON) covers the
+   prepared file's hash, the draft version and text, the account id, the visibility, the schedule and the
+   sound decision. The gate recomputes it before publishing and refuses if it changed.
+4. **Approving needs a person.** `approve` refuses without an interactive terminal and asks for a short
+   code typed back. There is no flag or environment variable that bypasses it. Coding agents are told
+   never to approve (AGENTS.md); the code makes it hard, not impossible, and SECURITY.md says so.
+5. **Five error kinds, each with one handling.**
+   - `transient`: retry with backoff, only on calls marked idempotent.
+   - `limit`: pause until the reset time.
+   - `auth`: pause and ask the person to reconnect.
+   - `invalid`: fail with the reason.
+   - `uncertain`: rule 2.
+
+   An error an adapter does not map is `uncertain` once any request body was sent, and `invalid` before.
+   A platform that rejects a post after accepting it (moderation, copyright) ends in `failed`, with the
+   platform's reason. Each adapter's error table has its own test.
+6. **Secrets never leave the keyring.** A test plants a sentinel secret, runs the whole flow against
+   mocked platforms, and checks that it appears in no log, no output and no database row. Secrets are never
+   accepted as command-line arguments.
 7. **The state row is the source of truth.** Every state change and its event are written in one
-   transaction. The events table is append-only, for auditing.
+   transaction. The events table is append-only, enforced by SQLite triggers.
+8. **One runner at a time.** `publish` and `tick` take a lock, so a scheduled `tick` and a manual run
+   never act on the same target together.
+9. **Time is injected.** The clock is a parameter everywhere; schedules are stored in UTC and shown in the
+   person's timezone.
+10. **Verify allows for delay.** Platforms show changes with a delay, so verify retries for a window
+    before it calls a target `mismatch`.
 
 ## Platforms
 
 Each adapter declares what its platform can do, so the review screen and `doctor` can say it plainly:
 
-- `max_visibility`: the most public a post can be with this app (for example `private` for an unaudited
+- `max_visibility`: the most public a post can be with this app (for example, private for an unaudited
   TikTok app).
-- `native_schedule`: the API can schedule a post. When it cannot, the chain keeps the target `queued` and
+- `native_schedule`: the API can schedule a post. When it cannot, the target waits as `queued` and
   `videochain tick` publishes it when it is due (the computer must be on).
 - `readback_fields`: which fields verify can compare.
-- `limits`: duration, size, text lengths.
+- `limits`: duration, size and text lengths.
 
-The `local` adapter needs no keys. It writes the prepared file and a JSON sidecar to an export folder, so
-the whole flow can be tried before any developer app exists.
+The verified API facts for each platform are in `docs/platforms/`. The `local` adapter needs no keys. It
+writes the prepared file and a JSON sidecar to an export folder, so the whole flow can be tried before any
+developer app exists. A fault-injecting fake adapter lives in the tests.
 
 ## Sources of video
 
 The **masters folder** is the main source: the person's own finished files. The Instagram API is a shortcut
 for people who publish there first: it can download their own Reels, except those with licensed audio,
-which Meta does not serve. YouTube and TikTok APIs do not serve video files; for them the API is a
-reference (titles, dates) and the file comes from the masters folder.
+which Meta does not serve. YouTube and TikTok do not serve video files through their APIs; for them the API
+is a reference (titles, dates) and the file comes from the masters folder.
 
 ## What the AI does
 
-One Claude call per video writes a draft per platform from a few frames, the file name, an optional
+One Claude call per video writes a draft for each target from a few frames, the file name, an optional
 transcript and the person's notes. The output is validated against a schema; anything that fails
 validation is an error, never guessed at. The AI returns data only. It has no access to the publisher.
