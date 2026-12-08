@@ -1,0 +1,95 @@
+"""The whole chain from the command line, on the `local` platform: no accounts, no keys."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from videochain.cli.app import main
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    home = tmp_path / "home"
+    assert main(["--home", str(home), "init", "--timezone", "America/Toronto"]) == 0
+    config = home / "config.toml"
+    exports = (tmp_path / "exports").as_posix()
+    config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{exports}"', config.read_text()), encoding="utf-8")
+    return home
+
+
+def run(home: Path, *argv: str) -> int:
+    return main(["--home", str(home), *argv])
+
+
+def as_person(monkeypatch: pytest.MonkeyPatch, typed: str | None = None) -> None:
+    """A person at a terminal who types the code shown (or `typed`)."""
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+
+    def type_code(prompt: str) -> str:
+        return typed if typed is not None else prompt.split("Type ")[1].split(" ")[0]
+
+    monkeypatch.setattr("builtins.input", type_code)
+
+
+def test_the_whole_chain_with_the_local_platform(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(home, "add", str(clip), "--to", "local", "--notes", "Bread at home\nFlour and patience.") == 0
+    assert run(home, "draft", "1") == 0
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 0
+    assert run(home, "publish", "1") == 0
+    assert run(home, "tick") == 0
+    capsys.readouterr()
+    assert run(home, "status") == 0
+    out = capsys.readouterr().out
+    assert "verified" in out
+    sidecar = json.loads((tmp_path / "exports" / "1" / "post.json").read_text(encoding="utf-8"))
+    assert sidecar["title"] == "Bread at home"
+
+
+def test_approval_needs_a_person_at_a_terminal(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert run(home, "approve", "1") == 1
+    assert "interactive terminal" in capsys.readouterr().err
+    assert run(home, "publish", "1") == 1  # nothing was approved
+
+
+def test_a_wrong_code_approves_nothing(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    as_person(monkeypatch, typed="yes")
+    assert run(home, "approve", "1") == 1
+    assert run(home, "publish", "1") == 1
+
+
+def test_an_edit_after_approval_needs_a_new_approval(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    as_person(monkeypatch)
+    run(home, "approve", "1")
+    assert run(home, "edit", "1", "--title", "Another title") == 0
+    capsys.readouterr()
+    assert run(home, "publish", "1") == 1
+    assert "not approved" in capsys.readouterr().err
+
+
+def test_errors_are_one_plain_line(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(home, "show", "99") == 1
+    assert capsys.readouterr().err.strip() == "error: no target 99"
+
+
+def test_doctor_json_reports_each_check(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(home, "doctor", "--json")
+    names = {c["name"] for c in json.loads(capsys.readouterr().out)}
+    assert {"python", "ffmpeg", "settings", "database", "local"} <= names
