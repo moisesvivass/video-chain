@@ -117,5 +117,5 @@ def test_refresh_keeps_the_old_refresh_token_when_not_rotated() -> None:
 def test_a_token_error_never_echoes_the_response_body() -> None:
     http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(400, json={"secret": "SENTINEL"})))
     with pytest.raises(PlatformError) as err:
-        oauth.post_token(http, SPEC, {})
+        oauth.post_token(http, SPEC, {}, "cid", "SENTINEL-SECRET")
     assert "SENTINEL" not in str(err.value)

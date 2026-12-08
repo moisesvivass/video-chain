@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 
 from tests.factories import NOW
 from videochain.domain.errors import ErrorKind, PlatformError
-from videochain.platforms._http import Api, reason_of
+from videochain.platforms._http import Api, FileFrom, Unmapped, numeric_id, read_range, reason_of, video_content_type
 
 URL = "https://api.example.com/v1/thing"
 
 
-def api(handler: Callable[[httpx.Request], httpx.Response], classify=lambda r: None) -> tuple[Api, list[float]]:
+def api(handler: Callable[[httpx.Request], httpx.Response], classify=lambda r, now: None) -> tuple[Api, list[float]]:
     slept: list[float] = []
     client = httpx.Client(transport=httpx.MockTransport(handler))
     return Api(client, classify, now=lambda: NOW, sleep=slept.append), slept
@@ -91,7 +92,7 @@ def test_limit_reads_retry_after_seconds() -> None:
 
 
 def test_the_platform_table_wins_over_the_status() -> None:
-    def classify(response: httpx.Response) -> PlatformError | None:
+    def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
         if response.json().get("error", {}).get("code") == 190:
             return PlatformError(ErrorKind.AUTH, "token expired")
         return None
@@ -113,3 +114,75 @@ def test_reason_uses_the_error_body_and_never_the_request() -> None:
 
 def test_reason_of_a_body_that_is_not_json() -> None:
     assert reason_of(httpx.Response(502, text="<html>bad gateway</html>")) == "HTTP 502"
+
+
+def test_credentials_the_request_carried_are_scrubbed_from_the_reason() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"message": f"bad token {request.headers['authorization']}"}})
+
+    client, _ = api(handler)
+    with pytest.raises(PlatformError) as err:
+        client.call(
+            "GET",
+            URL + "?access_token=SENTINEL-QUERY",
+            idempotent=True,
+            headers={"Authorization": "Bearer SENTINEL-HEADER"},
+        )
+    assert "SENTINEL" not in err.value.reason and "SENTINEL" not in str(err.value)
+    assert "[redacted]" in err.value.reason
+
+
+def test_a_success_status_the_table_calls_an_error_raises_scrubbed_and_by_the_same_retry_rules() -> None:
+    def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
+        kind, header = response.json().get("error"), response.request.headers.get("authorization")
+        return PlatformError(ErrorKind(kind), f"refused {header}") if kind else None
+
+    handler, calls = flaky(httpx.Response(200, json={"error": "transient"}), httpx.Response(200, json={"ok": 1}))
+    client, slept = api(handler, classify)
+    assert client.json("GET", URL, idempotent=True) == {"ok": 1}
+    assert len(calls) == 2 and slept == [1.0]
+
+    handler, calls = flaky(httpx.Response(200, json={"error": "limit"}))
+    client, _ = api(handler, classify)
+    with pytest.raises(PlatformError) as err:
+        client.call("GET", URL, idempotent=True, headers={"Authorization": "Bearer SENTINEL-HEADER"})
+    assert err.value.kind is ErrorKind.LIMIT and "SENTINEL" not in err.value.reason and len(calls) == 1
+
+
+@pytest.mark.parametrize(("idempotent", "kind"), [(True, ErrorKind.INVALID), (False, ErrorKind.UNCERTAIN)])
+def test_an_unmapped_refusal_is_uncertain_only_once_a_body_was_sent(idempotent: bool, kind: ErrorKind) -> None:
+    handler, calls = flaky(httpx.Response(200, json={"error": "new"}))
+    client, _ = api(handler, lambda r, now: Unmapped("HTTP 200: new"))
+    with pytest.raises(PlatformError) as err:
+        client.call("POST", URL, idempotent=idempotent)
+    assert err.value.kind is kind and len(calls) == 1
+
+
+def test_retry_false_raises_a_transient_error_at_once() -> None:
+    handler, calls = flaky(httpx.Response(503), httpx.Response(200))
+    client, slept = api(handler)
+    with pytest.raises(PlatformError) as err:
+        client.call("PUT", URL, idempotent=True, retry=False)
+    assert err.value.kind is ErrorKind.TRANSIENT and len(calls) == 1 and slept == []
+
+
+def test_numeric_id() -> None:
+    assert numeric_id("123", "Pin") == "123"
+    with pytest.raises(PlatformError) as err:
+        numeric_id("../boards", "Pin")
+    assert err.value.kind is ErrorKind.INVALID
+
+
+def test_video_content_type() -> None:
+    assert video_content_type(Path("a.MP4")) == "video/mp4"
+    assert video_content_type(Path("a.mov")) == "video/quicktime"
+    assert video_content_type(Path("a.webm")) == "video/webm"
+    assert video_content_type(Path("a.bin")) == "application/octet-stream"
+
+
+def test_file_readers(tmp_path: Path) -> None:
+    path = tmp_path / "v.mp4"
+    path.write_bytes(bytes(range(256)) * 5000)
+    assert read_range(path, 10, 5) == bytes(range(10, 15))
+    assert read_range(path, len(path.read_bytes()) - 2, 10) == bytes([254, 255])
+    assert b"".join(FileFrom(path, 7)) == path.read_bytes()[7:]
