@@ -51,7 +51,7 @@ progress.
 
 ## 3. Claude drafts (optional)
 
-Follow `docs/setup/claude.md`, then `uv run videochain draft POST` on a new post. Check the drafts with
+Follow `docs/setup/anthropic.md`, then `uv run videochain draft POST` on a new post. Check the drafts with
 `show`. Set a tiny `DAILY_CAP` locally if you want to see the cap message.
 
 ## 4. One real platform at a time
