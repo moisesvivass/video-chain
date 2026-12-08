@@ -33,7 +33,7 @@ Sources: https://developers.tiktok.com/doc/login-kit-desktop , https://developer
   - Response: `access_token`, `expires_in`, `refresh_token`, `refresh_expires_in`, `open_id`, `scope`, `token_type=Bearer`.
   - The docs say the client secret stays on a server. For a desktop app that runs the exchange itself, this is a risk the developer accepts.
 - **Lifetimes:** the access token lasts 2 h and the refresh token 180 days. Use the returned seconds rather than hard-coding them.
-- **Refresh:** the same token URL with `client_key`, `client_secret`, `grant_type=refresh_token`, `refresh_token`. Refresh tokens **rotate**: store the new one every time, because reusing an old one breaks refresh and forces the user to reauthorize.
+- **Refresh:** the same token URL with `client_key`, `client_secret`, `grant_type=refresh_token`, `refresh_token`. Refresh tokens **rotate**: store the new one every time, because reusing an old one breaks refresh and forces the user to reauthorize. The chain refreshes under `refresh.lock` and re-reads the stored token once it holds the lock, so two runs never spend the same refresh token.
 - **Revoke:** `POST https://open.tiktokapis.com/v2/oauth/revoke/` (form-encoded) with `client_key`, `client_secret`, `token`.
 - **Scopes:**
 

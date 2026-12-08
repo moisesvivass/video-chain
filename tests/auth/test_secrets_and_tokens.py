@@ -1,5 +1,7 @@
 import stat
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -84,3 +86,23 @@ def test_an_expired_token_without_refresh_is_an_auth_error() -> None:
     with pytest.raises(PlatformError) as err:
         tokens.access_token("tiktok", "me")
     assert err.value.kind is ErrorKind.AUTH
+
+
+def test_a_refresh_done_by_another_process_while_waiting_is_used_not_repeated() -> None:
+    calls: list[TokenSet] = []
+
+    def refresh(old: TokenSet) -> TokenSet:
+        calls.append(old)
+        return TokenSet("a3", "r3", NOW + timedelta(hours=2))
+
+    store = MemoryStore()
+
+    @contextmanager
+    def other_process_refreshed_first() -> Iterator[None]:
+        tokens.save("tiktok", "me", TokenSet("a2", "r2", NOW + timedelta(hours=2)))
+        yield
+
+    tokens = StoredTokens(store, FixedClock(), {"tiktok": refresh}, guard=other_process_refreshed_first)
+    tokens.save("tiktok", "me", TokenSet("a1", "r1", NOW + timedelta(minutes=2)))
+    assert tokens.access_token("tiktok", "me") == "a2"
+    assert calls == []

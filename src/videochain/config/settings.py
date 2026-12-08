@@ -74,6 +74,10 @@ class Settings:
         return self.home / "run.lock"
 
     @property
+    def refresh_lock_path(self) -> Path:
+        return self.home / "refresh.lock"
+
+    @property
     def work_dir(self) -> Path:
         return self.home / "work"
 
