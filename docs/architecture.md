@@ -64,11 +64,12 @@ check that no sequence of events breaks the rules below.
 ```python
 class Platform(Protocol):
     name: str
-    capabilities: Capabilities                      # max visibility, native scheduling, limits, readable fields
+    capabilities: Capabilities  # max visibility, native scheduling, limits, readable fields
 
-    def validate(self, request: PublishRequest) -> list[Problem]: ...          # no network
-    def publish(self, request: PublishRequest, checkpoint: Checkpoint | None,
-                save: Callable[[Checkpoint], None]) -> Published | Processing: ...
+    def validate(self, request: PublishRequest) -> list[Problem]: ...  # no network
+    def publish(
+        self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
+    ) -> Published | Processing: ...
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> Found | NotFound | CannotTell: ...
     def readback(self, remote_id: str) -> RemotePost: ...
 ```
