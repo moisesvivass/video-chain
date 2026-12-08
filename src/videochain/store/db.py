@@ -92,6 +92,10 @@ MIGRATIONS: tuple[str, ...] = (
 )
 
 
+class NotFound(LookupError):
+    """No row with that id."""
+
+
 class Database:
     """One SQLite file. Use `tx()` for every write; reads may use `conn` directly."""
 

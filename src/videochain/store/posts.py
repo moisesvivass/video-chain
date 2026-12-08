@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..domain.models import MediaInfo
-from .db import Database
+from .db import Database, NotFound
 from .events import append
 from .records import PostRecord, iso
 
@@ -40,7 +40,7 @@ class PostRepo:
     def get(self, post_id: int) -> PostRecord:
         row = self.db.conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
         if row is None:
-            raise KeyError(f"no post {post_id}")
+            raise NotFound(f"no post {post_id}")
         return PostRecord.of(row)
 
     def by_hash(self, sha256: str) -> PostRecord | None:

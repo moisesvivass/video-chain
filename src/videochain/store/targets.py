@@ -14,7 +14,7 @@ from typing import Any
 
 from ..domain.models import Checkpoint, Draft, Sound, Visibility
 from ..domain.states import EDITABLE, OPENS_INTENT, RELEASES_INTENT, Event, State, transition
-from .db import Database
+from .db import Database, NotFound
 from .events import append
 from .records import IntentRecord, TargetRecord, draft_of, dumps, iso
 
@@ -46,7 +46,7 @@ class TargetRepo:
     def get(self, target_id: int) -> TargetRecord:
         row = self.db.conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone()
         if row is None:
-            raise KeyError(f"no target {target_id}")
+            raise NotFound(f"no target {target_id}")
         return TargetRecord.of(row)
 
     def for_post(self, post_id: int) -> list[TargetRecord]:
@@ -223,7 +223,7 @@ class TargetRepo:
     def _row(self, conn: sqlite3.Connection, target_id: int) -> TargetRecord:
         row = conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone()
         if row is None:
-            raise KeyError(f"no target {target_id}")
+            raise NotFound(f"no target {target_id}")
         return TargetRecord.of(row)
 
     @staticmethod
