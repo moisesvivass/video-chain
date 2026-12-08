@@ -71,7 +71,12 @@ class FakeTikTok:
         if path.endswith("/status/fetch/"):
             return ok(self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0])
         if path.endswith("/video/query/"):
-            video = {"id": "7", "share_url": "https://tiktok.com/v/7", "video_description": "A caption", "duration": 30}
+            video = {
+                "id": "7",
+                "share_url": "https://tiktok.com/v/7?u_code=x&client_key=SENTINEL-KEY",
+                "video_description": "A caption",
+                "duration": 30,
+            }
             return ok({"videos": [video]})
         if path.endswith("/video/list/"):
             cursor = body(req).get("cursor")
