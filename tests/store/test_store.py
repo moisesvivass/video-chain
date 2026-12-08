@@ -1,0 +1,148 @@
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from tests.factories import NOW, media
+from videochain.domain.models import Sound, Visibility
+from videochain.domain.states import Event, IllegalTransition, State
+from videochain.store.db import Database
+from videochain.store.events import EventLog
+from videochain.store.posts import PostRepo
+from videochain.store.targets import NotEditable, Outcome, TargetRepo
+
+
+@pytest.fixture
+def db(tmp_path: Path) -> Database:
+    return Database(tmp_path / "chain.db")
+
+
+@pytest.fixture
+def targets(db: Database) -> TargetRepo:
+    return TargetRepo(db)
+
+
+@pytest.fixture
+def target_id(db: Database, targets: TargetRepo) -> int:
+    post = PostRepo(db).add(Path("video.mp4"), "f" * 64, media(), "", NOW)
+    return targets.create(post.id, "local", "acct", Visibility.PRIVATE, Sound.KEEP, NOW).id
+
+
+def approved(targets: TargetRepo, target_id: int, digest: str = "d1") -> None:
+    targets.write_draft(target_id, text="hi", title="t", tags=(), author="person", now=NOW)
+    targets.approve(target_id, digest, NOW)
+
+
+def test_migrates_once_and_reopens(tmp_path: Path) -> None:
+    Database(tmp_path / "a.db").close()
+    assert Database(tmp_path / "a.db").version == 1
+
+
+def test_events_are_append_only(db: Database, target_id: int) -> None:
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        db.conn.execute("UPDATE events SET kind = 'x'")
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        db.conn.execute("DELETE FROM events")
+
+
+def test_the_database_itself_refuses_a_second_open_intent(db: Database, target_id: int) -> None:
+    db.conn.execute("INSERT INTO intents (target_id, digest, opened_at) VALUES (?, 'd', 'now')", (target_id,))
+    with pytest.raises(sqlite3.IntegrityError):
+        db.conn.execute("INSERT INTO intents (target_id, digest, opened_at) VALUES (?, 'd', 'now')", (target_id,))
+
+
+def test_full_path_records_state_intent_and_events(db: Database, targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    assert targets.approved_digest(target_id) == "d1"
+
+    targets.apply(target_id, Event.START, NOW, digest="d1")
+    targets.save_checkpoint(target_id, {"session": "https://upload/1"}, NOW)
+    intent = targets.open_intent(target_id)
+    assert intent is not None
+    assert intent.checkpoint == {"session": "https://upload/1"}
+
+    record = targets.apply(target_id, Event.PUBLISHED, NOW, outcome=Outcome(remote_id="r1", remote_url="https://p/1"))
+    assert (record.state, record.remote_id, record.remote_url) == (State.PUBLISHED, "r1", "https://p/1")
+    assert targets.open_intent(target_id) is not None, "a published upload keeps its intent: never again"
+
+    kinds = [e.kind for e in EventLog(db).for_target(target_id)]
+    assert kinds == ["created", "draft", "approve", "start", "checkpoint", "published"]
+
+
+def test_an_edit_voids_the_approval(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    draft = targets.write_draft(target_id, text="changed", title="t", tags=(), author="person", now=NOW)
+    assert draft.version == 2
+    assert targets.get(target_id).state is State.DRAFTED
+    assert targets.approved_digest(target_id) is None
+
+
+def test_settings_change_voids_the_approval(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    record = targets.change_settings(target_id, NOW, visibility=Visibility.PUBLIC)
+    assert (record.state, record.visibility) == (State.DRAFTED, Visibility.PUBLIC)
+    assert targets.approved_digest(target_id) is None
+
+
+def test_failure_releases_the_intent_so_a_new_approval_can_start(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    targets.apply(target_id, Event.START, NOW, digest="d1")
+    record = targets.apply(target_id, Event.FAIL, NOW, outcome=Outcome(error="rejected: too long"))
+    assert (record.state, record.last_error) == (State.FAILED, "rejected: too long")
+    assert targets.open_intent(target_id) is None
+    targets.write_draft(target_id, text="shorter", title="t", tags=(), author="person", now=NOW)
+    targets.approve(target_id, "d2", NOW)
+    targets.apply(target_id, Event.START, NOW, digest="d2")
+
+
+def test_uncertain_keeps_the_intent_until_a_person_decides(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    targets.apply(target_id, Event.START, NOW, digest="d1")
+    targets.apply(target_id, Event.UNCERTAIN, NOW, outcome=Outcome(error="timeout"))
+    assert targets.open_intent(target_id) is not None
+    targets.apply(target_id, Event.NOT_POSTED, NOW, outcome=Outcome(release_reason="person: not posted"))
+    assert targets.open_intent(target_id) is None
+
+
+def test_an_illegal_transition_writes_nothing(db: Database, targets: TargetRepo, target_id: int) -> None:
+    targets.write_draft(target_id, text="hi", title="t", tags=(), author="person", now=NOW)
+    with pytest.raises(IllegalTransition):
+        targets.apply(target_id, Event.START, NOW, digest="d1")
+    assert targets.open_intent(target_id) is None
+    assert targets.get(target_id).state is State.DRAFTED
+
+
+def test_pause_records_until_and_resume_clears_it(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    targets.apply(target_id, Event.START, NOW, digest="d1")
+    assert targets.apply(target_id, Event.PAUSE, NOW, outcome=Outcome(paused_until=NOW)).paused_until == NOW
+    assert targets.apply(target_id, Event.RESUME, NOW).paused_until is None
+
+
+def test_prepared_file_change_after_approval_voids_it(targets: TargetRepo, target_id: int) -> None:
+    targets.set_prepared(target_id, Path("a.mp4"), "1" * 64, NOW)
+    approved(targets, target_id)
+    targets.set_prepared(target_id, Path("a.mp4"), "1" * 64, NOW)  # same file: nothing changes
+    assert targets.get(target_id).state is State.APPROVED
+    targets.set_prepared(target_id, Path("b.mp4"), "2" * 64, NOW)
+    assert targets.get(target_id).state is State.DRAFTED
+
+
+def test_nothing_changes_once_uploading(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    targets.apply(target_id, Event.START, NOW, digest="d1")
+    with pytest.raises(NotEditable):
+        targets.write_draft(target_id, text="x", title="t", tags=(), author="person", now=NOW)
+    with pytest.raises(NotEditable):
+        targets.set_prepared(target_id, Path("c.mp4"), "3" * 64, NOW)
+
+
+def test_checkpoint_needs_an_open_intent(targets: TargetRepo, target_id: int) -> None:
+    with pytest.raises(LookupError):
+        targets.save_checkpoint(target_id, {"x": 1}, NOW)
+
+
+def test_in_states(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    assert [t.id for t in targets.in_states(State.APPROVED, State.QUEUED)] == [target_id]
+    assert targets.in_states(State.PUBLISHED) == []
