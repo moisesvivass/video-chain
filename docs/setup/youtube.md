@@ -23,7 +23,7 @@ is needed for personal use with these scopes in most cases) removes that limit; 
 
 1. **Clients > Create client**, type **Desktop app**, any name, **Create**.
 2. Copy the **Client ID** and the **Client secret**. Desktop apps need no redirect URI: the chain uses
-   `http://127.0.0.1:8765/callback`, which Google allows for desktop clients.
+   `http://localhost:8765/callback`, which Google allows for desktop clients.
 
 ## 4. Tell the chain
 
