@@ -9,7 +9,7 @@ import threading
 import webbrowser
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -47,42 +47,55 @@ def authorize_url(spec: OAuthSpec, client_id: str, state: str, challenge: str | 
 
 
 def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int = REDIRECT_PORT) -> str:
-    """Serve one request on the loopback redirect and return its authorization code."""
-    result: dict[str, str] = {}
+    """Serve the loopback redirect until the platform answers this login, and return its authorization code.
+
+    Only a request to the callback path carrying this login's `state` ends the wait: a favicon, a stale tab or
+    a silent connection is answered (or left alone on its own thread) and the wait goes on until the deadline.
+    """
+    answers: list[dict[str, str]] = []
+    answered = threading.Event()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             url = urlparse(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
-            if url.path != REDIRECT_PATH:
-                self.send_error(404)
+            if url.path != REDIRECT_PATH or query.get("state") != expected_state:
+                self.send_error(404 if url.path != REDIRECT_PATH else 400)
                 return
-            result.update(query)
-            ok = query.get("state") == expected_state and "code" in query
-            self.send_response(200 if ok else 400)
+            answers.append(query)
+            answered.set()
+            self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
             self.wfile.write(
-                b"Connected. You can close this tab." if ok else b"Not connected: go back to the terminal."
+                b"Connected. You can close this tab." if "code" in query else b"Not connected: go back to the terminal."
             )
 
         def log_message(self, format: str, *args: Any) -> None:  # never print the code in the terminal
             return
 
-    server = HTTPServer(("127.0.0.1", port), Handler)
-    server.timeout = timeout.total_seconds()
     try:
-        server.handle_request()
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # loopback only: unreachable from outside
+    except OSError as err:
+        raise PlatformError(
+            ErrorKind.INVALID, f"port {port} is in use: close the program using it (or an old connect) and try again"
+        ) from err
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        answered.wait(timeout.total_seconds())
     finally:
+        server.shutdown()
         server.server_close()
+    if not answers:
+        raise PlatformError(ErrorKind.AUTH, "no answer came back from the browser in time: try again")
+    result = answers[0]
     if "error" in result:
         raise PlatformError(
             ErrorKind.AUTH, f"the platform refused: {result.get('error_description') or result['error']}"
         )
-    if result.get("state") != expected_state:
-        raise PlatformError(ErrorKind.AUTH, "the browser came back without the expected state: try again")
     if "code" not in result:
-        raise PlatformError(ErrorKind.AUTH, "no authorization code came back in time: try again")
+        raise PlatformError(ErrorKind.AUTH, "the browser came back without an authorization code: try again")
     return result["code"]
 
 

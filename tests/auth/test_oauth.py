@@ -2,6 +2,8 @@ import base64
 import hashlib
 import socket
 import threading
+from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -54,16 +56,23 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def hit_later(url: str) -> None:
+def later(action: Callable[[], object]) -> None:
+    """Run `action` from another thread, retrying until the server under test is listening."""
+
     def go() -> None:
         for _ in range(50):
             try:
-                httpx.get(url, timeout=2)
+                action()
                 return
-            except httpx.ConnectError:
+            except (httpx.ConnectError, ConnectionRefusedError):
                 threading.Event().wait(0.05)
 
     threading.Thread(target=go, daemon=True).start()
+
+
+def hit_later(*urls: str) -> None:
+    """Request each URL in order, from another thread, once the server is up."""
+    later(lambda: [httpx.get(url, timeout=2) for url in urls])
 
 
 def test_the_loopback_server_returns_the_code() -> None:
@@ -72,11 +81,58 @@ def test_the_loopback_server_returns_the_code() -> None:
     assert oauth.wait_for_code("S1", port=port) == "C1"
 
 
-def test_the_loopback_server_rejects_a_wrong_state() -> None:
+def test_a_wrong_state_is_ignored_and_the_wait_goes_on() -> None:
     port = free_port()
-    hit_later(f"http://127.0.0.1:{port}/callback?code=C1&state=EVIL")
-    with pytest.raises(PlatformError, match="expected state"):
+    hit_later(
+        f"http://127.0.0.1:{port}/callback?code=EVIL&state=OLD", f"http://127.0.0.1:{port}/callback?code=C1&state=S1"
+    )
+    assert oauth.wait_for_code("S1", port=port) == "C1"
+
+
+def test_only_a_wrong_state_times_out() -> None:
+    port = free_port()
+    hit_later(f"http://127.0.0.1:{port}/callback?code=EVIL&state=OLD")
+    with pytest.raises(PlatformError, match="in time"):
+        oauth.wait_for_code("S1", timeout=timedelta(milliseconds=500), port=port)
+
+
+def test_a_refusal_from_the_platform_is_reported() -> None:
+    port = free_port()
+    hit_later(f"http://127.0.0.1:{port}/callback?error=access_denied&state=S1")
+    with pytest.raises(PlatformError, match="access_denied"):
         oauth.wait_for_code("S1", port=port)
+
+
+def test_a_stray_request_does_not_end_the_wait() -> None:
+    port = free_port()
+    hit_later(f"http://127.0.0.1:{port}/favicon.ico", f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
+    assert oauth.wait_for_code("S1", port=port) == "C1"
+
+
+def test_a_silent_connection_does_not_block_the_callback() -> None:
+    port = free_port()
+    idle: list[socket.socket] = []
+    later(lambda: idle.append(socket.create_connection(("127.0.0.1", port))))  # connects, then says nothing
+    hit_later(f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
+    try:
+        assert oauth.wait_for_code("S1", port=port) == "C1"
+    finally:
+        for s in idle:
+            s.close()
+
+
+def test_no_answer_times_out_with_a_clear_message() -> None:
+    with pytest.raises(PlatformError, match="in time"):
+        oauth.wait_for_code("S1", timeout=timedelta(milliseconds=200), port=free_port())
+
+
+def test_a_busy_port_says_so() -> None:
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = int(taken.getsockname()[1])
+        with pytest.raises(PlatformError, match="in use"):
+            oauth.wait_for_code("S1", port=port)
 
 
 def token_server(seen: list[dict[str, Any]], body: dict[str, Any]) -> httpx.Client:

@@ -46,7 +46,6 @@ OAUTH = OAuthSpec(
         "https://www.googleapis.com/auth/youtube.readonly",  # videos.list, channels.list, playlistItems.list
     ),
     pkce="S256",
-    redirect_host="127.0.0.1",  # Google's advice: localhost may trip firewalls
     authorize_params={"access_type": "offline"},
 )
 

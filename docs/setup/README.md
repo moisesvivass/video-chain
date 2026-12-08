@@ -12,5 +12,6 @@ Every platform guide ends the same way: add the platform to your settings file, 
 
 Where to find your settings file: `uv run videochain doctor` prints its path on the `settings` line.
 
-The redirect address the chain uses for every platform is on port 8765, path `/callback`. Each guide says
-the exact address to register.
+The redirect address is the same for every platform: `http://localhost:8765/callback`. Platforms compare it
+character by character, so register exactly that: `http`, `localhost`, the port, no slash at the end. During
+`connect`, port 8765 must be free; the chain says so if it is not.
