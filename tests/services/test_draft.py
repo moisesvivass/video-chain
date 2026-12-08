@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.factories import media
-from videochain.domain.models import Draft, Sound, Visibility
+from tests.services.conftest import new_target
+from videochain.domain.models import Draft
 from videochain.domain.states import State
 from videochain.recipe.brief import Brief, RecipeError
 from videochain.recipe.manual import ManualWriter
@@ -16,6 +16,7 @@ from videochain.services.draft import draft
 class CountingWriter:
     author = "claude"
     frames = 0
+    metered = True
 
     def __init__(self) -> None:
         self.calls = 0
@@ -28,9 +29,7 @@ class CountingWriter:
 def post_with_target(ctx: Context, tmp_path: Path, name: str = "v") -> int:
     video = tmp_path / f"{name}.mp4"
     video.write_bytes(name.encode())
-    post = ctx.posts.add(video, name * 64, media(), "My notes", ctx.clock.now())
-    ctx.targets.create(post.id, "fake", "acct", Visibility.PUBLIC, Sound.KEEP, ctx.clock.now())
-    return post.id
+    return ctx.targets.get(new_target(ctx, video)).post_id
 
 
 def test_drafts_every_target_of_the_post(ctx: Context, tmp_path: Path) -> None:

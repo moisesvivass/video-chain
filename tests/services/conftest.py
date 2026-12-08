@@ -22,13 +22,18 @@ def make_context(db: Database, fake: FakePlatform, clock: FixedClock) -> Context
     return Context(PostRepo(db), TargetRepo(db), EventLog(db), {"fake": fake}, clock)
 
 
-def approved_target(ctx: Context, video: Path, *, publish_at: datetime | None = None, title: str = "A title") -> int:
+def new_target(ctx: Context, video: Path, *, publish_at: datetime | None = None) -> int:
+    """A post for this file (added once) and a fresh target on the fake platform."""
     now = ctx.clock.now()
-    post = ctx.posts.by_hash(sha := sha256_file(video)) or ctx.posts.add(video, sha, media(), "", now)
-    target = ctx.targets.create(post.id, "fake", "acct", Visibility.PUBLIC, Sound.KEEP, now, publish_at=publish_at)
-    ctx.targets.write_draft(target.id, text="A caption", title=title, tags=(), author="person", now=now)
-    approve(ctx, target.id)
-    return target.id
+    post = ctx.posts.by_hash(sha := sha256_file(video)) or ctx.posts.add(video, sha, media(), "My notes", now)
+    return ctx.targets.create(post.id, "fake", "acct", Visibility.PUBLIC, Sound.KEEP, now, publish_at=publish_at).id
+
+
+def approved_target(ctx: Context, video: Path, *, publish_at: datetime | None = None, title: str = "A title") -> int:
+    target_id = new_target(ctx, video, publish_at=publish_at)
+    ctx.targets.write_draft(target_id, text="A caption", title=title, tags=(), author="person", now=ctx.clock.now())
+    approve(ctx, target_id)
+    return target_id
 
 
 @pytest.fixture

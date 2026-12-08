@@ -26,6 +26,7 @@ class RecipeError(RuntimeError):
 class Writer(Protocol):
     author: str
     frames: int  # how many still frames it wants to look at
+    metered: bool  # calls a paid API: counted against the daily cap
 
     def write(self, brief: Brief) -> dict[str, Draft]:
         """One draft per platform in the brief. `version` is set by the store; writers return 0."""

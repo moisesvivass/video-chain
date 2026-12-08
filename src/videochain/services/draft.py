@@ -9,7 +9,7 @@ from ..domain.models import Draft
 from ..domain.states import EDITABLE, State
 from ..media.frames import frames
 from ..recipe.brief import Brief, RecipeError, Writer
-from .context import Context, NotReady
+from .context import Context, NotReady, post_folder
 
 DAILY_CAP = 40
 """Drafts an AI writer may write per day (UTC): about eight videos on five platforms."""
@@ -21,13 +21,13 @@ def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap:
     if not targets:
         raise NotReady(f"post {post_id} has no target that can take a draft")
     now = ctx.clock.now()
-    if writer.author != "person":
+    if writer.metered:
         midnight = datetime.combine(now.date(), time(), tzinfo=now.tzinfo)
         used = ctx.targets.drafts_written(writer.author, midnight)
         if used + len(targets) > daily_cap:
             raise RecipeError(f"the daily cap of {daily_cap} AI drafts is reached ({used} today): write these by hand")
 
-    stills = frames(post.source_path, post.media.duration_s, writer.frames, work_dir / f"post-{post_id}")
+    stills = frames(post.source_path, post.media.duration_s, writer.frames, post_folder(work_dir, post_id))
     brief = Brief(
         notes=post.notes,
         media=post.media,
@@ -35,14 +35,10 @@ def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap:
         platforms={t.platform: ctx.platform(t.platform).capabilities.limits for t in targets},
     )
     proposed = writer.write(brief)
-    return {
-        t.id: ctx.targets.write_draft(
-            t.id,
-            text=proposed[t.platform].text,
-            title=proposed[t.platform].title,
-            tags=proposed[t.platform].tags,
-            author=writer.author,
-            now=now,
+    written = {}
+    for t in targets:
+        d = proposed[t.platform]
+        written[t.id] = ctx.targets.write_draft(
+            t.id, text=d.text, title=d.title, tags=d.tags, author=writer.author, now=now
         )
-        for t in targets
-    }
+    return written

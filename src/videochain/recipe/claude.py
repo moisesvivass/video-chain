@@ -1,6 +1,6 @@
 """The Claude writer: one request per video, a few frames plus the notes, a typed answer.
 
-Costs are bounded in code: a capped `max_tokens`, at most `MAX_FRAMES` small frames, notes cut at
+Costs are bounded in code: a capped `max_tokens`, `frames` small stills (512 px), notes cut at
 `MAX_NOTES`. The service adds a daily cap on top. The API key never appears in an error message."""
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from .brief import Brief, RecipeError
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 2000
-MAX_FRAMES = 6
 MAX_NOTES = 2000
 
 SYSTEM = """You write captions for short videos that one person posts on several platforms.
@@ -63,6 +62,7 @@ def _prompt(brief: Brief) -> str:
 class ClaudeWriter:
     author = "claude"
     frames = 4
+    metered = True
 
     def __init__(self, client: anthropic.Anthropic, model: str = MODEL, max_tokens: int = MAX_TOKENS) -> None:
         self.client, self.model, self.max_tokens = client, model, min(max_tokens, MAX_TOKENS)
@@ -77,7 +77,7 @@ class ClaudeWriter:
                     "data": base64.b64encode(frame.read_bytes()).decode("ascii"),
                 },
             }
-            for frame in brief.frames[:MAX_FRAMES]
+            for frame in brief.frames
         ]
         content.append({"type": "text", "text": _prompt(brief)})
         try:
