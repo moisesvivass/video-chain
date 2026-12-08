@@ -1,0 +1,46 @@
+# Connect TikTok
+
+Time: about 30 minutes, plus TikTok's review if you want public posts. Background facts:
+[docs/platforms/tiktok.md](../platforms/tiktok.md).
+
+## The limit to know first
+
+Until TikTok audits your app for the Content Posting API, every post is private (`SELF_ONLY`), your
+account must be set to private when posting, and at most 5 accounts can post through the app per day.
+The chain shows this on the review screen. Public posting needs the audit: apply at
+https://developers.tiktok.com/application/content-posting-api once the app works.
+
+## 1. Create the app
+
+1. Sign up at https://developers.tiktok.com and create an app (an individual developer account is fine).
+2. Fill in the app details. TikTok asks you to verify a Terms of Service URL, a Privacy Policy URL and a
+   website: pages you control (a simple personal site works).
+3. Add products:
+   - **Login Kit**: add the redirect URI `http://localhost:8765/callback`.
+   - **Content Posting API**: turn on **Direct Post**.
+4. Scopes: `video.publish` and `video.list`.
+5. Copy the **Client key** and **Client secret**.
+
+While the app is in review you can use a **Sandbox**: switch the app to Sandbox, create one, and add your
+own TikTok account as a target user.
+
+## 2. Tell the chain
+
+```toml
+[platforms.tiktok]
+enabled = true
+account = "my-tiktok"           # any label you like
+client_id = "YOUR_CLIENT_KEY"
+```
+```
+uv run videochain connect tiktok
+```
+Paste the client secret when asked, log in to TikTok in the browser, allow access.
+`uv run videochain doctor` should show `ok tiktok`.
+
+## Good to know
+
+- TikTok cannot schedule through the API: the chain waits and publishes at the time (`tick`).
+- TikTok processes a video after upload; the target shows `processing` until TikTok finishes, and `tick`
+  checks again.
+- TikTok's refresh token changes every time it is used; the chain stores the new one automatically.

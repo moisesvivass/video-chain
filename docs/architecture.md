@@ -125,8 +125,8 @@ These live in code and are tested. They are not instructions to a model.
 
 Each adapter declares what its platform can do, so the review screen and `doctor` can say it plainly:
 
-- `max_visibility`: the most public a post can be with this app (for example, private for an unaudited
-  TikTok app).
+- `visibilities`: which visibilities a post can have with this app (for example, only private for an
+  unaudited TikTok app).
 - `native_schedule`: the API can schedule a post. When it cannot, the target waits as `queued` and
   `videochain tick` publishes it when it is due (the computer must be on).
 - `readback_fields`: which fields verify can compare.

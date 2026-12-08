@@ -1,0 +1,43 @@
+# Connect Pinterest
+
+Time: about 15 minutes, plus Pinterest's approval of Trial access (an email, can take days). Background
+facts: [docs/platforms/pinterest.md](../platforms/pinterest.md).
+
+## The limit to know first
+
+With **Trial** access, the Pins your app creates are visible only to you. Public Pins need **Standard**
+access, which you request from the app page after Trial works.
+
+## 1. Create the app
+
+1. Have a Pinterest business account (free conversion in Pinterest settings).
+2. Go to https://developers.pinterest.com/apps/, accept the terms, **Connect app**, fill in the form. The
+   name cannot contain "Pinterest".
+3. When the approval email arrives, open the app: **Manage > Configure > Redirect URIs**, add
+   `http://localhost:8765/callback`.
+4. Copy the **App ID** and the **App secret key**.
+
+## 2. Tell the chain
+
+```toml
+[platforms.pinterest]
+enabled = true
+account = "my-pinterest"        # any label you like
+client_id = "YOUR_APP_ID"
+```
+```
+uv run videochain connect pinterest
+```
+Paste the app secret when asked, log in, allow access. `uv run videochain doctor` should show
+`ok pinterest`.
+
+## Every Pin needs a board
+
+Pinterest posts into a board. Give each Pinterest target its board id as an option. The board id is the
+number in the board's API listing; the chain's error says so if it is missing.
+
+## Good to know
+
+- Pinterest cannot schedule through the API: the chain waits and publishes at the time (`tick`).
+- Videos: 4 seconds to 5 minutes; vertical 9:16 recommended.
+- Access tokens last 30 days and refresh automatically; after 60 days without use, connect again.

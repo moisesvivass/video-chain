@@ -1,0 +1,54 @@
+# Connect YouTube
+
+You need the Google account that owns the channel. Time: about 20 minutes. Background facts:
+[docs/platforms/youtube.md](../platforms/youtube.md).
+
+## 1. Create the Google Cloud project and turn on the API
+
+1. Go to https://console.cloud.google.com/ and sign in with the channel's Google account.
+2. Create a project (project picker, **New project**). Any name, for example `video-chain`.
+3. In **APIs & Services > Library**, find **YouTube Data API v3** and click **Enable**.
+
+## 2. Consent screen
+
+1. Open **Google Auth Platform** (APIs & Services > OAuth consent screen). Choose **External**.
+2. App name, support email, developer email: yours.
+3. **Audience > Test users > Add users**: add the channel owner's email. Save.
+
+While the app is in **Testing**, Google asks you to reconnect every 7 days. Publishing the app (no review
+is needed for personal use with these scopes in most cases) removes that limit; until then, run
+`videochain connect youtube` again when `doctor` says so.
+
+## 3. The client
+
+1. **Clients > Create client**, type **Desktop app**, any name, **Create**.
+2. Copy the **Client ID** and the **Client secret**. Desktop apps need no redirect URI: the chain uses
+   `http://127.0.0.1:8765/callback`, which Google allows for desktop clients.
+
+## 4. Tell the chain
+
+In your settings file:
+```toml
+[platforms.youtube]
+enabled = true
+account = "my-channel"          # any label you like
+client_id = "1234-abc.apps.googleusercontent.com"
+```
+Then:
+```
+uv run videochain connect youtube
+```
+Paste the client secret when asked (it is stored in your OS keyring, not in the file). A browser opens:
+choose the channel's account, accept the warning that the app is unverified (it is your own app), allow
+access. The terminal says `Connected youtube account my-channel`.
+
+`uv run videochain doctor` should show `ok youtube`.
+
+## Good to know
+
+- Uploads cost quota: the default project allows about 100 uploads a day. When it runs out, targets pause
+  until midnight Pacific time and continue on their own.
+- A scheduled video is uploaded as private with a publish time; YouTube makes it public at that time. Set
+  the target's visibility to `public` for a scheduled video.
+- The made-for-kids and AI-content declarations default to "no". Change them per target with options if
+  needed (see the class docstring in `src/videochain/platforms/youtube.py`).
