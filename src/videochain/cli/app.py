@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import io
+import logging
 import sys
 from collections.abc import Sequence
 
@@ -45,7 +47,18 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+def _safe_output() -> None:
+    """httpx logs every request URL at INFO, so never let it below WARNING; and a console without
+    UTF-8 (cp1252 on Windows) must not crash on a caption's emoji."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _safe_output()
     args = parser().parse_args(argv)
     try:
         code: int = args.func(args)

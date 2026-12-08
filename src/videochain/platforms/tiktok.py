@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -360,7 +361,12 @@ class TikTokPlatform:
         duration = video.get("duration")
         return RemotePost(
             remote_id=str(video["id"]),
-            url=video.get("share_url"),
+            url=_bare(video.get("share_url")),
             text=text if text is not None and len(text) < READBACK_TEXT_MAX else None,  # longer may be cut
             duration_s=float(duration) if duration is not None else None,
         )
+
+
+def _bare(url: str | None) -> str | None:
+    """share_url carries tracking and the app's client key in its query: keep only the link itself."""
+    return urlunsplit(urlsplit(url)._replace(query="", fragment="")) if url else None

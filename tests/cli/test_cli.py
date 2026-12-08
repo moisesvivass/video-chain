@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
+import logging
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
+from videochain.cli import app
 from videochain.cli.app import main
 
 
@@ -93,3 +97,14 @@ def test_doctor_json_reports_each_check(home: Path, capsys: pytest.CaptureFixtur
     run(home, "doctor", "--json")
     names = {c["name"] for c in json.loads(capsys.readouterr().out)}
     assert {"python", "ffmpeg", "settings", "database", "local"} <= names
+
+
+def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+    app._safe_output()
+    print("caption 🎬")
+    console.flush()
+    assert raw.getvalue() == b"caption ?\r\n" or raw.getvalue() == b"caption ?\n"
+    assert logging.getLogger("httpx").level == logging.WARNING
