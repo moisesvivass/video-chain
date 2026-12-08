@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
 
@@ -20,6 +21,13 @@ class PlatformError(Exception):
     def __init__(self, kind: ErrorKind, reason: str, retry_after: datetime | None = None) -> None:
         super().__init__(f"{kind.value}: {reason}")
         self.kind, self.reason, self.retry_after = kind, reason, retry_after
+
+    def scrub(self, secrets: Iterable[str]) -> PlatformError:
+        """Remove these values from the reason, in place: a platform may quote a credential back."""
+        for secret in secrets:
+            self.reason = self.reason.replace(secret, "[redacted]")
+        self.args = (f"{self.kind.value}: {self.reason}",)
+        return self
 
 
 def unmapped(reason: str, *, body_sent: bool) -> PlatformError:

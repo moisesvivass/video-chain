@@ -100,8 +100,16 @@ def tokens_from(data: dict[str, Any], now: datetime) -> TokenSet:
     )
 
 
-def post_token(http: httpx.Client, spec: OAuthSpec, form: dict[str, str]) -> dict[str, Any]:
-    response = http.post(spec.token_url, data=form, headers={"Accept": "application/json"})
+def post_token(
+    http: httpx.Client, spec: OAuthSpec, form: dict[str, str], client_id: str, client_secret: str | None
+) -> dict[str, Any]:
+    """POST to the token endpoint, with the client credentials where the platform wants them."""
+    headers = {"Accept": "application/json"}
+    if spec.client_auth == "basic" and client_secret:
+        response = http.post(spec.token_url, data=form, headers=headers, auth=httpx.BasicAuth(client_id, client_secret))
+    else:
+        form = {**form, "client_secret": client_secret} if client_secret else form
+        response = http.post(spec.token_url, data=form, headers=headers)
     if response.status_code >= 400:
         raise PlatformError(ErrorKind.AUTH, f"the token request failed with HTTP {response.status_code}")
     data: dict[str, Any] = response.json()
@@ -132,11 +140,9 @@ def connect(
         "grant_type": "authorization_code",
         "redirect_uri": spec.redirect_uri,
     }
-    if client_secret:
-        form["client_secret"] = client_secret
     if verifier:
         form["code_verifier"] = verifier
-    return post_token(http, spec, form)
+    return post_token(http, spec, form, client_id, client_secret)
 
 
 def refresh(
@@ -146,9 +152,7 @@ def refresh(
     if tokens.refresh_token is None:
         raise PlatformError(ErrorKind.AUTH, "there is no refresh token: connect again")
     form = {spec.client_id_param: client_id, "grant_type": "refresh_token", "refresh_token": tokens.refresh_token}
-    if client_secret:
-        form["client_secret"] = client_secret
-    fresh = tokens_from(post_token(http, spec, form), now)
+    fresh = tokens_from(post_token(http, spec, form, client_id, client_secret), now)
     if fresh.refresh_token is None:
         fresh = TokenSet(fresh.access_token, tokens.refresh_token, fresh.expires_at, {**tokens.extra, **fresh.extra})
     return fresh

@@ -14,7 +14,7 @@ from ...auth.tokens import StoredTokens
 from ...config.settings import ConfigError, Settings, load, write_template
 from ...media.ffmpeg import MediaError, tool
 from ...store.db import Database
-from ..wiring import ADAPTERS, CLAUDE_KEY, SystemClock
+from ..wiring import CLAUDE_KEY, SystemClock
 from ._common import home_of
 
 
@@ -68,8 +68,6 @@ def checks(home: Path) -> list[Check]:
 
 
 def _platform_check(settings: Settings, name: str) -> Check:
-    if name not in ADAPTERS:
-        return Check(name, False, "not built into this version yet")
     if name == "local":
         return _check(name, lambda: _writable(settings.export_dir))
     account = settings.platforms[name].account

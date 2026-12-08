@@ -20,6 +20,7 @@ class OAuthSpec:
     scope_separator: str = " "
     redirect_host: str = "localhost"
     authorize_params: Mapping[str, str] = field(default_factory=dict)
+    client_auth: Literal["form", "basic"] = "form"  # Pinterest wants HTTP Basic on its token endpoint
 
     @property
     def redirect_uri(self) -> str:

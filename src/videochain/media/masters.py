@@ -19,13 +19,20 @@ def videos(folder: Path) -> Iterator[Path]:
             yield path
 
 
+def durations(folder: Path, probe: Callable[[Path], MediaInfo]) -> list[tuple[Path, float]]:
+    """Every master with its length, probed once."""
+    return [(path, probe(path).duration_s) for path in videos(folder)]
+
+
+def matching(
+    masters: list[tuple[Path, float]], duration_s: float, tolerance_s: float = DURATION_TOLERANCE_S
+) -> list[Path]:
+    """Masters whose length matches a published post's, best match first. A person confirms the pick."""
+    close = [(abs(length - duration_s), path) for path, length in masters if abs(length - duration_s) <= tolerance_s]
+    return [path for _, path in sorted(close)]
+
+
 def by_duration(
     folder: Path, duration_s: float, probe: Callable[[Path], MediaInfo], tolerance_s: float = DURATION_TOLERANCE_S
 ) -> list[Path]:
-    """Masters whose length matches a published post's, best match first. A person confirms the pick."""
-    found = []
-    for path in videos(folder):
-        delta = abs(probe(path).duration_s - duration_s)
-        if delta <= tolerance_s:
-            found.append((delta, path))
-    return [path for _, path in sorted(found)]
+    return matching(durations(folder, probe), duration_s, tolerance_s)

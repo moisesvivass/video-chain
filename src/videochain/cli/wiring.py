@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import httpx
+
+from ..auth import oauth
 from ..auth.secrets import SecretStore, open_store, secret_name
+from ..auth.tokens import Refresher, StoredTokens, TokenSet
 from ..config.settings import Settings
 from ..domain.ports import Platform
 from ..platforms.local import LocalPlatform
+from ..platforms.registry import KITS, Kit
 from ..recipe.brief import RecipeError, Writer
 from ..recipe.manual import ManualWriter
 from ..services.context import Context
@@ -19,6 +22,7 @@ from ..store.posts import PostRepo
 from ..store.targets import TargetRepo
 
 CLAUDE_KEY = secret_name("claude", "default", "api_key")
+TIMEOUT = httpx.Timeout(30.0, read=300.0)  # a large chunk can take minutes on a slow connection
 
 
 class SystemClock:
@@ -26,25 +30,38 @@ class SystemClock:
         return datetime.now(UTC)
 
 
-@dataclass(frozen=True)
-class Deps:
-    settings: Settings
-    secrets: SecretStore
-    clock: SystemClock
+def app_secret_name(kit: Kit) -> str:
+    """One client secret per developer app, shared by the platforms that use the same app."""
+    return secret_name(kit.app, "app", "client_secret")
 
 
-type AdapterFactory = Callable[[Deps], Platform]
+def http_client() -> httpx.Client:
+    return httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers={"User-Agent": "video-chain"})
 
-ADAPTERS: dict[str, AdapterFactory] = {
-    "local": lambda deps: LocalPlatform(deps.settings.export_dir, deps.clock.now),
-}
+
+def _refresher(kit: Kit, client_id: str, store: SecretStore, http: httpx.Client, clock: SystemClock) -> Refresher:
+    def refresh(tokens: TokenSet) -> TokenSet:
+        return oauth.refresh(kit.oauth, client_id, store.get(app_secret_name(kit)), http, tokens, clock.now())
+
+    return refresh
 
 
 def open_chain(settings: Settings) -> Context:
     db = Database(settings.db_path)
-    deps = Deps(settings, open_store(settings.home), SystemClock())
-    platforms = {name: ADAPTERS[name](deps) for name in settings.platforms if name in ADAPTERS}
-    return Context(PostRepo(db), TargetRepo(db), EventLog(db), platforms, deps.clock)
+    clock, store, http = SystemClock(), open_store(settings.home), http_client()
+    refreshers = {
+        name: _refresher(KITS[name], p.client_id, store, http, clock)
+        for name, p in settings.platforms.items()
+        if name in KITS
+    }
+    tokens = StoredTokens(store, clock, refreshers)
+    platforms: dict[str, Platform] = {}
+    for name, p in settings.platforms.items():
+        if name == "local":
+            platforms[name] = LocalPlatform(settings.export_dir, clock.now)
+        elif name in KITS:
+            platforms[name] = KITS[name].build(http, tokens, p.account, clock.now)
+    return Context(PostRepo(db), TargetRepo(db), EventLog(db), platforms, clock)
 
 
 def writer(settings: Settings) -> Writer:
