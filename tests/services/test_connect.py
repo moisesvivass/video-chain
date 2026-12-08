@@ -5,10 +5,14 @@ from collections.abc import Callable
 from urllib.parse import parse_qs
 
 import httpx
+import pytest
 
 from tests.factories import NOW
 from tests.fakes import FixedClock, MemoryStore
+from videochain.auth import oauth
 from videochain.auth.tokens import StoredTokens
+from videochain.domain.errors import ErrorKind, PlatformError
+from videochain.platforms.meta import GRAPH
 from videochain.platforms.registry import KITS
 from videochain.services.connect import connect
 
@@ -47,6 +51,18 @@ def form(request: httpx.Request) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("youtube", {"access_type": "offline", "prompt": "consent"}),  # else no refresh token on a second login
+        ("facebook", {"auth_type": "rerequest"}),  # else a permission declined once is never asked again
+    ],
+)
+def test_the_login_asks_for_consent_again(name: str, expected: dict[str, str]) -> None:
+    query = parse_qs(oauth.authorize_url(KITS[name].oauth, "cid", "st", None).split("?", 1)[1])
+    assert expected.items() <= {k: v[0] for k, v in query.items()}.items()
+
+
 def test_youtube_stores_its_tokens_under_the_account(tmp_path: object) -> None:
     seen: list[httpx.Request] = []
     token = {"access_token": "A", "refresh_token": "R", "expires_in": 3600}
@@ -67,13 +83,32 @@ def test_pinterest_sends_the_client_secret_as_basic_auth_only() -> None:
     assert SECRET not in seen[0].content.decode()
 
 
+def meta_token(request: httpx.Request) -> httpx.Response:
+    grant = form(request)["grant_type"]
+    return httpx.Response(200, json={"access_token": "SHORT" if grant == "authorization_code" else "LONG"})
+
+
+def permissions(*names: str, declined: str = "") -> Callable[[httpx.Request], httpx.Response]:
+    rows = [{"permission": n, "status": "granted"} for n in names]
+    rows += [{"permission": declined, "status": "declined"}] if declined else []
+    return lambda request: httpx.Response(200, json={"data": rows})
+
+
+ALL_META = KITS["facebook"].oauth.scopes
+
+
+def test_meta_refuses_a_login_that_declined_a_permission() -> None:
+    granted = permissions(*ALL_META[1:], declined=ALL_META[0])
+    routes = {KITS["facebook"].oauth.token_url: meta_token, f"{GRAPH}/me/permissions": granted}
+    store = MemoryStore()
+    with pytest.raises(PlatformError) as err:
+        run("facebook", server(routes, []), store)
+    assert err.value.kind is ErrorKind.AUTH and ALL_META[0] in err.value.reason
+    assert store.values == {}
+
+
 def test_meta_stores_a_page_token_for_each_page_and_its_instagram_account() -> None:
     seen: list[httpx.Request] = []
-    token_url = KITS["facebook"].oauth.token_url
-
-    def token(request: httpx.Request) -> httpx.Response:
-        grant = form(request)["grant_type"]
-        return httpx.Response(200, json={"access_token": "SHORT" if grant == "authorization_code" else "LONG"})
 
     accounts = {
         "data": [
@@ -81,7 +116,12 @@ def test_meta_stores_a_page_token_for_each_page_and_its_instagram_account() -> N
             {"id": "222", "name": "Other", "access_token": "PAGE2"},
         ]
     }
-    http = server({token_url: token, "https://graph.facebook.com/": lambda r: httpx.Response(200, json=accounts)}, seen)
+    routes = {
+        KITS["facebook"].oauth.token_url: meta_token,
+        f"{GRAPH}/me/permissions": permissions(*ALL_META),
+        f"{GRAPH}/me/accounts": lambda r: httpx.Response(200, json=accounts),
+    }
+    http = server(routes, seen)
     store = MemoryStore()
     found = run("instagram", http, store)
     assert found == [("facebook", "111"), ("instagram", "999"), ("facebook", "222")]

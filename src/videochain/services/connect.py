@@ -15,7 +15,7 @@ import httpx
 from ..auth import oauth
 from ..auth.tokens import StoredTokens, TokenSet
 from ..platforms._http import Api
-from ..platforms.meta import classify, page_access
+from ..platforms.meta import classify, granted, page_access
 from ..platforms.registry import Kit
 
 
@@ -59,8 +59,10 @@ def _connect_meta(
     # which keeps the app secret and the token out of the URL.
     exchange = {"grant_type": "fb_exchange_token", "client_id": client_id, "fb_exchange_token": short_token}
     long_token = str(oauth.post_token(http, kit.oauth, exchange, client_id, client_secret)["access_token"])
+    api = Api(http, classify, now)
+    oauth.check_granted(kit.oauth, granted(api, long_token))
     found: list[Connected] = []
-    for page in page_access(Api(http, classify, now), long_token):
+    for page in page_access(api, long_token):
         tokens.save("facebook", page.page_id, TokenSet(page.token))
         found.append(Connected("facebook", page.page_id, page.name))
         if page.instagram_id:

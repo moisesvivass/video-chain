@@ -13,7 +13,7 @@ import pytest
 from tests.factories import NOW
 from videochain.auth import oauth
 from videochain.auth.tokens import TokenSet
-from videochain.domain.errors import PlatformError
+from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.oauth import OAuthSpec
 
 SPEC = OAuthSpec(
@@ -153,6 +153,26 @@ def test_connect_exchanges_the_code_with_the_verifier() -> None:
     form = seen[0]
     assert (form["code"], form["grant_type"], form["client_secret"]) == ("CODE", "authorization_code", "csecret")
     assert len(form["code_verifier"]) >= 43
+
+
+def connect_with(body: dict[str, Any]) -> dict[str, Any]:
+    http = token_server([], body)
+    return oauth.connect(SPEC, "cid", None, http, lambda: NOW, open_browser=lambda url: None, wait=lambda s: "CODE")
+
+
+@pytest.mark.parametrize("scope", ["a b", "a,b", "b,a,extra"])
+def test_connect_accepts_every_requested_scope_in_any_separator(scope: str) -> None:
+    assert connect_with({"access_token": "A", "scope": scope})["access_token"] == "A"
+
+
+def test_connect_refuses_a_login_that_unticked_a_scope() -> None:
+    with pytest.raises(PlatformError) as err:
+        connect_with({"access_token": "A", "scope": "a"})
+    assert err.value.kind is ErrorKind.AUTH and "b" in err.value.reason
+
+
+def test_connect_without_a_scope_field_cannot_tell_and_goes_on() -> None:
+    assert connect_with({"access_token": "A"})["access_token"] == "A"
 
 
 def test_tokens_from_reads_expiry_and_extras() -> None:
