@@ -41,8 +41,13 @@ class Platform(Protocol):
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
     ) -> PublishResult:
-        """Upload and publish (or schedule). Call `save` after every durable step. Called again with the
-        saved checkpoint, it resumes the upload or polls a Processing result."""
+        """Upload and publish (or schedule). Called again with the saved checkpoint, it resumes the upload or
+        polls a Processing result.
+
+        Contract: call `save` right after every call that creates something on the platform (an upload
+        session, a container), before any other call. A TRANSIENT, LIMIT, AUTH or INVALID error means the
+        failing call changed nothing, so the chain may resume from the last saved checkpoint; anything that
+        may have changed something is UNCERTAIN."""
         ...
 
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:

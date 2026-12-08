@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from tests.fake_platform import STEPS, Crash, FakePlatform
+from tests.fakes import FixedClock
+from tests.services.conftest import approved_target
+from videochain.domain.errors import ErrorKind, PlatformError
+from videochain.domain.states import State
+from videochain.services.context import Context, Refused
+from videochain.services.publish import publish, reconcile, resolve, resume
+from videochain.services.tick import tick
+
+
+def state(ctx: Context, target_id: int) -> State:
+    return ctx.targets.get(target_id).state
+
+
+def test_publishes_an_approved_target(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    after = publish(ctx, target_id)
+    assert after.state is State.PUBLISHED and after.remote_id == f"{target_id}-s1"
+    assert fake.sessions == 1
+
+
+def test_never_publishes_twice(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    publish(ctx, target_id)
+    with pytest.raises(Refused, match="not approved"):
+        publish(ctx, target_id)
+    assert fake.sessions == 1
+
+
+def test_an_edit_after_approval_blocks_publishing(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    ctx.targets.write_draft(target_id, text="changed", title="A title", tags=(), author="person", now=ctx.clock.now())
+    with pytest.raises(Refused):
+        publish(ctx, target_id)
+    assert fake.sessions == 0
+
+
+def test_a_file_changed_on_disk_after_approval_is_refused(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    video.write_bytes(b"something else")
+    with pytest.raises(Refused, match="changed since it was approved"):
+        publish(ctx, target_id)
+    assert fake.sessions == 0 and state(ctx, target_id) is State.APPROVED
+    assert ctx.targets.open_intent(target_id) is None
+
+
+def test_a_platform_that_cannot_schedule_is_queued_then_published_when_due(
+    ctx: Context, fake: FakePlatform, clock: FixedClock, video: Path, tmp_path: Path
+) -> None:
+    target_id = approved_target(ctx, video, publish_at=clock.now() + timedelta(hours=2))
+    assert publish(ctx, target_id).state is State.QUEUED
+    tick(ctx, tmp_path / "run.lock")
+    assert state(ctx, target_id) is State.QUEUED and fake.sessions == 0
+    clock.advance(timedelta(hours=2))
+    tick(ctx, tmp_path / "run.lock")
+    assert state(ctx, target_id) in (State.PUBLISHED, State.VERIFIED)
+    assert fake.sent[0].publish_at is None  # the chain did the scheduling, so no time is sent
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        (ErrorKind.TRANSIENT, State.PAUSED),
+        (ErrorKind.LIMIT, State.PAUSED),
+        (ErrorKind.AUTH, State.PAUSED),
+        (ErrorKind.INVALID, State.FAILED),
+        (ErrorKind.UNCERTAIN, State.UNCERTAIN),
+    ],
+)
+def test_each_error_kind_has_one_handling(
+    ctx: Context, fake: FakePlatform, video: Path, kind: ErrorKind, expected: State
+) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["mid_upload"] = PlatformError(kind, "nope")
+    after = publish(ctx, target_id)
+    assert after.state is expected and after.last_error == "nope"
+    assert (ctx.targets.open_intent(target_id) is None) == (expected is State.FAILED)
+
+
+def test_a_limit_pauses_until_the_platform_says(
+    ctx: Context, fake: FakePlatform, clock: FixedClock, video: Path
+) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["before_session"] = PlatformError(ErrorKind.LIMIT, "quota", clock.now() + timedelta(hours=3))
+    assert publish(ctx, target_id).paused_until == clock.now() + timedelta(hours=3)
+    assert resume(ctx, target_id).state is State.PAUSED  # too early: nothing is sent
+    clock.advance(timedelta(hours=3))
+    assert resume(ctx, target_id).state is State.PUBLISHED
+    assert fake.sessions == 1
+
+
+def test_a_paused_upload_resumes_its_session(ctx: Context, fake: FakePlatform, clock: FixedClock, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["mid_upload"] = PlatformError(ErrorKind.TRANSIENT, "reset")
+    publish(ctx, target_id)
+    clock.advance(timedelta(hours=1))
+    assert resume(ctx, target_id).state is State.PUBLISHED
+    assert fake.sessions == 1
+
+
+def test_processing_is_polled_until_published(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    fake.processing_polls = 2
+    assert publish(ctx, target_id).state is State.PROCESSING
+    assert resume(ctx, target_id).state is State.PROCESSING
+    assert resume(ctx, target_id).state is State.PUBLISHED
+    assert fake.sessions == 1
+
+
+def test_an_unexpected_error_marks_uncertain_and_is_raised(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["after_finish"] = RuntimeError("bug")
+    with pytest.raises(RuntimeError):
+        publish(ctx, target_id)
+    assert state(ctx, target_id) is State.UNCERTAIN
+    assert reconcile(ctx, target_id).state is State.PUBLISHED
+
+
+def test_uncertain_and_not_found_waits_for_a_person(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["before_session"] = PlatformError(ErrorKind.UNCERTAIN, "timeout")
+    publish(ctx, target_id)
+    assert reconcile(ctx, target_id).state is State.UNCERTAIN
+    after = resolve(ctx, target_id)  # the person checked: nothing was posted
+    assert after.state is State.DRAFTED and ctx.targets.open_intent(target_id) is None
+    with pytest.raises(Refused):  # it needs a new approval
+        publish(ctx, target_id)
+
+
+def test_a_person_can_give_the_id_of_a_post_they_found(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["after_finish"] = PlatformError(ErrorKind.UNCERTAIN, "timeout")
+    publish(ctx, target_id)
+    after = resolve(ctx, target_id, remote_id="abc", url="https://fake.example/abc")
+    assert (after.state, after.remote_id) == (State.PUBLISHED, "abc")
+
+
+# --- crashes: the process dies at each step, then the next run picks up
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_a_crash_at_any_step_never_uploads_twice(
+    ctx: Context, fake: FakePlatform, video: Path, tmp_path: Path, step: str
+) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults[step] = Crash()
+    with pytest.raises(Crash):
+        publish(ctx, target_id)
+    assert state(ctx, target_id) is State.PUBLISHING
+    for _ in range(3):
+        tick(ctx, tmp_path / "run.lock")
+    assert fake.sessions <= 1 and fake.posts_for(target_id) <= 1
+    final = state(ctx, target_id)
+    if step in ("before_session", "after_session"):
+        assert final is State.UNCERTAIN  # nothing saved: the chain cannot know, so it asks
+    else:
+        assert final in (State.PUBLISHED, State.VERIFIED)  # the saved session was resumed

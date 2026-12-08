@@ -81,9 +81,10 @@ class LocalPlatform:
 
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:
         folder = self._folder(str(request.target_id))
-        if (folder / SIDECAR).exists():
-            return Found(folder.name, self.readback(folder.name).url)
-        return NotFound()
+        if not (folder / SIDECAR).exists():
+            return NotFound()
+        post = self.readback(folder.name)
+        return Found(post.remote_id, post.url)
 
     def readback(self, remote_id: str) -> RemotePost:
         folder = self._folder(remote_id)

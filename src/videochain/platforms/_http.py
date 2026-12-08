@@ -40,7 +40,7 @@ def reason_of(response: httpx.Response) -> str:
     error = body.get("error", body) if isinstance(body, dict) else body
     if isinstance(error, dict):
         parts = [str(error[k]) for k in ("code", "error_subcode", "message", "error_user_msg") if error.get(k)]
-        text = ": ".join(parts) or str(error)[:REASON_MAX]
+        text = ": ".join(parts) or str(error)
     else:
         text = str(error)
     return f"HTTP {response.status_code}: {text}"[:REASON_MAX]
