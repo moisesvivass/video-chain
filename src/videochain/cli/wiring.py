@@ -18,6 +18,7 @@ from ..recipe.manual import ManualWriter
 from ..services.context import Context
 from ..store.db import Database
 from ..store.events import EventLog
+from ..store.lock import wait_lock
 from ..store.posts import PostRepo
 from ..store.targets import TargetRepo
 
@@ -54,7 +55,7 @@ def open_chain(settings: Settings) -> Context:
         for name, p in settings.platforms.items()
         if name in KITS
     }
-    tokens = StoredTokens(store, clock, refreshers)
+    tokens = StoredTokens(store, clock, refreshers, guard=lambda: wait_lock(settings.refresh_lock_path))
     platforms: dict[str, Platform] = {}
     for name, p in settings.platforms.items():
         if name == "local":

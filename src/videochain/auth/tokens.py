@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 
@@ -49,8 +50,15 @@ type Refresher = Callable[[TokenSet], TokenSet]
 class StoredTokens:
     """The chain's TokenProvider: reads tokens from the secret store and refreshes them when needed."""
 
-    def __init__(self, store: SecretStore, clock: Clock, refreshers: Mapping[str, Refresher]) -> None:
-        self.store, self.clock, self.refreshers = store, clock, refreshers
+    def __init__(
+        self,
+        store: SecretStore,
+        clock: Clock,
+        refreshers: Mapping[str, Refresher],
+        guard: Callable[[], AbstractContextManager[object]] = nullcontext,
+    ) -> None:
+        """`guard` is held around a refresh: rotating refresh tokens break if two processes refresh at once."""
+        self.store, self.clock, self.refreshers, self.guard = store, clock, refreshers, guard
 
     def load(self, platform: str, account_id: str) -> TokenSet | None:
         raw = self.store.get(secret_name(platform, account_id, "token"))
@@ -63,14 +71,22 @@ class StoredTokens:
         self.store.delete(secret_name(platform, account_id, "token"))
 
     def access_token(self, platform: str, account_id: str) -> str:
-        tokens = self.load(platform, account_id)
-        if tokens is None:
-            raise PlatformError(ErrorKind.AUTH, f"{platform} is not connected: run `videochain connect {platform}`")
+        tokens = self._current(platform, account_id)
         if not tokens.expired(self.clock.now()):
             return tokens.access_token
         refresher = self.refreshers.get(platform)
         if tokens.refresh_token is None or refresher is None:
             raise PlatformError(ErrorKind.AUTH, f"the {platform} token expired: run `videochain connect {platform}`")
-        fresh = refresher(tokens)
-        self.save(platform, account_id, fresh)
+        with self.guard():
+            tokens = self._current(platform, account_id)  # another process may have refreshed while we waited
+            if not tokens.expired(self.clock.now()):
+                return tokens.access_token
+            fresh = refresher(tokens)
+            self.save(platform, account_id, fresh)
         return fresh.access_token
+
+    def _current(self, platform: str, account_id: str) -> TokenSet:
+        tokens = self.load(platform, account_id)
+        if tokens is None:
+            raise PlatformError(ErrorKind.AUTH, f"{platform} is not connected: run `videochain connect {platform}`")
+        return tokens
