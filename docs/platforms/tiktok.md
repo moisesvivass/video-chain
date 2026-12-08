@@ -13,7 +13,7 @@ Sources: https://developers.tiktok.com/docs/en/getting-started-create-an-app , h
 6. Sandbox: switch the app toggle to **Sandbox**, then **Create Sandbox**. You can have up to 5 sandboxes and up to 10 **target users**, which must be TikTok accounts you own, added by logging in. They can take up to 1 hour to appear. Sandbox gives "no access to Content Posting API for public videos", so it is private only. That private Direct Post works in sandbox is implied but UNVERIFIED.
 7. Redirect URIs: up to 10 per app, each under 512 chars, absolute, static (no query string, no `#`).
    - **Web:** must be `https`. Whether localhost works is not stated (UNVERIFIED).
-   - **Desktop:** host must be `localhost` or `127.0.0.1` with a port. `http` is allowed, and a wildcard port `*` is supported. Examples: `http://localhost:3455/callback/`, `http://127.0.0.1:*/callback/`.
+   - **Desktop:** host must be `localhost` or `127.0.0.1` with a port. `http` is allowed, and a wildcard port `*` is supported. Examples: `http://localhost:3455/callback/`, `http://127.0.0.1:*/callback/`. An earlier private chain connected through a Desktop app with `http://localhost:<port>`, PKCE (hex challenge) and the account added as a Sandbox target user; it never posted.
 8. App review: describe each product and scope, and upload 1 to 5 demo videos (max 50 MB each). Statuses are Draft, In review, Live and Not approved. Review time is not stated.
 9. Content Posting **audit** (separate from app review): apply at https://developers.tiktok.com/application/content-posting-api. Until the client is audited:
    - All posts are `SELF_ONLY` (private).

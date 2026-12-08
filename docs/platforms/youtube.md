@@ -21,7 +21,7 @@ Sources: https://developers.google.com/youtube/v3/getting-started · https://dev
 6. Testing or Production, set on the **Audience** page:
    - **Testing**: up to 100 test users. Users see an "unverified app" warning, and authorizations expire **7 days** after consent.
    - **Publish app** switches the app to **In production**. Any account can then authorize it. With unverified sensitive scopes, users still see the warning, and there is a lifetime cap of 100 users.
-   - For a single-owner tool, Production plus the unverified warning avoids the weekly re-consent. That this works for YouTube scopes in practice is UNVERIFIED.
+   - For a single-owner tool, Production plus the unverified warning avoids the weekly re-consent. An earlier private chain by the same builder connected a channel outside Workspace this way (External, In production, Desktop client) and kept its refresh token; uploading through it was not tried.
 7. Create the client: on the Clients page (https://console.developers.google.com/auth/clients), click **Create client**, choose **Desktop app**, enter a **Name**, then **Create**. Download or copy the client ID and secret. A desktop client is a public client, and Google says it "cannot keep secrets confidential".
 
 ## Auth
@@ -32,7 +32,8 @@ Sources: https://developers.google.com/identity/protocols/oauth2/native-app · h
   - Google says "Always use PKCE". The verifier is 43–128 characters.
 - Token endpoint: `https://oauth2.googleapis.com/token` (POST, form-encoded). Exchange the code with `code_verifier`, and use the same endpoint to refresh. `client_secret` is optional for installed apps.
   - Refresh tokens are always returned for installed apps. Adding `access_type=offline` does no harm; this page does not mention it.
-- Loopback redirect: `http://127.0.0.1:<port>` or `http://[::1]:<port>`, on a random free port. `localhost` works but may trip firewalls.
+- Loopback redirect: `http://127.0.0.1:<port>` or `http://[::1]:<port>`, on a random free port. `localhost` works but may trip firewalls. The chain uses `http://localhost:8765/callback`, the form that already worked in practice with a Desktop client.
+- `prompt=consent` with `access_type=offline` makes Google return a refresh token on every authorization; without `prompt=consent`, a repeat authorization returns none.
 - Minimal scopes:
   - Upload only: `https://www.googleapis.com/auth/youtube.upload`
   - Upload plus read-back with `videos.list`: add `https://www.googleapis.com/auth/youtube.readonly`. `videos.list` accepts `youtube`, `youtube.readonly`, `youtube.force-ssl` or `youtubepartner`, but not `youtube.upload`.

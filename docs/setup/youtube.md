@@ -15,9 +15,12 @@ You need the Google account that owns the channel. Time: about 20 minutes. Backg
 2. App name, support email, developer email: yours.
 3. **Audience > Test users > Add users**: add the channel owner's email. Save.
 
-While the app is in **Testing**, Google asks you to reconnect every 7 days. Publishing the app (no review
-is needed for personal use with these scopes in most cases) removes that limit; until then, run
-`videochain connect youtube` again when `doctor` says so.
+4. **Audience > Publish app**, so the status reads **In production**.
+
+Do not leave the app in **Testing**: there, Google ends the connection 7 days after you allow it, and every
+scheduled upload after that fails. An app in production with your own account needs no review: Google shows a
+warning that the app is unverified, which you accept because it is your own app. (If the channel belongs to a
+Google Workspace organization, you can choose **Internal** instead of External; it has no 7-day limit either.)
 
 ## 3. The client
 
