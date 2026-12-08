@@ -7,7 +7,7 @@ import hashlib
 import secrets
 import threading
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -113,6 +113,23 @@ def tokens_from(data: dict[str, Any], now: datetime) -> TokenSet:
     )
 
 
+def check_granted(spec: OAuthSpec, granted: Iterable[str]) -> None:
+    """Refuse a login that did not grant every scope the chain asked for: consent screens let people untick them,
+    and the chain would otherwise fail later, at publish time."""
+    have = set(granted)
+    missing = [scope for scope in spec.scopes if scope not in have]
+    if missing:
+        raise PlatformError(
+            ErrorKind.AUTH, f"permission not granted: {', '.join(missing)}. Connect again and allow everything asked."
+        )
+
+
+def granted_in(data: dict[str, Any]) -> list[str] | None:
+    """The scopes a token response says were granted (comma- or space-separated), or None when it does not say."""
+    scope = data.get("scope")
+    return scope.replace(",", " ").split() if isinstance(scope, str) and scope.strip() else None
+
+
 def post_token(
     http: httpx.Client, spec: OAuthSpec, form: dict[str, str], client_id: str, client_secret: str | None
 ) -> dict[str, Any]:
@@ -155,7 +172,10 @@ def connect(
     }
     if verifier:
         form["code_verifier"] = verifier
-    return post_token(http, spec, form, client_id, client_secret)
+    data = post_token(http, spec, form, client_id, client_secret)
+    if (granted := granted_in(data)) is not None:
+        check_granted(spec, granted)
+    return data
 
 
 def refresh(

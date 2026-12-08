@@ -37,6 +37,7 @@ OAUTH = OAuthSpec(
     ),
     pkce=None,  # UNVERIFIED: PKCE is not documented for the manual flow; the code exchange uses the app secret
     scope_separator=",",
+    authorize_params={"auth_type": "rerequest"},  # ask again for a permission the person declined before
 )
 
 # Graph error table. A subcode is more specific than its code, so it wins.
@@ -223,6 +224,12 @@ class GraphPlatform:
     def _get(self, url: str, fields: str, **params: str) -> dict[str, Any]:
         query = {"fields": fields, **params}
         return self.api.json("GET", url, idempotent=True, params=query, headers=bearer(self._token()))
+
+
+def granted(api: Api, user_token: str) -> list[str]:
+    """The permissions the person actually granted: the login dialog lets them untick any."""
+    items = pages(api, f"{GRAPH}/me/permissions", {}, bearer(user_token))
+    return [str(item["permission"]) for item in items if item.get("status") == "granted"]
 
 
 def page_access(api: Api, user_token: str) -> list[PageAccess]:

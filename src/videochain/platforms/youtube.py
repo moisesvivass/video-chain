@@ -46,7 +46,8 @@ OAUTH = OAuthSpec(
         "https://www.googleapis.com/auth/youtube.readonly",  # videos.list, channels.list, playlistItems.list
     ),
     pkce="S256",
-    authorize_params={"access_type": "offline"},
+    # Without prompt=consent, a second authorization returns no refresh token.
+    authorize_params={"access_type": "offline", "prompt": "consent"},
 )
 
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
