@@ -1,0 +1,230 @@
+"""Instagram Reels through the Instagram Graph API with Facebook Login for Business (the account is linked to
+a Facebook Page): a resumable container, the file sent to rupload, a status poll, then media_publish.
+Facts: docs/platforms/instagram.md (its Errors, Limits and Read-back sections; the resumable upload is the
+Facebook Login path that sheet mentions)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+from ..domain.errors import ErrorKind, PlatformError
+from ..domain.models import (
+    CannotTell,
+    Capabilities,
+    Checkpoint,
+    Found,
+    Limits,
+    NotFound,
+    Problem,
+    Processing,
+    Published,
+    PublishRequest,
+    PublishResult,
+    ReconcileResult,
+    RemotePost,
+    Visibility,
+)
+from ._http import REASON_MAX, bearer, by_status, numeric_id
+from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
+
+BOOLEAN = ("true", "false")
+MEDIA_FIELDS = "id,caption,permalink,timestamp,media_type"
+HASHTAGS_MAX, MENTIONS_MAX = 30, 20
+RECENT = "10"  # how many recent posts reconcile looks through
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _post(item: dict[str, Any]) -> RemotePost:
+    return RemotePost(
+        remote_id=str(item["id"]),
+        url=item.get("permalink"),
+        text=item.get("caption"),
+        visibility=Visibility.PUBLIC,
+        publish_at=graph_time(item.get("timestamp")),
+    )
+
+
+class InstagramPlatform(GraphPlatform):
+    """Reels on one Instagram professional account linked to a Facebook Page. `account_id` is the Instagram
+    user id (the Page's `instagram_business_account.id`).
+
+    Token: `tokens.access_token("instagram", ig_user_id)` must return the access token of the linked Page. It
+    comes from the person's OAuth login with `meta.OAUTH`: exchange the user token for a long-lived one
+    (`grant_type=fb_exchange_token`), then `GET /me/accounts?fields=id,access_token,instagram_business_account`
+    and store each Page's `access_token` under its `instagram_business_account.id`.
+
+    Instagram cannot schedule through the API: the chain queues the target and publishes when it is due.
+
+    Options: `share_to_feed` ("true" or "false"), `thumb_offset` (milliseconds into the video for the cover),
+    `is_ai_generated` ("true" or "false").
+    Checkpoint: `container_id` (saved right after the container is created) and `phase`: "created", then
+    "uploaded", then "published" together with `media_id` (saved right after media_publish)."""
+
+    name = "instagram"
+    capabilities = Capabilities(
+        visibilities=frozenset({Visibility.PUBLIC}),
+        native_schedule=None,
+        readback_fields=frozenset({"text", "visibility"}),
+        limits=Limits(min_duration_s=3, max_duration_s=15 * 60, max_bytes=300 * 1024 * 1024, text_max=2200),
+        notes=(
+            "Instagram Reels are always public.",
+            "Instagram cannot schedule through its API: the computer must be on when the post is due.",
+            "Reels with licensed audio cannot be downloaded back through the API.",
+        ),
+    )
+
+    def validate(self, request: PublishRequest) -> list[Problem]:
+        out: list[Problem] = []
+        media, text, options = request.media, request.draft.text, request.options
+        if media.width > 1920:
+            out.append(Problem("media", f"{media.width} px wide is over the 1920 px limit"))
+        if media.fps and not 23 <= media.fps <= 60:
+            out.append(Problem("media", f"{media.fps:g} fps is outside 23 to 60 fps"))
+        if len(re.findall(r"#\w", text)) > HASHTAGS_MAX:
+            out.append(Problem("text", f"more than {HASHTAGS_MAX} hashtags"))
+        if len(re.findall(r"@\w", text)) > MENTIONS_MAX:
+            out.append(Problem("text", f"more than {MENTIONS_MAX} @ mentions"))
+        for key in ("share_to_feed", "is_ai_generated"):
+            if options.get(key, "false") not in BOOLEAN:
+                out.append(Problem("options", f"{key} must be true or false"))
+        offset = options.get("thumb_offset", "0")
+        if not offset.isdigit() or int(offset) > media.duration_s * 1000:
+            out.append(Problem("options", "thumb_offset must be milliseconds within the video"))
+        return out
+
+    def publish(
+        self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
+    ) -> PublishResult:
+        if checkpoint is not None and "media_id" in checkpoint:
+            return self._published(str(checkpoint["media_id"]))
+
+        if checkpoint is None:
+            self._check_quota()
+            created = self.api.json(
+                "POST",
+                f"{GRAPH}/{self.account_id}/media",
+                idempotent=False,
+                data=self._container(request),
+                headers=bearer(self._token()),
+            )
+            container, phase = str(created["id"]), "created"
+            save({"container_id": container, "phase": phase})
+        else:
+            container, phase = str(checkpoint["container_id"]), str(checkpoint["phase"])
+
+        if phase == "created":
+            # UNVERIFIED: whether ig-api-upload resumes at an offset; a resumed upload starts again from 0.
+            url = f"{RUPLOAD}/ig-api-upload/{GRAPH_VERSION}/{container}"
+            rupload(self.api, url, self._token(), request.file)
+            save({"container_id": container, "phase": "uploaded"})
+
+        status = self._get(f"{GRAPH}/{container}", "status_code,status")
+        match status.get("status_code"):
+            case "FINISHED":
+                pass
+            case "IN_PROGRESS":
+                return Processing("Instagram is processing the video")
+            case "EXPIRED":
+                raise PlatformError(ErrorKind.INVALID, "the container expired before it was published")
+            case "PUBLISHED":  # published by an earlier call whose answer was lost
+                raise PlatformError(ErrorKind.UNCERTAIN, "the container is published but its media id was not saved")
+            case _:
+                raise self._container_error(str(status.get("status", "")))
+
+        try:
+            published = self.api.json(
+                "POST",
+                f"{GRAPH}/{self.account_id}/media_publish",
+                idempotent=False,
+                data={"creation_id": container},
+                headers=bearer(self._token()),
+            )
+        except PlatformError as err:
+            if err.kind is ErrorKind.TRANSIENT:  # 9007 not ready, or nothing changed: poll again later
+                return Processing("Instagram is not ready to publish yet")
+            raise
+        media_id = str(published["id"])
+        save({"container_id": container, "phase": "published", "media_id": media_id})
+        return self._published(media_id)
+
+    def _container(self, request: PublishRequest) -> dict[str, str]:
+        data = {"media_type": "REELS", "upload_type": "resumable", "caption": request.draft.text}
+        for key in ("share_to_feed", "thumb_offset"):
+            if key in request.options:
+                data[key] = request.options[key]
+        if request.options.get("is_ai_generated") == "true":
+            data["is_ai_generated"] = "true"
+        return data
+
+    def _check_quota(self) -> None:
+        """Instagram counts API posts over a moving 24 hours: a full quota is a limit, before anything exists."""
+        data = self._get(f"{GRAPH}/{self.account_id}/content_publishing_limit", "quota_usage,config").get("data", [])
+        if not data:
+            return
+        usage, total = data[0].get("quota_usage", 0), data[0].get("config", {}).get("quota_total")
+        if isinstance(total, int) and usage >= total:
+            raise PlatformError(ErrorKind.LIMIT, f"the daily publishing limit is used ({usage} of {total})")
+
+    @staticmethod
+    def _container_error(status: str) -> PlatformError:
+        """A container in ERROR: its `status` names a subcode. One the table knows keeps its kind; any other
+        is uncertain, as the sheet says."""
+        match = re.search(r"\b(2207\d{3})\b", status)
+        kind = kind_of(None, int(match.group(1))) if match else None
+        if kind is ErrorKind.TRANSIENT:  # the container is dead either way: nothing was posted
+            kind = ErrorKind.INVALID
+        reason = f"Instagram could not process the video: {status}"[:REASON_MAX]
+        return PlatformError(kind or ErrorKind.UNCERTAIN, reason)
+
+    def _published(self, media_id: str) -> Published:
+        data = self._get(f"{GRAPH}/{media_id}", "permalink")
+        return Published(media_id, data.get("permalink"))
+
+    def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:
+        if checkpoint is None:  # no container was saved, so nothing could be published
+            return NotFound()
+        try:
+            if "media_id" in checkpoint:
+                post = self._published(str(checkpoint["media_id"]))
+                return Found(post.remote_id, post.url)
+            status = self._get(f"{GRAPH}/{checkpoint['container_id']}", "status_code")
+            if status.get("status_code") != "PUBLISHED":
+                return NotFound()
+            recent = self._get(f"{GRAPH}/{self.account_id}/media", MEDIA_FIELDS, limit=RECENT)
+        except PlatformError as err:
+            return CannotTell(err.reason)
+        for item in recent.get("data", []):
+            if _plain(item.get("caption") or "") == _plain(request.draft.text):
+                return Found(str(item["id"]), item.get("permalink"))
+        return CannotTell("the container is published but no recent post has the approved caption")
+
+    def readback(self, remote_id: str) -> RemotePost:
+        return _post(self._get(f"{GRAPH}/{numeric_id(remote_id, 'Instagram media')}", MEDIA_FIELDS))
+
+    def list_own(self, account_id: str) -> Iterator[RemotePost]:
+        url = f"{GRAPH}/{account_id}/media"
+        for item in pages(self.api, url, {"fields": MEDIA_FIELDS}, bearer(self._token())):
+            if item.get("media_type") == "VIDEO":
+                yield _post(item)
+
+    def download(self, account_id: str, remote_id: str, dest: Path) -> Path | None:
+        """Download one's own Reel to `dest`. None when Meta withholds `media_url` (licensed audio)."""
+        media_url = self._get(f"{GRAPH}/{numeric_id(remote_id, 'Instagram media')}", "media_url").get("media_url")
+        if not media_url:
+            return None
+        partial = dest.with_name(dest.name + ".part")
+        with self.http.stream("GET", media_url) as response:  # a CDN link: no token goes with it
+            if response.status_code >= 400:
+                response.read()
+                raise by_status(response, idempotent=True, now=self.now())
+            with partial.open("wb") as file:
+                for chunk in response.iter_bytes():
+                    file.write(chunk)
+        partial.replace(dest)
+        return dest
