@@ -183,8 +183,12 @@ class InstagramPlatform(GraphPlatform):
         return PlatformError(kind or ErrorKind.UNCERTAIN, reason)
 
     def _published(self, media_id: str) -> Published:
-        data = self._get(f"{GRAPH}/{media_id}", "permalink")
-        return Published(media_id, data.get("permalink"))
+        """The post is live: a failed link lookup must not turn it into a failure."""
+        try:
+            link = self._get(f"{GRAPH}/{media_id}", "permalink").get("permalink")
+        except PlatformError:
+            link = None
+        return Published(media_id, link)
 
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:
         if checkpoint is None:  # no container was saved, so nothing could be published

@@ -187,6 +187,13 @@ def test_resume_after_publish_only_reads_the_link(
     assert graph.calls == ["media"]
 
 
+def test_a_failed_link_lookup_keeps_the_live_post(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest
+) -> None:
+    graph.errors["media"] = httpx.Response(400, json={"error": {"code": 100, "message": "boom"}})
+    assert instagram.publish(req, None, lambda _: None) == Published(MEDIA, None)
+
+
 def test_not_ready_on_publish_is_processing(instagram: InstagramPlatform, graph: Graph, req: PublishRequest) -> None:
     graph.errors["publish"] = httpx.Response(400, json={"error": {"code": 9007, "error_subcode": 2207027}})
     result = instagram.publish(req, {"container_id": CONTAINER, "phase": "uploaded"}, lambda _: None)
