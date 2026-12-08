@@ -1,0 +1,48 @@
+"""Write the drafts for one post: one per target, from the chosen writer."""
+
+from __future__ import annotations
+
+from datetime import datetime, time
+from pathlib import Path
+
+from ..domain.models import Draft
+from ..domain.states import EDITABLE, State
+from ..media.frames import frames
+from ..recipe.brief import Brief, RecipeError, Writer
+from .context import Context, NotReady
+
+DAILY_CAP = 40
+"""Drafts an AI writer may write per day (UTC): about eight videos on five platforms."""
+
+
+def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap: int = DAILY_CAP) -> dict[int, Draft]:
+    post = ctx.posts.get(post_id)
+    targets = [t for t in ctx.targets.for_post(post_id) if t.state is State.NEW or t.state in EDITABLE]
+    if not targets:
+        raise NotReady(f"post {post_id} has no target that can take a draft")
+    now = ctx.clock.now()
+    if writer.author != "person":
+        midnight = datetime.combine(now.date(), time(), tzinfo=now.tzinfo)
+        used = ctx.targets.drafts_written(writer.author, midnight)
+        if used + len(targets) > daily_cap:
+            raise RecipeError(f"the daily cap of {daily_cap} AI drafts is reached ({used} today): write these by hand")
+
+    stills = frames(post.source_path, post.media.duration_s, writer.frames, work_dir / f"post-{post_id}")
+    brief = Brief(
+        notes=post.notes,
+        media=post.media,
+        frames=tuple(stills),
+        platforms={t.platform: ctx.platform(t.platform).capabilities.limits for t in targets},
+    )
+    proposed = writer.write(brief)
+    return {
+        t.id: ctx.targets.write_draft(
+            t.id,
+            text=proposed[t.platform].text,
+            title=proposed[t.platform].title,
+            tags=proposed[t.platform].tags,
+            author=writer.author,
+            now=now,
+        )
+        for t in targets
+    }
