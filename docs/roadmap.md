@@ -15,9 +15,9 @@ one is what a person actually struggled with, not a guess.
 |---|---|
 | Each new PowerShell window needed `cd` and `$env:VIDEOCHAIN_HOME` again, and commands run from a button started in the wrong folder (`program not found`). | One app to open. No folders or variables to set. |
 | The client ID had to be typed into `config.toml` by hand. The first editor that opened showed an empty file. | A setup screen with one field per value, checked as it is entered. |
-| The client secret went into a hidden terminal prompt. A bad paste gave a bare `HTTP 401`. | A paste field that checks the format (`GOCSPX-…`) before saving. Fixed in the engine: the error now says to use `--new-secret`. |
+| The client secret went into a hidden terminal prompt. A bad paste gave a bare `HTTP 401`. | A paste field that checks the format (`GOCSPX-…`) before saving. Fixed in the engine: the error now says to use `--new-secret` (checked live against Google's token endpoint with a fake secret: it answers `invalid_client`). |
 | `approve` waited for a typed code, and the next command ran before it was confirmed. | One screen: the exact post, and an Approve button. |
-| After the upload, `publish` refused a target that was processing ("processing, not approved"). The way forward was `tick`, which nothing pointed to. | Progress shown live until the post is confirmed. Fixed in the engine: `publish` now continues a target in progress and verifies it. |
+| After the upload, `publish` refused a target that was processing ("processing, not approved"). The way forward was `tick`, which nothing pointed to. | Progress shown live until the post is confirmed. Fixed in the engine: `publish` now continues a target in progress and verifies it (checked live: a second private upload went from processing to verified with a second `publish`). |
 | The private video did not show on the channel page, which looked like a failure. | Show where the post is (Studio link) and that it is private. |
 | Setting up the Google project took many console screens, including public home, privacy and terms pages. | A guided checklist per platform, with links that open the right screen and the values to paste. |
 
