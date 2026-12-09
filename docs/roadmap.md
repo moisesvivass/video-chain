@@ -79,7 +79,11 @@ security problem.
 8. **Opening TikTok and Pinterest to the public.** Apply for TikTok's Content Posting audit and for
    Pinterest's Standard access, using the demo. Before applying, check the chain against TikTok's content
    sharing guidelines (for one, the person picks each post's privacy from the options the account offers,
-   with nothing chosen for them). Done when: both are submitted; their answer is outside our control.
+   with nothing chosen for them). The apps first need a real identity: a name, icon, terms and privacy
+   pages that fit anyone who connects an account, since the test apps are named after the test account
+   (`moitesting`) and their consent screens show it. The test accounts stay for testing only; a real
+   account, of any topic, gets its own settings folder and connects with `connect`. Done when: both are
+   submitted; their answer is outside our control.
 
 ### Phase 2: after the four networks work
 
@@ -127,9 +131,13 @@ dropped. Nothing here is worked on while it is parked.
   pinned to a commit (`sha_pinning_required`).
 - Dec 9 2026: learning from results (which videos got more views) needs read access to each network's
   statistics, which is another permission.
-- Dec 9 2026: a shared app, so people would not create their own developer apps. That would make the
-  chain a hosted product (a server, platform reviews, holding everyone's tokens) and needs a decision
-  replacing 0005. Only if many people ask.
+- Dec 9 2026, decide before step 8: does each person keep using their own developer apps, or does
+  video-chain get shared, audited apps so a newcomer only connects their accounts? Today someone who finds
+  the project can try it only by creating four developer apps (an hour or two, and comfort with a
+  terminal), which loses anyone who is not technical. Shared apps are far easier to start with but make
+  the chain a hosted product: a server, platform reviews, and holding other people's tokens. Either way
+  needs a decision record replacing 0005. Making the repository public is the owner's call, when it is
+  ready.
 - Dec 9 2026: show the person's Pinterest boards and their ids, so nobody has to look an id up. Due with
   the Pinterest step.
 - Dec 9 2026: adding a video that is already there keeps its targets as they were, so new `--option`,
