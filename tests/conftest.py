@@ -1,8 +1,11 @@
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from videochain.cli.app import main
 
 HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
@@ -22,3 +25,14 @@ def clip(tmp_path: Path) -> Path:
     if not HAS_FFMPEG:
         pytest.skip("ffmpeg is not installed")
     return make_clip(tmp_path / "clip.mp4")
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    """A settings folder from `init`, with the local platform exporting under tmp_path."""
+    home = tmp_path / "home"
+    assert main(["--home", str(home), "init", "--timezone", "America/Toronto"]) == 0
+    config = home / "config.toml"
+    exports = (tmp_path / "exports").as_posix()
+    config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{exports}"', config.read_text()), encoding="utf-8")
+    return home

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import argparse
 
-from ...domain.states import State
+from ...frontend.calls import publish_target
+from ...frontend.show import table
 from ...services.publish import resolve
-from ...services.tick import publish_step, tick
+from ...services.tick import tick
 from ...services.verify import accept
-from ...store.lock import runner_lock
-from ..show import table
 from ._common import chain_of
 
 
@@ -31,26 +30,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.set_defaults(func=accept_cmd)
 
 
-# What to do next, by the state `publish` left the target in.
-NEXT = {
-    State.PUBLISHED: "It is live; `videochain tick` will read it back to check it matches what you approved.",
-    State.PROCESSING: "The platform is still processing it: run `videochain publish {target}` again in a minute.",
-    State.QUEUED: "It goes out at its time when `videochain tick` runs.",
-    State.PAUSED: "It continues on its own when `videochain tick` runs after the pause.",
-    State.UNCERTAIN: "Check the platform, then settle it with `videochain resolve {target}`.",
-    State.MISMATCH: "The post differs from what you approved: see `videochain show {target}`.",
-    State.FAILED: "Fix what the message says, then `videochain retry {target}` and approve it again.",
-}
-
-
 def publish_cmd(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
-    with runner_lock(settings.lock_path):
-        after, note = publish_step(ctx, args.target)
-    print(f"Target {after.id} is {after.state.value}. {after.remote_url or after.last_error or ''}".rstrip())
-    for line in (note, NEXT.get(after.state, "").format(target=after.id)):
-        if line:
-            print(line)
+    print(publish_target(settings, ctx, args.target))
     return 0
 
 

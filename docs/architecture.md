@@ -34,7 +34,9 @@ Each layer imports only from the layers above it in this list. A test checks thi
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |
 | `videochain.services` | One module per use case: add, draft, approve, publish, verify, tick, catalog, doctor, resolve. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
 | `videochain.config` | The settings file: parsing, validation, the template. Refuses a settings file that holds a secret, and a settings folder git would track | Disk |
-| `videochain.cli` | Argument parsing and printing only; each command calls one service | Terminal |
+| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on | Via the layers above |
+| `videochain.cli` | Argument parsing and printing only; each command calls one function of `frontend` | Terminal |
+| `videochain.mcp` | The MCP server (`videochain-mcp`): tools for an agent over the same `frontend` calls. It never imports `cli`. Approving, `resolve` and `accept` are not tools | stdio |
 
 ## Target states
 

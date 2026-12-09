@@ -6,8 +6,8 @@ import argparse
 from pathlib import Path
 
 from ...config.settings import Settings, default_home, load
+from ...frontend.wiring import open_chain
 from ...services.context import Context
-from ..wiring import open_chain
 
 
 def home_of(args: argparse.Namespace) -> Path:

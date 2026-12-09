@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 
+from ...frontend.show import InputError, table
 from ...media.probe import probe
 from ...services.catalog import catalog, fetch
-from ..show import InputError, table
 from ._common import chain_of
 
 

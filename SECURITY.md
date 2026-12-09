@@ -40,10 +40,11 @@ Nothing is published without a person's approval of that exact version. The appr
 fingerprint of the file, the text, the account, the visibility and the time, so any change cancels it.
 
 `approve` needs an interactive terminal and a code typed by hand. That stops scripts and coding agents from
-approving by accident, or because some text they read told them to. It is a strong speed bump, not a lock:
-a program that controls your terminal could still type the code. Keep that in mind if you let an agent run
-commands on your computer unattended. The roadmap plans an optional mode where a person can choose to let
-an agent approve, off by default and switched on only by hand in the settings file.
+approving by accident, or because some text they read told them to. It is a strong speed bump, not a lock: a
+program that controls your terminal could still type the code. Keep that in mind if you let an agent run
+commands on your computer unattended. The MCP server (`videochain-mcp`) has no tool to approve, so an agent
+that reaches the chain only through it cannot approve at all. The roadmap plans an optional mode where a
+person can choose to let an agent approve, off by default and switched on only by hand in the settings file.
 
 An upload is never started twice for the same approval. When the chain cannot tell whether a post went
 out, it stops and asks you to check.

@@ -1,0 +1,90 @@
+"""The MCP server, through the real protocol: in process, and as the `videochain-mcp` command an agent starts."""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters
+from mcp_types import CallToolResult, TextContent
+
+from tests.cli.test_cli import as_person, run
+from videochain.mcp.server import build
+
+TOOLS = {"status", "show", "add", "draft", "edit", "retry", "publish"}
+
+
+def session(server: Any, steps: Callable[[Client], Awaitable[Any]]) -> Any:
+    async def go() -> Any:
+        async with Client(server) as client:
+            return await steps(client)
+
+    return asyncio.run(go())
+
+
+def call(home: Path, name: str, **arguments: Any) -> CallToolResult:
+    result = session(build(home), lambda client: client.call_tool(name, arguments))
+    assert isinstance(result, CallToolResult)
+    return result
+
+
+def text(result: CallToolResult) -> str:
+    return "\n".join(c.text for c in result.content if isinstance(c, TextContent))
+
+
+def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
+    tools = session(build(home), lambda client: client.list_tools()).tools
+    assert {t.name for t in tools} == TOOLS  # no approve, resolve or accept
+    read_only = {t.name for t in tools if t.annotations and t.annotations.read_only_hint}
+    assert read_only == {"status", "show"}
+    (publish,) = [t for t in tools if t.name == "publish"]
+    assert publish.annotations is not None and publish.annotations.open_world_hint
+    instructions = build(home).instructions or ""
+    assert "never" in instructions and "videochain approve" in instructions
+
+
+def test_an_agent_takes_a_video_to_published_and_the_person_approves(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    added = call(home, "add", file=str(clip), networks=["local"], notes="Bread at home")
+    assert not added.is_error and "target 1: local" in text(added)
+    assert not call(home, "draft", post=1).is_error
+
+    preview = text(call(home, "show", target=1))
+    assert "What would be published" in preview and "title:      Bread at home" in preview
+    assert "the person runs `videochain approve 1`" in preview
+
+    refused = call(home, "publish", target=1)
+    assert refused.is_error and "approv" in text(refused)  # the agent cannot publish what nobody approved
+
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 0
+    published = call(home, "publish", target=1)
+    assert not published.is_error and "Target 1 is verified" in text(published)
+    assert "verified" in text(call(home, "status"))
+
+
+def test_a_refusal_comes_back_in_plain_words(home: Path, clip: Path) -> None:
+    result = call(home, "add", file=str(clip), networks=["myspace"])
+    assert result.is_error and "not enabled" in text(result) and "myspace" in text(result)
+
+
+def test_an_edit_cancels_nothing_it_should_not(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    edited = call(home, "edit", target=1, title="Sourdough", tags=["#bread", "home"])
+    assert not edited.is_error and "drafted" in text(edited)
+    shown = text(call(home, "show", target=1))
+    assert "title: Sourdough" in shown and "tags:  bread, home" in shown
+
+
+def test_the_command_an_agent_starts_speaks_mcp(home: Path) -> None:
+    """The server as its own process over stdio, the way an agent starts it."""
+    params = StdioServerParameters(command=sys.executable, args=["-m", "videochain.mcp.server", "--home", str(home)])
+    tools = session(params, lambda client: client.list_tools()).tools
+    assert {t.name for t in tools} == TOOLS

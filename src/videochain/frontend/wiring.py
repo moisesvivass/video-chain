@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 import httpx
@@ -48,8 +50,23 @@ def _refresher(kit: Kit, client_id: str, store: SecretStore, http: httpx.Client,
 
 
 def open_chain(settings: Settings) -> Context:
-    db = Database(settings.db_path)
-    clock, store, http = SystemClock(), open_store(settings.home), http_client()
+    """The chain for one command: the process ends with it, and so do its connections."""
+    return _build(settings, Database(settings.db_path), http_client())
+
+
+@contextmanager
+def chain_for(settings: Settings) -> Iterator[Context]:
+    """The chain for one call in a process that keeps running (the MCP server), closed after the call."""
+    db, http = Database(settings.db_path), http_client()
+    try:
+        yield _build(settings, db, http)
+    finally:
+        http.close()
+        db.close()
+
+
+def _build(settings: Settings, db: Database, http: httpx.Client) -> Context:
+    clock, store = SystemClock(), open_store(settings.home)
     refreshers = {
         name: _refresher(KITS[name], p.client_id, store, http, clock)
         for name, p in settings.platforms.items()
