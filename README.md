@@ -18,7 +18,8 @@ This is a young project, so here is which parts have been tried on real accounts
 |---|---|
 | `local` (a folder on your computer) | Works. Used to try the whole flow without any account. |
 | YouTube | Works. Tested end to end with a real channel: connect, approve, upload, verify. |
-| Facebook, Instagram, TikTok | Built and tested against simulated APIs, not yet with real accounts. |
+| Instagram | Works. Tested end to end with a test account: connect, approve, publish a Reel, verify. |
+| Facebook, TikTok | Built and tested against simulated APIs, not yet with real accounts. |
 | Pinterest | Built and tested against simulated APIs, not yet with real accounts. |
 
 The next stretch of work makes one video reach YouTube, TikTok, Instagram and Pinterest from a single

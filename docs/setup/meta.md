@@ -4,8 +4,10 @@ One Meta app and one connection cover both. Time: about 30 minutes. Background f
 [docs/platforms/instagram.md](../platforms/instagram.md), [docs/platforms/facebook.md](../platforms/facebook.md),
 and why it works this way: [decision 0003](../decisions/0003-instagram-facebook-login.md).
 
-This guide follows Meta's official documentation, but it has not been run with a real account yet. If a
-screen looks different, trust the screen and note the difference so the guide can be corrected.
+The Instagram part of this guide was followed from start to finish on Dec 9 2026 with a test Page and a
+test Instagram account, and a Reel was published and verified. Facebook Reels have not been published live
+yet. Meta changes these screens often: if one looks different, trust the screen and note the difference
+so the guide can be corrected.
 
 ## 0. What you need first
 
@@ -18,22 +20,40 @@ You can use only Facebook (skip the Instagram link) or both.
 ## 1. Create the Meta app
 
 1. Go to https://developers.facebook.com, **My Apps > Create App**.
-2. Use case: **Manage everything on your Page**. Add Instagram publishing when asked for more use cases
-   (Instagram API with Facebook Login).
-3. In the app's **Facebook Login for Business** settings, add the redirect URI
-   `http://localhost:8765/callback` under **Valid OAuth Redirect URIs**.
-4. In **App settings > Basic**, copy the **App ID** and the **App secret**.
+2. **App details:** a name (for example `yourname-video-chain`) and a contact email.
+3. **Use cases:** filter by **Content management** and tick two: **Manage everything on your Page** and
+   **Manage messages and content on Instagram**.
+4. **Business:** "I don't want to connect a business portfolio yet" is fine for your own accounts.
+5. Check the summary and press **Create app**. Meta may ask for your Facebook password.
+
+Each use case starts with its permissions switched off. Switch on the ones the chain asks for, or the
+login page answers "Invalid Scopes":
+
+6. **Use cases > Manage everything on your Page > Customize:** press **Add** on `pages_manage_posts` and on
+   `pages_read_engagement` (Meta asks to add the second to the Instagram use case too: accept).
+7. **Use cases > Manage messages and content on Instagram > Customize**, tab **API setup with Facebook
+   login:** press **Add required content permissions**. Meta now calls this setup "legacy" and recommends
+   Unified Login; it still works, and the chain uses it (see [decision 0003](../decisions/0003-instagram-facebook-login.md)).
+
+Then tell Meta that your own computer may receive the login answer:
+
+8. **App settings > Basic > Add platform > Website**, Site URL `http://localhost:8765/`, then **Save
+   changes**. Without it the login ends on "Can't load URL: the domain of this URL isn't included in the
+   app's domains". Leave **App domains** empty: Meta refuses `localhost` there. Nothing needs to go under
+   Facebook Login for Business > Valid OAuth Redirect URIs either: in development mode Meta allows
+   `http://localhost` redirects by itself, and says so if you try to add one.
+9. On the same page, note the **App ID**. The **App secret** appears with **Show**: copy it alone, and only
+   when the chain asks for it.
 
 Your own app in development mode works with your own Page and Instagram account; no App Review is needed
 for that. Two things come with development mode:
 
-- **Who sees the posts.** While the app is in development mode, Meta shows what it publishes only to people
-  with a role on the app. To make the posts public, the app must go Live, which needs App Review for
-  `pages_manage_posts` and `instagram_content_publish`.
-- **The redirect.** Meta allows an `http://localhost` redirect while the app is in development mode; a Live
-  app may require `https` for every redirect. This is UNVERIFIED for this chain: a first real run should
-  confirm it, and the error appears in the browser if Meta refuses. Note the result in
-  `docs/platforms/facebook.md`.
+- **Who sees the posts.** Meta's documentation says that while the app is in development mode, what it
+  publishes is shown only to people with a role on the app. Going Live needs App Review for
+  `pages_manage_posts` and `instagram_content_publish`. Whether this applies to the test Reel above has not
+  been checked yet.
+- **The redirect.** A Live app may require `https` for every redirect. This is UNVERIFIED: the test app is
+  still in development mode.
 
 ## 2. Tell the chain, and connect once
 
@@ -61,6 +81,13 @@ Connected instagram account 17841400000000000 linked to My Page
 ```
 Put those ids in the settings file in place of `"pending"`: the Page id under `[platforms.facebook]`,
 the Instagram id under `[platforms.instagram]`. `uv run videochain doctor` should show both `ok`.
+
+If you close the terminal before reading those lines, connect again: Meta remembers what you allowed, so
+the second time is two clicks. Use only the browser tab the last `connect` opened. A tab left over from an
+earlier try is answered "This answer belongs to an earlier attempt", and the terminal keeps waiting.
+
+Instagram has only public posts. A video added with `--to instagram` is public there by default, and asking
+for private or unlisted is refused when you add it. On YouTube the same video stays private.
 
 ## Good to know
 

@@ -16,7 +16,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.add_argument("file", type=Path)
     p.add_argument("--to", required=True, help="platforms, comma-separated, e.g. youtube,tiktok")
     p.add_argument("--notes", default="", help="what the video is about, in your words")
-    p.add_argument("--visibility", choices=[v.value for v in Visibility], default=Visibility.PRIVATE.value)
+    p.add_argument(
+        "--visibility",
+        choices=[v.value for v in Visibility],
+        help="who can see it (default: the most private each platform offers)",
+    )
     p.add_argument("--at", help="when to publish, YYYY-MM-DD HH:MM in your timezone (default: when approved)")
     p.add_argument("--mute", action="store_true", help="remove the video's own sound before uploading")
     p.add_argument(
@@ -52,7 +56,7 @@ def add_cmd(args: argparse.Namespace) -> int:
         args.file,
         {n: settings.platforms[n].account for n in names},
         notes=args.notes,
-        visibility=Visibility(args.visibility),
+        visibility=Visibility(args.visibility) if args.visibility else None,
         sound=Sound.MUTE if args.mute else Sound.KEEP,
         work_dir=settings.work_dir,
         publish_at=parse_when(args.at, settings.timezone) if args.at else None,
@@ -60,6 +64,8 @@ def add_cmd(args: argparse.Namespace) -> int:
         options=options,
     )
     print(f"Post {post.id}: {post.source_path.name} ({post.media.duration_s:.0f} s)")
+    for t in ctx.targets.for_post(post.id):
+        print(f"  target {t.id}: {t.platform}, {t.visibility.value}")
     print(f"Next: `videochain draft {post.id}`")
     return 0
 

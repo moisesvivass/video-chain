@@ -49,6 +49,15 @@ def authorize_url(spec: OAuthSpec, client_id: str, state: str, challenge: str | 
     return f"{spec.authorize_url}?{urlencode(params)}"
 
 
+def _refusal(query: dict[str, str]) -> str | None:
+    """The platform's reason for refusing, in the standard form (`error`) or Meta's (`error_code`, `error_message`)."""
+    if "error" in query:
+        return query.get("error_description") or query["error"]
+    if "error_code" in query:
+        return query.get("error_message") or f"error {query['error_code']}"
+    return None
+
+
 def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int = REDIRECT_PORT) -> str:
     """Serve the loopback redirect until the platform answers this login, and return its authorization code.
 
@@ -62,17 +71,32 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
         def do_GET(self) -> None:
             url = urlparse(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
-            if url.path != REDIRECT_PATH or query.get("state") != expected_state:
-                self.send_error(404 if url.path != REDIRECT_PATH else 400)
+            if url.path != REDIRECT_PATH:
+                self.send_error(404)
+                return
+            state, refusal = query.get("state"), _refusal(query)
+            # Meta sends some errors back without the state; a refusal grants nothing, so it may end the wait
+            ours = state == expected_state or (state is None and refusal is not None)
+            if not ours:
+                self._say(400, "This answer belongs to an earlier attempt. Use the tab the last `connect` opened.")
                 return
             answers.append(query)
             answered.set()
-            self.send_response(200)
+            if refusal:
+                self._say(200, f"Not connected: {refusal}")
+            else:
+                self._say(
+                    200,
+                    "Connected. You can close this tab."
+                    if "code" in query
+                    else "Not connected: go back to the terminal.",
+                )
+
+        def _say(self, status: int, text: str) -> None:  # plain text: nothing the platform sends is rendered
+            self.send_response(status)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write(
-                b"Connected. You can close this tab." if "code" in query else b"Not connected: go back to the terminal."
-            )
+            self.wfile.write(text.encode())
 
         def log_message(self, format: str, *args: Any) -> None:  # never print the code in the terminal
             return
@@ -89,10 +113,9 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
     if not answers:
         raise PlatformError(ErrorKind.AUTH, "no answer came back from the browser in time: try again")
     result = answers[0]
-    if "error" in result:
-        raise PlatformError(
-            ErrorKind.AUTH, f"the platform refused: {result.get('error_description') or result['error']}"
-        )
+    refusal = _refusal(result)
+    if refusal:
+        raise PlatformError(ErrorKind.AUTH, f"the platform refused: {refusal}")
     if "code" not in result:
         raise PlatformError(ErrorKind.AUTH, "the browser came back without an authorization code: try again")
     return result["code"]

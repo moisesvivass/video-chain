@@ -1,0 +1,66 @@
+"""Who can see a new post: the person's choice when the platform offers it, else its most private one."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from tests.fake_platform import FakePlatform
+from videochain.domain.models import Sound, Visibility
+from videochain.services.add import add
+from videochain.services.context import Context, Refused
+from videochain.services.edit import edit
+
+
+def added(ctx: Context, clip: Path, tmp_path: Path, visibility: Visibility | None) -> Visibility:
+    post = add(ctx, clip, {"fake": "acct"}, notes="", visibility=visibility, sound=Sound.KEEP, work_dir=tmp_path)
+    (target,) = ctx.targets.for_post(post.id)
+    return target.visibility
+
+
+def only(fake: FakePlatform, *offered: Visibility) -> None:
+    fake.capabilities = replace(fake.capabilities, visibilities=frozenset(offered))
+
+
+def test_with_no_choice_the_post_is_as_private_as_the_platform_allows(
+    ctx: Context, fake: FakePlatform, clip: Path, tmp_path: Path
+) -> None:
+    assert added(ctx, clip, tmp_path, None) is Visibility.PRIVATE
+
+
+def test_a_platform_with_only_public_posts_gets_public(
+    ctx: Context, fake: FakePlatform, clip: Path, tmp_path: Path
+) -> None:
+    only(fake, Visibility.PUBLIC)
+    assert added(ctx, clip, tmp_path, None) is Visibility.PUBLIC
+
+
+def test_unlisted_is_more_private_than_public(ctx: Context, fake: FakePlatform, clip: Path, tmp_path: Path) -> None:
+    only(fake, Visibility.PUBLIC, Visibility.UNLISTED)
+    assert added(ctx, clip, tmp_path, None) is Visibility.UNLISTED
+
+
+def test_a_chosen_visibility_the_platform_lacks_is_refused_before_anything_is_saved(
+    ctx: Context, fake: FakePlatform, clip: Path, tmp_path: Path
+) -> None:
+    only(fake, Visibility.PUBLIC)
+    with pytest.raises(Refused, match="fake: private is not available here \\(only: public\\)"):
+        added(ctx, clip, tmp_path, Visibility.PRIVATE)
+    assert ctx.posts.all() == []
+
+
+def test_a_chosen_visibility_is_kept(ctx: Context, fake: FakePlatform, clip: Path, tmp_path: Path) -> None:
+    assert added(ctx, clip, tmp_path, Visibility.UNLISTED) is Visibility.UNLISTED
+
+
+def test_edit_refuses_a_visibility_the_platform_lacks_before_writing(
+    ctx: Context, fake: FakePlatform, clip: Path, tmp_path: Path
+) -> None:
+    only(fake, Visibility.PUBLIC)
+    added(ctx, clip, tmp_path, None)
+    (target,) = ctx.targets.for_post(ctx.posts.all()[0].id)
+    with pytest.raises(Refused, match="fake: private is not available here"):
+        edit(ctx, target.id, visibility=Visibility.PRIVATE)
+    assert ctx.targets.get(target.id).visibility is Visibility.PUBLIC

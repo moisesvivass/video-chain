@@ -123,6 +123,44 @@ def test_a_refusal_from_the_platform_is_reported() -> None:
         oauth.wait_for_code("S1", timeout=QUICK, port=port)
 
 
+def test_a_meta_refusal_without_state_is_reported() -> None:
+    port = free_port()
+    hit_later(f"http://127.0.0.1:{port}/callback?error_code=100&error_message=Invalid+Scopes%3A+pages_manage_posts")
+    with pytest.raises(PlatformError, match="Invalid Scopes: pages_manage_posts"):
+        oauth.wait_for_code("S1", timeout=QUICK, port=port)
+
+
+def test_a_code_without_state_is_ignored() -> None:
+    port = free_port()
+    hit_later(f"http://127.0.0.1:{port}/callback?code=EVIL")
+    with pytest.raises(PlatformError, match="in time"):
+        oauth.wait_for_code("S1", timeout=timedelta(milliseconds=500), port=port)
+
+
+def test_a_stale_tab_is_told_why() -> None:
+    port = free_port()
+    seen: list[httpx.Response] = []
+    url = f"http://127.0.0.1:{port}/callback?code=EVIL&state=OLD"
+    later(lambda: seen.append(httpx.get(url, timeout=5, trust_env=False)))
+    with pytest.raises(PlatformError, match="in time"):
+        oauth.wait_for_code("S1", timeout=timedelta(milliseconds=500), port=port)
+    assert seen and seen[0].status_code == 400 and "earlier attempt" in seen[0].text
+
+
+def test_an_answer_without_a_code_does_not_say_connected() -> None:
+    port = free_port()
+    seen: list[httpx.Response] = []
+    url = f"http://127.0.0.1:{port}/callback?state=S1"
+    later(lambda: seen.append(httpx.get(url, timeout=5, trust_env=False)))
+    with pytest.raises(PlatformError, match="without an authorization code"):
+        oauth.wait_for_code("S1", timeout=QUICK, port=port)
+    for _ in range(100):  # the page's answer may land just after the wait ends
+        if seen:
+            break
+        time.sleep(0.02)
+    assert seen and "Not connected" in seen[0].text
+
+
 def test_a_stray_request_does_not_end_the_wait() -> None:
     port = free_port()
     hit_later(f"http://127.0.0.1:{port}/favicon.ico", f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
