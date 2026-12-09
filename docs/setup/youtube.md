@@ -47,6 +47,20 @@ access. The terminal says `Connected youtube account my-channel`.
 
 `uv run videochain doctor` should show `ok youtube`.
 
+A **401** right after the browser step almost always means the client secret was pasted wrong (the input is
+hidden, so nothing shows). Run `uv run videochain connect youtube --new-secret` and paste it again.
+
+## 5. A first private upload
+
+```
+uv run videochain add VIDEO.mp4 --to youtube --visibility private
+uv run videochain draft 1
+uv run videochain approve 1     # type the code it shows to approve exactly what you read
+uv run videochain publish 1     # uploads; YouTube then processes the video
+uv run videochain tick          # a minute later: confirms it, reads it back, marks it verified
+```
+The video is in YouTube Studio > Content (a private video never shows on the public channel page).
+
 ## Good to know
 
 - Uploads cost quota: the default project allows about 100 uploads a day. When it runs out, targets pause
