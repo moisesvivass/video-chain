@@ -21,9 +21,11 @@ This is a young project, so here is which parts have been tried on real accounts
 | Facebook, Instagram, TikTok | Built and tested against simulated APIs, not yet with real accounts. |
 | Pinterest | Built and tested against simulated APIs. It cannot publish yet: every Pin needs a board, and no command can choose one. |
 
-The next stretch of work is the core experience on YouTube alone: adding a whole folder of videos at once,
-spreading them over a calendar, and letting a coding agent run the routine steps. More platforms come after
-that. The plan, and the reasons for its order, are in [docs/roadmap.md](docs/roadmap.md).
+The next stretch of work makes one video reach YouTube, TikTok, Instagram and Pinterest from a single
+request to an agent. You will tell Claude Code, Codex, Gemini CLI or another agent something like "publish
+this video on my four networks", and the agent will do the work through the chain's MCP server, while you
+still approve what goes out. The plan, and the reasons for its order, are in
+[docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
 

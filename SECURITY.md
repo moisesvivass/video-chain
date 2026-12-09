@@ -79,8 +79,8 @@ installing whatever is on `main` that day.
 
 ## Where it is going
 
-The roadmap includes a small app with screens, served from your own computer, on top of the same engine.
-Before it ships it will follow these rules:
+The roadmap keeps open a small app with screens, served from your own computer on top of the same engine,
+if people ask for it. If it is built, it will follow these rules before it ships:
 
 1. It will be reachable only from your own computer (`127.0.0.1`), never from your network.
 2. It will check that each request really comes from its own page, not from another website open in your
