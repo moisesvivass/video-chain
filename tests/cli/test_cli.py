@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.factories import YOUTUBE_SETTINGS
+from tests.fakes import MemoryStore
 from videochain.cli import app
 from videochain.cli.app import main
 
@@ -125,3 +127,16 @@ def test_the_secret_hint_names_a_real_connect_option(capsys: pytest.CaptureFixtu
     with pytest.raises(SystemExit):
         main(["connect", "--help"])
     assert "--new-secret" in _TOKEN_HINTS["invalid_client"] and "--new-secret" in capsys.readouterr().out
+
+
+def test_a_mispasted_client_secret_is_refused_and_not_saved(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = home / "config.toml"
+    config.write_text(config.read_text(encoding="utf-8") + YOUTUBE_SETTINGS, encoding="utf-8")
+    store = MemoryStore()
+    monkeypatch.setattr("videochain.cli.commands.connect.open_store", lambda _home: store)
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: "1234-abc.apps.googleusercontent.com")
+    assert run(home, "connect", "youtube") != 0
+    assert "client ID" in capsys.readouterr().err
+    assert store.values == {}

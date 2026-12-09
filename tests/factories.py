@@ -30,3 +30,9 @@ def request(**changes: Any) -> PublishRequest:
         sound=Sound.KEEP,
     )
     return replace(base, **changes)
+
+
+# A YouTube table for a settings file, with a made-up client ID.
+YOUTUBE_SETTINGS = (
+    '[platforms.youtube]\nenabled = true\naccount = "me"\nclient_id = "1234-abc.apps.googleusercontent.com"\n'
+)

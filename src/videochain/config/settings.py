@@ -12,10 +12,19 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import platformdirs
 
+from ..domain.credentials import secret_kind
+
 KNOWN_PLATFORMS = ("local", "youtube", "tiktok", "instagram", "facebook", "pinterest")
 WRITERS = ("manual", "claude")
 HOME_ENV = "VIDEOCHAIN_HOME"
 CONFIG_NAME = "config.toml"
+# Written by `init` even though a home inside a repository is refused: it still protects the folder if
+# someone later runs `git init` in it or in a folder above it.
+HOME_GITIGNORE = "# Nothing in this folder belongs in git.\n*\n"
+# Setting names that only ever hold a secret. The settings file has none of these on purpose.
+_SECRET_KEYS = re.compile(
+    r"^\s*#?\s*(client_secret|secret|token|access_token|refresh_token|password|api_key)\s*=", re.I
+)
 
 TEMPLATE = """\
 # video-chain settings. Secrets are never written here: `videochain connect` keeps them in your
@@ -97,18 +106,55 @@ def write_template(home: Path, timezone: str) -> Path:
     path = home / CONFIG_NAME
     if path.exists():
         raise ConfigError(f"{path} already exists: edit it instead")
+    check_home(home)
     home.mkdir(parents=True, exist_ok=True)
+    (home / ".gitignore").write_text(HOME_GITIGNORE, encoding="utf-8")
     export_dir = (Path.home() / "video-chain-exports").as_posix()
     path.write_text(TEMPLATE.format(timezone=timezone, export_dir=export_dir), encoding="utf-8")
     return path
 
 
+def check_home(home: Path) -> None:
+    """The chain's home may not sit in a git working tree: its database and settings would be one
+    `git add .` away from a public repository."""
+    where = home.resolve()
+    if repo := next((p for p in (where, *where.parents) if (p / ".git").exists()), None):
+        raise ConfigError(
+            f"the settings folder {home} is inside the git repository {repo}: move it outside "
+            f"(or unset {HOME_ENV}) so your database and settings can never be committed"
+        )
+
+
+def secret_lines(text: str) -> list[tuple[int, str]]:
+    """(line number, what it holds) for every line of a settings file that holds or names a secret."""
+    found = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        kind = secret_kind(line) or ("a secret setting" if _SECRET_KEYS.match(line) else None)
+        if kind:
+            found.append((number, kind))
+    return found
+
+
+def check_no_secrets(path: Path, text: str) -> None:
+    """Refuse a settings file holding a secret. Names the line and the kind, never the value."""
+    if found := secret_lines(text):
+        where = ", ".join(f"line {n} ({kind})" for n, kind in found)
+        raise ConfigError(
+            f"{path} holds what looks like a secret: {where}. Delete it from the file. Secrets belong only "
+            "in your keyring: `videochain connect <platform> --new-secret` asks for it there. If it was ever "
+            "shared or committed, revoke it in the platform's developer console and make a new one."
+        )
+
+
 def load(home: Path) -> Settings:
+    check_home(home)
     path = home / CONFIG_NAME
     if not path.exists():
         raise ConfigError(f"no settings at {path}: run `videochain init`")
+    text = path.read_text(encoding="utf-8")
+    check_no_secrets(path, text)
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from None
     return parse(home, data)
