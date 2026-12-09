@@ -57,8 +57,9 @@ uv run videochain add VIDEO.mp4 --to youtube --visibility private
 uv run videochain draft 1
 uv run videochain approve 1     # type the code it shows to approve exactly what you read
 uv run videochain publish 1     # uploads; YouTube then processes the video
-uv run videochain tick          # a minute later: confirms it, reads it back, marks it verified
+uv run videochain publish 1     # a minute later: continues it, reads it back, marks it verified
 ```
+`videochain tick` does the same for every target that is due.
 The video is in YouTube Studio > Content (a private video never shows on the public channel page).
 
 ## Good to know

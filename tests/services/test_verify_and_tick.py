@@ -8,13 +8,13 @@ import pytest
 from tests.factories import NOW, request
 from tests.fake_platform import FakePlatform
 from tests.fakes import FixedClock
-from tests.services.conftest import approved_target
+from tests.services.conftest import approved_target, new_target
 from videochain.domain.compare import differences
 from videochain.domain.models import RemotePost, Visibility
 from videochain.domain.states import State
-from videochain.services.context import Context
+from videochain.services.context import Context, Refused
 from videochain.services.publish import publish
-from videochain.services.tick import tick
+from videochain.services.tick import advance, tick
 from videochain.services.verify import VERIFY_WINDOW, accept, verify
 from videochain.store.lock import Busy, runner_lock
 
@@ -75,3 +75,19 @@ def test_tick_reports_every_target_and_keeps_going(
     by_id = {line.target_id: line for line in lines if line.before is State.QUEUED}
     assert by_id[ids[0]].after is State.UNCERTAIN and by_id[ids[0]].note == "unexpected RuntimeError"
     assert by_id[ids[1]].after is State.PUBLISHED
+
+
+def test_advance_takes_one_target_through_the_same_steps_as_tick(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    fake.processing_polls = 1
+    assert advance(ctx, target_id).state is State.PROCESSING  # starts the upload
+    assert advance(ctx, target_id).state is State.PUBLISHED  # continues it: no "not approved" refusal
+    assert advance(ctx, target_id).state is State.VERIFIED  # reads it back
+    assert fake.sessions == 1
+
+
+def test_advance_refuses_a_target_that_is_not_approved(ctx: Context, video: Path) -> None:
+    target_id = new_target(ctx, video)
+    ctx.targets.write_draft(target_id, text="A caption", title="A title", tags=(), author="person", now=ctx.clock.now())
+    with pytest.raises(Refused, match="not approved"):
+        advance(ctx, target_id)

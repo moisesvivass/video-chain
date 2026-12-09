@@ -26,6 +26,16 @@ STEPS: tuple[tuple[State, Callable[[Context, int], TargetRecord]], ...] = (
 )
 
 
+NEXT_STEP = dict(STEPS)
+
+
+def advance(ctx: Context, target_id: int) -> TargetRecord:
+    """Take one target one step further, the same step `tick` would: start an approved upload, continue one
+    that is uploading or processing, or verify a published post. Any other state gets publish's own refusal.
+    The caller holds the runner lock."""
+    return NEXT_STEP.get(ctx.targets.get(target_id).state, publish)(ctx, target_id)
+
+
 @dataclass(frozen=True)
 class Line:
     target_id: int
