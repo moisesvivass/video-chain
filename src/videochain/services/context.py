@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..domain.models import Problem, PublishRequest
 from ..domain.ports import Clock, Platform
-from ..domain.rules import check
+from ..domain.rules import check, unknown_options
 from ..store.events import EventLog
 from ..store.posts import PostRepo
 from ..store.records import TargetRecord
@@ -22,6 +22,13 @@ class NotReady(ValueError):
 
 class Refused(ValueError):
     """The chain will not do this to the target in its current state. Nothing was sent."""
+
+
+def refuse_unknown_options(ctx: Context, platform: str, options: Mapping[str, str]) -> None:
+    """Say at once, when options are set, what the review screen would otherwise say later."""
+    problems = unknown_options(options, ctx.platform(platform).capabilities)
+    if problems:
+        raise Refused(f"{platform}: " + "; ".join(p.message for p in problems))
 
 
 class HasProblems(ValueError):

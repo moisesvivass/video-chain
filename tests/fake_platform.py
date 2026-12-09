@@ -38,6 +38,7 @@ class FakePlatform:
         native_schedule=None,
         readback_fields=frozenset({"title", "text", "visibility"}),
         limits=Limits(title_max=100),
+        options=frozenset({"color", "size"}),
     )
 
     def __init__(self) -> None:

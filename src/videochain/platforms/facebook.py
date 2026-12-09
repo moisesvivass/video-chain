@@ -76,6 +76,7 @@ class FacebookPlatform(GraphPlatform):
         # Meta wants more than 10 minutes ahead: one more minute leaves room between approval and the call.
         native_schedule=ScheduleWindow(min_ahead=timedelta(minutes=11), max_ahead=timedelta(days=29)),
         readback_fields=frozenset({"text", "visibility", "publish_at"}),
+        options=frozenset({"is_ai_generated"}),
         limits=Limits(min_duration_s=3, max_duration_s=90),
         notes=(
             "Reels on a Facebook Page are always public.",

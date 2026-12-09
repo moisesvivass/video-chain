@@ -15,6 +15,7 @@ from tests.factories import YOUTUBE_SETTINGS
 from tests.fakes import MemoryStore
 from videochain.cli import app
 from videochain.cli.app import main
+from videochain.cli.show import options_line
 
 
 @pytest.fixture
@@ -88,6 +89,47 @@ def test_an_edit_after_approval_needs_a_new_approval(
     capsys.readouterr()
     assert run(home, "publish", "1") == 1
     assert "not approved" in capsys.readouterr().err
+
+
+def test_options_are_shown_on_show_and_on_the_review_screen(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    capsys.readouterr()
+    assert run(home, "show", "1") == 0
+    assert "options none" in capsys.readouterr().out
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 0
+    assert "options:    none" in capsys.readouterr().out
+
+
+def test_options_are_listed_in_name_order() -> None:
+    assert options_line({"size": "big", "color": "red"}) == "color=red, size=big"
+
+
+def test_a_usual_option_the_platform_does_not_read_is_refused_by_name(
+    home: Path, clip: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = home / "config.toml"
+    config.write_text(config.read_text() + '\n[platforms.local.options]\nshade = "blue"\n', encoding="utf-8")
+    assert run(home, "add", str(clip), "--to", "local") == 1
+    assert "local: there is no option 'shade' here (known: none)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("option", "said"),
+    [
+        ("youtube.made_for_kids=true", "options for youtube, which this video is not going to (local)"),
+        ("made_for_kids=true", "start the option with its platform, e.g. local.made_for_kids"),
+        ("made_for_kids", "write it as name=value"),
+    ],
+)
+def test_a_badly_written_option_is_explained(
+    home: Path, clip: Path, capsys: pytest.CaptureFixture[str], option: str, said: str
+) -> None:
+    assert run(home, "add", str(clip), "--to", "local", "--option", option) == 1
+    assert said in capsys.readouterr().err
 
 
 def test_errors_are_one_plain_line(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

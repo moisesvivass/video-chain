@@ -59,6 +59,7 @@ SESSION_EXPIRED = "the upload session expired"
 _LIMIT_REASONS = {"quotaExceeded", "uploadLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 _INVALID_REASONS = {"forbiddenPrivacySetting", "forbiddenLicenseSetting", "notImplemented"}
 _BOOL = {"true": True, "false": False}
+_BOOL_OPTIONS = ("made_for_kids", "synthetic_media", "paid_placement", "notify_subscribers")
 _DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
 
 
@@ -153,6 +154,7 @@ class YouTubePlatform:
         # UNVERIFIED: the docs give no maximum lead time for publishAt.
         native_schedule=ScheduleWindow(min_ahead=timedelta(minutes=1), max_ahead=timedelta(days=365)),
         readback_fields=frozenset({"title", "text", "visibility", "publish_at", "duration_s"}),
+        options=frozenset({"category_id", *_BOOL_OPTIONS}),
         limits=Limits(
             max_duration_s=12 * 3600, max_bytes=256 * 1024**3, title_max=100, text_max=5000, title_required=True
         ),
@@ -193,7 +195,7 @@ class YouTubePlatform:
             out.append(Problem("publish_at", "a scheduled YouTube video goes public at its time: choose public"))
         if not options.get("category_id", "22").isdigit():
             out.append(Problem("category_id", "must be a YouTube category id (digits)"))
-        for key in ("made_for_kids", "synthetic_media", "paid_placement", "notify_subscribers"):
+        for key in _BOOL_OPTIONS:
             if key in options and options[key] not in _BOOL:
                 out.append(Problem(key, "must be true or false"))
         return out

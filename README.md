@@ -19,7 +19,7 @@ This is a young project, so here is which parts have been tried on real accounts
 | `local` (a folder on your computer) | Works. Used to try the whole flow without any account. |
 | YouTube | Works. Tested end to end with a real channel: connect, approve, upload, verify. |
 | Facebook, Instagram, TikTok | Built and tested against simulated APIs, not yet with real accounts. |
-| Pinterest | Built and tested against simulated APIs. It cannot publish yet: every Pin needs a board, and no command can choose one. |
+| Pinterest | Built and tested against simulated APIs, not yet with real accounts. |
 
 The next stretch of work makes one video reach YouTube, TikTok, Instagram and Pinterest from a single
 request to an agent. You will tell Claude Code, Codex, Gemini CLI or another agent something like "publish
@@ -132,6 +132,26 @@ The writer is a separate piece of the code, so other models can be added without
 Writers for OpenAI and Gemini, and one for a model running on your own computer through Ollama (free, and
 nothing leaves your machine), are on the [roadmap](docs/roadmap.md).
 
+## Settings for each network
+
+Each network has a few settings of its own, such as YouTube's "made for kids" declaration or the Pinterest
+board a Pin goes on. Set the ones you always use in your settings file, under the network's name:
+
+```toml
+[platforms.youtube.options]
+synthetic_media = true
+```
+
+For one video, add `--option` with the network's name in front:
+
+```
+uv run videochain add video.mp4 --to youtube,pinterest --option pinterest.board_id=1234567890
+```
+
+These settings are shown on the review screen and are part of what you approve, so changing one later
+(`uv run videochain edit TARGET --option name=value`) asks for a new approval. A name the network does not
+know is refused instead of being quietly ignored. Each setup guide lists its network's settings.
+
 ## Scheduling a post
 
 Add `--at` with a date and time in your own timezone:
@@ -190,7 +210,7 @@ what the chain protects and how, and [TESTING.md](TESTING.md) is a step-by-step 
 | `init` | Creates a settings file to start from |
 | `doctor` | Checks ffmpeg, your settings, the password store and each platform, and says how to fix what is missing |
 | `connect NAME` | Connects a platform account, or stores your Anthropic key |
-| `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes` |
+| `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
 | `draft POST` | Writes the first drafts for a video |
 | `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
 | `show TARGET` | Shows one target: its draft, its settings and its history |

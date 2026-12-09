@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ...domain.models import Sound, Visibility
 from ...services.add import add
-from ..show import InputError, parse_when, table, when
+from ..show import InputError, options_line, parse_option, parse_when, table, when
 from ._common import chain_of
 
 
@@ -19,6 +19,13 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.add_argument("--visibility", choices=[v.value for v in Visibility], default=Visibility.PRIVATE.value)
     p.add_argument("--at", help="when to publish, YYYY-MM-DD HH:MM in your timezone (default: when approved)")
     p.add_argument("--mute", action="store_true", help="remove the video's own sound before uploading")
+    p.add_argument(
+        "--option",
+        action="append",
+        default=[],
+        metavar="PLATFORM.NAME=VALUE",
+        help="an option for one platform, e.g. pinterest.board_id=123 (repeatable; adds to the settings file's)",
+    )
     p.set_defaults(func=add_cmd)
     p = sub.add_parser("status", help="every post and where each platform stands")
     p.set_defaults(func=status)
@@ -33,6 +40,13 @@ def add_cmd(args: argparse.Namespace) -> int:
     unknown = [n for n in names if n not in settings.platforms]
     if unknown:
         raise InputError(f"not enabled in {settings.file}: {', '.join(unknown)}")
+    options: dict[str, dict[str, str]] = {}
+    for text in args.option:
+        name, value = parse_option(text)
+        platform, dot, key = name.partition(".")
+        if not dot or not key:
+            raise InputError(f"{name!r}: start the option with its platform, e.g. {names[0]}.{name}")
+        options.setdefault(platform, {})[key] = value
     post = add(
         ctx,
         args.file,
@@ -42,6 +56,8 @@ def add_cmd(args: argparse.Namespace) -> int:
         sound=Sound.MUTE if args.mute else Sound.KEEP,
         work_dir=settings.work_dir,
         publish_at=parse_when(args.at, settings.timezone) if args.at else None,
+        defaults={n: settings.platforms[n].options for n in names},
+        options=options,
     )
     print(f"Post {post.id}: {post.source_path.name} ({post.media.duration_s:.0f} s)")
     print(f"Next: `videochain draft {post.id}`")
@@ -70,6 +86,7 @@ def show(args: argparse.Namespace) -> int:
     draft = ctx.targets.draft(t.id)
     print(f"Target {t.id}: post {t.post_id} on {t.platform} ({t.account_id}), {t.state.value}")
     print(f"  visibility {t.visibility.value}, sound {t.sound.value}, publish {when(t.publish_at, settings.timezone)}")
+    print(f"  options {options_line(t.options)}")
     if t.remote_url:
         print(f"  {t.remote_url}")
     if t.last_error:

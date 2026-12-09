@@ -8,7 +8,7 @@ from pathlib import Path
 from ...domain.models import Visibility
 from ...services.draft import draft
 from ...services.edit import edit
-from ..show import parse_when
+from ..show import parse_option, parse_when
 from ..wiring import writer
 from ._common import chain_of
 
@@ -26,6 +26,8 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.add_argument("--visibility", choices=[v.value for v in Visibility])
     p.add_argument("--at", help="new time, YYYY-MM-DD HH:MM in your timezone")
     p.add_argument("--now", action="store_true", help="clear the time: publish when approved")
+    p.add_argument("--option", action="append", default=[], metavar="NAME=VALUE", help="set an option (repeatable)")
+    p.add_argument("--remove-option", action="append", default=[], metavar="NAME", help="take an option away")
     p.set_defaults(func=edit_cmd)
 
 
@@ -51,6 +53,8 @@ def edit_cmd(args: argparse.Namespace) -> int:
         visibility=Visibility(args.visibility) if args.visibility else None,
         publish_at=parse_when(args.at, settings.timezone) if args.at else None,
         clear_time=args.now,
+        set_options=dict(parse_option(o) for o in args.option),
+        remove_options=tuple(args.remove_option),
     )
     print(f"Target {after.id} is {after.state.value}. Approve it again before publishing.")
     return 0

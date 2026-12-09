@@ -68,7 +68,15 @@ The video is in YouTube Studio > Content (a private video never shows on the pub
   until midnight Pacific time and continue on their own.
 - A scheduled video is uploaded as private with a publish time; YouTube makes it public at that time. Set
   the target's visibility to `public` for a scheduled video.
-- Every upload declares the video as not made for kids and as not containing realistic AI-generated
-  content. The adapter can send other values, but no command can set them yet, so if either declaration
-  is true for your video, change it in YouTube Studio after the upload. Setting these from the command line
-  is on the [roadmap](../roadmap.md).
+- Unless you say otherwise, every upload declares the video as not made for kids and as not containing
+  realistic AI-generated content. If either is true, say so when you add the video, for example
+  `--option youtube.synthetic_media=true` or `--option youtube.made_for_kids=true`. To make it the default
+  for every video, put it in your settings file:
+
+  ```toml
+  [platforms.youtube.options]
+  synthetic_media = true
+  ```
+
+  The options YouTube reads are `made_for_kids`, `synthetic_media`, `paid_placement`, `notify_subscribers`
+  and `category_id`. A misspelled name is refused on the review screen instead of being ignored.
