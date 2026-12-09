@@ -25,6 +25,24 @@ class NotEditable(ValueError):
 
 _UNSET: Any = object()
 
+# The only column names a statement here is ever built from (see REVIEW.md on generated SQL).
+_COLUMNS = frozenset(
+    {
+        "state",
+        "updated_at",
+        "remote_id",
+        "remote_url",
+        "paused_until",
+        "last_error",
+        "visibility",
+        "sound",
+        "publish_at",
+        "options_json",
+        "prepared_path",
+        "prepared_sha256",
+    }
+)
+
 
 @dataclass(frozen=True)
 class Outcome:
@@ -234,7 +252,9 @@ class TargetRepo:
 
     @staticmethod
     def _set(conn: sqlite3.Connection, target_id: int, changes: Mapping[str, Any]) -> None:
-        columns = ", ".join(f"{name} = ?" for name in changes)  # names come from this module, never from input
+        if unknown := set(changes) - _COLUMNS:
+            raise ValueError(f"not a writable target column: {sorted(unknown)}")
+        columns = ", ".join(f"{name} = ?" for name in changes)  # names from _COLUMNS only; values are bound
         conn.execute(f"UPDATE targets SET {columns} WHERE id = ?", [*changes.values(), target_id])  # noqa: S608
 
     def _apply(

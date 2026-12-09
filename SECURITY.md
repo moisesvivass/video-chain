@@ -14,8 +14,8 @@ of ours in the middle. This page says what it protects, how, and where the limit
   file, the database or a log, and never included in an error message. The test suite checks this with
   sentinel values.
 - The chain refuses to start if its settings file holds something that looks like a secret or token,
-  and says which line, never the value. It refuses a settings folder inside a git repository, and `init`
-  puts a `.gitignore` in that folder. A pasted client secret is checked (not empty, no spaces, not the
+  and says which line, never the value. It refuses a settings folder that git would track, and `init`
+  puts a `.gitignore` of `*` in that folder, which makes it safe even inside a repository. A pasted client secret is checked (not empty, no spaces, not the
   client ID) and is kept only once the platform accepts it.
 - If a secret was ever shared, pasted somewhere public or committed: revoke it in the platform's developer
   console and make a new one. Deleting it from a file or from git history is not enough.

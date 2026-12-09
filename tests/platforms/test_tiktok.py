@@ -257,9 +257,9 @@ INIT = "/v2/post/publish/video/init/"
             ErrorKind.INVALID,
             None,
         ),
-        ("/video/", httpx.Response(403), ErrorKind.INVALID, None),
-        ("/video/", httpx.Response(404), ErrorKind.INVALID, None),
-        ("/video/", httpx.Response(416), ErrorKind.INVALID, None),
+        ("/video/", httpx.Response(403), ErrorKind.UNCERTAIN, None),  # after init: the post exists
+        ("/video/", httpx.Response(404), ErrorKind.UNCERTAIN, None),
+        ("/video/", httpx.Response(416), ErrorKind.UNCERTAIN, None),
         ("/video/", httpx.Response(503), ErrorKind.TRANSIENT, None),
     ],
 )

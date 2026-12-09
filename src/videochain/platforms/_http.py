@@ -6,7 +6,7 @@ from __future__ import annotations
 import mimetypes
 import time
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -66,9 +66,10 @@ def retry_after(response: httpx.Response, now: datetime, header: str = "Retry-Af
     if value.isdigit():
         return now + timedelta(seconds=int(value))
     try:
-        return parsedate_to_datetime(value)
+        when = parsedate_to_datetime(value)
     except (TypeError, ValueError):
         return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)  # "-0000" parses without a zone; HTTP dates are UTC
 
 
 def reason_of(response: httpx.Response) -> str:

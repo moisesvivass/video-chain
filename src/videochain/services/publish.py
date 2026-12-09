@@ -6,7 +6,9 @@ started twice for the same approval."""
 
 from __future__ import annotations
 
+import functools
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
@@ -47,8 +49,8 @@ def publish(ctx: Context, target_id: int) -> TargetRecord:
     outgoing = ctx.outgoing(request)
     if problems := ctx.problems(outgoing, now):
         raise HasProblems(problems)
-    if sha256_file(request.file) != request.file_sha256:
-        raise Refused(f"{request.file} changed since it was approved: prepare and approve it again")
+    if _file_changed(request):
+        raise Refused(f"{request.file} changed or cannot be read since it was approved: prepare and approve it again")
 
     ctx.targets.apply(target_id, Event.START, now, digest=digest)
     return _run(ctx, outgoing, checkpoint=None)
@@ -76,6 +78,8 @@ def resume(ctx: Context, target_id: int) -> TargetRecord:
     request = ctx.request_for(target)
     if approval_digest(request) != intent.digest:
         return _uncertain(ctx, target_id, "the target changed while an upload was open")
+    if target.state is not State.PROCESSING and _file_changed(request):  # processing: every byte was sent
+        return _uncertain(ctx, target_id, f"{request.file} changed or cannot be read while its upload was open")
     return _run(ctx, ctx.outgoing(request), checkpoint=intent.checkpoint or None)
 
 
@@ -101,6 +105,22 @@ def resolve(ctx: Context, target_id: int, *, remote_id: str | None = None, url: 
         return ctx.targets.apply(target_id, Event.FOUND, now, outcome=outcome, detail={"by": "person"})
     outcome = Outcome(release_reason="a person declared nothing was posted")
     return ctx.targets.apply(target_id, Event.NOT_POSTED, now, outcome=outcome, detail={"by": "person"})
+
+
+def _file_changed(request: PublishRequest) -> bool:
+    """Whether the file on disk is no longer the approved one, or cannot be read."""
+    try:
+        stat = request.file.stat()
+        return _hash_of(str(request.file), stat.st_size, stat.st_mtime_ns) != request.file_sha256
+    except OSError:
+        return True
+
+
+@functools.lru_cache(maxsize=32)
+def _hash_of(path: str, size: int, mtime_ns: int) -> str:
+    """A file's hash, once per version of the file (its size and modification time), so a target retried on
+    every run, or several targets of one video, do not read the whole file each time."""
+    return sha256_file(Path(path))
 
 
 def _run(ctx: Context, request: PublishRequest, checkpoint: Checkpoint | None) -> TargetRecord:

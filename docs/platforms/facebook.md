@@ -110,5 +110,5 @@ Error shape: `{"error":{"message","type","code","error_subcode","error_user_titl
 | 1363129 | Frame rate outside 24 to 60 | invalid |
 | 506 | Duplicate post | invalid (change content) |
 | 104 | Incorrect signature | invalid (config bug) |
-| `video_status=expired` / `upload_failed` | Session died | uncertain (start a new session) |
+| `video_status=expired` / `upload_failed` | Session died | uncertain (reconcile, then a person decides; never a new session on its own) |
 | Network timeout on finish | Publish may have happened | uncertain (check `publishing_phase` before retrying) |

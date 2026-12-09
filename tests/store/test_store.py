@@ -146,3 +146,15 @@ def test_in_states(targets: TargetRepo, target_id: int) -> None:
     approved(targets, target_id)
     assert [t.id for t in targets.in_states(State.APPROVED, State.QUEUED)] == [target_id]
     assert targets.in_states(State.PUBLISHED) == []
+
+
+def test_a_statement_is_never_built_from_an_unknown_column(db: Database, target_id: int) -> None:
+    with pytest.raises(ValueError, match="not a writable target column"):
+        TargetRepo._set(db.conn, target_id, {"state = 'verified' --": "x"})
+
+
+def test_the_column_allow_list_names_only_real_columns(db: Database) -> None:
+    from videochain.store.targets import _COLUMNS
+
+    real = {row["name"] for row in db.conn.execute("PRAGMA table_info(targets)")}
+    assert real >= _COLUMNS

@@ -18,8 +18,7 @@ KNOWN_PLATFORMS = ("local", "youtube", "tiktok", "instagram", "facebook", "pinte
 WRITERS = ("manual", "claude")
 HOME_ENV = "VIDEOCHAIN_HOME"
 CONFIG_NAME = "config.toml"
-# Written by `init` even though a home inside a repository is refused: it still protects the folder if
-# someone later runs `git init` in it or in a folder above it.
+# Written by `init`: git then never tracks the settings folder, even inside a repository made later.
 HOME_GITIGNORE = "# Nothing in this folder belongs in git.\n*\n"
 # Setting names that only ever hold a secret. The settings file has none of these on purpose.
 _SECRET_KEYS = re.compile(
@@ -106,22 +105,23 @@ def write_template(home: Path, timezone: str) -> Path:
     path = home / CONFIG_NAME
     if path.exists():
         raise ConfigError(f"{path} already exists: edit it instead")
-    check_home(home)
     home.mkdir(parents=True, exist_ok=True)
-    (home / ".gitignore").write_text(HOME_GITIGNORE, encoding="utf-8")
+    (home / ".gitignore").write_text(HOME_GITIGNORE, encoding="utf-8")  # before anything else lands here
     export_dir = (Path.home() / "video-chain-exports").as_posix()
     path.write_text(TEMPLATE.format(timezone=timezone, export_dir=export_dir), encoding="utf-8")
     return path
 
 
 def check_home(home: Path) -> None:
-    """The chain's home may not sit in a git working tree: its database and settings would be one
-    `git add .` away from a public repository."""
+    """The chain's home may not be a folder git would track: its database and settings would be one
+    `git add .` away from a public repository. A folder whose own .gitignore ignores everything (what `init`
+    writes) is safe even inside a repository, such as a dotfiles repository in the person's home."""
     where = home.resolve()
-    if repo := next((p for p in (where, *where.parents) if (p / ".git").exists()), None):
+    repo = next((p for p in (where, *where.parents) if (p / ".git").exists()), None)
+    if repo and not _ignores_everything(home):
         raise ConfigError(
-            f"the settings folder {home} is inside the git repository {repo}: move it outside "
-            f"(or unset {HOME_ENV}) so your database and settings can never be committed"
+            f"the settings folder {home} is inside the git repository {repo} and git would track it: move it "
+            f"outside, or put a .gitignore containing * in it, so your database and settings can never be committed"
         )
 
 
@@ -133,6 +133,15 @@ def secret_lines(text: str) -> list[tuple[int, str]]:
         if kind:
             found.append((number, kind))
     return found
+
+
+def _ignores_everything(home: Path) -> bool:
+    """Whether the folder's own .gitignore is the one `init` writes: `*` and nothing that un-ignores a file."""
+    ignore = home / ".gitignore"
+    if not ignore.is_file():
+        return False
+    rules = [line.strip() for line in ignore.read_text(encoding="utf-8").splitlines()]
+    return [rule for rule in rules if rule and not rule.startswith("#")] == ["*"]
 
 
 def check_no_secrets(path: Path, text: str) -> None:

@@ -195,16 +195,18 @@ def test_resume_of_a_finished_upload_uploads_nothing(fake: FakeYouTube, video: P
     assert isinstance(result, Published) and fake.sessions == 0 and uploads(fake) == []
 
 
-def test_an_expired_session_starts_a_new_one_from_byte_zero(fake: FakeYouTube, video: Path) -> None:
+def test_an_expired_saved_session_is_uncertain_and_never_starts_a_second_upload(fake: FakeYouTube, video: Path) -> None:
+    """The session may have finished (a video exists) before the run that saved it died."""
     gone = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=OLD"
 
     def handler(req: httpx.Request) -> httpx.Response:
         return httpx.Response(404) if req.url == gone else fake(req)
 
     saved: list[object] = []
-    result = platform(handler).publish(request(file=video), {"session": gone, "total": SIZE}, saved.append)
-    assert isinstance(result, Published) and fake.sessions == 1
-    assert saved[0] == {"session": SESSION, "total": SIZE}
+    with pytest.raises(PlatformError) as err:
+        platform(handler).publish(request(file=video), {"session": gone, "total": SIZE}, saved.append)
+    assert err.value.kind is ErrorKind.UNCERTAIN
+    assert fake.sessions == 0 and saved == []
 
 
 def test_processing_then_poll_then_published(fake: FakeYouTube, video: Path) -> None:

@@ -258,6 +258,9 @@ class TikTokPlatform:
         publish_id, upload_url = data.get("publish_id"), data.get("upload_url")
         if not publish_id:
             raise PlatformError(ErrorKind.UNCERTAIN, "TikTok accepted the post but returned no publish_id")
+        # The pre-signed upload_url is kept in the checkpoint (the database) on purpose: resuming needs it, and
+        # without it a resume would have to init again, which creates a second post. It expires (a chunk then gets
+        # 403, docs/platforms/tiktok.md), so it is useless once stale.
         state: dict[str, str | int] = {
             "publish_id": str(publish_id),
             "upload_url": str(upload_url or ""),
@@ -291,7 +294,14 @@ class TikTokPlatform:
         content = read_range(file, first, last - first + 1)
         headers = {"Content-Type": video_content_type(file), "Content-Range": f"bytes {first}-{last}/{size}"}
         # The upload URL is pre-signed: no token goes with it. A chunk at a known offset is safe to repeat.
-        self.api.call("PUT", str(state["upload_url"]), idempotent=True, headers=headers, content=content)
+        try:
+            self.api.call("PUT", str(state["upload_url"]), idempotent=True, headers=headers, content=content)
+        except PlatformError as err:
+            if err.kind is not ErrorKind.INVALID:
+                raise
+            # The post exists since init, and an earlier run may have sent its last chunk: an expired URL (403),
+            # a missing task (404) or a range mismatch (416) never proves nothing was posted.
+            raise PlatformError(ErrorKind.UNCERTAIN, f"the upload could not continue: {err.reason}") from None
 
     def _status(self, request: PublishRequest, state: Mapping[str, str | int]) -> PublishResult:
         publish_id = str(state["publish_id"])

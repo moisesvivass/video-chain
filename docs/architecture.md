@@ -33,7 +33,7 @@ Each layer imports only from the layers above it in this list. A test checks thi
 | `videochain.platforms` | One adapter per platform implementing `Platform`; shared HTTP helpers in `_http.py`. Adapters get tokens, the clock and the HTTP client injected; they never import `auth` or `store` | Network |
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |
 | `videochain.services` | One module per use case: add, draft, approve, publish, verify, tick, catalog, doctor, resolve. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
-| `videochain.config` | The settings file: parsing, validation, the template. Refuses a settings file that holds a secret and a settings folder inside a git repository | Disk |
+| `videochain.config` | The settings file: parsing, validation, the template. Refuses a settings file that holds a secret, and a settings folder git would track | Disk |
 | `videochain.cli` | Argument parsing and printing only; each command calls one service | Terminal |
 
 ## Target states
@@ -96,7 +96,9 @@ These live in code and are tested. They are not instructions to a model.
    is never permission to retry: a person decides with `videochain resolve`.
 3. **The approval is bound to a digest.** The digest (versioned, over a canonical JSON) covers the
    prepared file's hash, the draft version and text, the account id, the visibility, the schedule and the
-   sound decision. The gate recomputes it before publishing and refuses if it changed.
+   sound decision. The gate recomputes it before publishing and refuses if it changed. Publish and resume
+   also re-hash the file on disk: a file changed or missing is refused before an upload, and is uncertain
+   during one.
 4. **Approving needs a person.** `approve` refuses without an interactive terminal and asks for a short
    code typed back. There is no flag or environment variable that bypasses it. Coding agents are told
    never to approve (AGENTS.md); the code makes it hard, not impossible, and SECURITY.md says so.
@@ -113,7 +115,7 @@ These live in code and are tested. They are not instructions to a model.
 6. **Secrets never leave the keyring.** A test plants a sentinel secret, runs the whole flow against
    mocked platforms, and checks that it appears in no log, no output and no database row. Secrets are never
    accepted as command-line arguments. The chain refuses a settings file that holds a secret (it names the line, never the
-   value) and a settings folder inside a git repository. A pasted client secret is checked and kept only
+   value) and a settings folder git would track (inside a repository without its own `*` .gitignore). A pasted client secret is checked and kept only
    once the platform accepts it.
 7. **The state row is the source of truth.** Every state change and its event are written in one
    transaction. The events table is append-only, enforced by SQLite triggers.

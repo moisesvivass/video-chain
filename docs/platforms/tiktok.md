@@ -224,5 +224,5 @@ Sources: https://developers.tiktok.com/doc/content-posting-api-reference-direct-
 | `invalid_param` / `invalid_params` (400), `invalid_file_upload` (400), `invalid_publish_id`, `token_not_authorized_for_specified_publish_id` | invalid |
 | fail_reason `*_check_failed`, `spam_risk_text`, `spam_risk`, `spam_risk_user_banned_from_posting` | invalid (do not retry) |
 | fail_reason `video_pull_failed` | transient if the URL is known good, else invalid |
-| chunk PUT 403 (expired URL) / 404 / 416 | invalid for this upload; restart from init |
+| chunk PUT 403 (expired URL) / 404 / 416 | uncertain: the post exists since init and its last chunk may have arrived; never init again without a person |
 | Timeout or network drop after init succeeded; status stuck in `PROCESSING_*` | uncertain (poll status by `publish_id` before re-posting, to avoid duplicates) |
