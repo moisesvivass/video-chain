@@ -10,11 +10,12 @@ from tests.fake_platform import FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target, new_target
 from videochain.domain.compare import differences
+from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.models import RemotePost, Visibility
 from videochain.domain.states import State
 from videochain.services.context import Context, Refused
 from videochain.services.publish import publish
-from videochain.services.tick import advance, tick
+from videochain.services.tick import advance, publish_step, tick
 from videochain.services.verify import VERIFY_WINDOW, accept, verify
 from videochain.store.lock import Busy, runner_lock
 
@@ -91,3 +92,15 @@ def test_advance_refuses_a_target_that_is_not_approved(ctx: Context, video: Path
     ctx.targets.write_draft(target_id, text="A caption", title="A title", tags=(), author="person", now=ctx.clock.now())
     with pytest.raises(Refused, match="not approved"):
         advance(ctx, target_id)
+
+
+def test_publish_step_reads_a_new_post_back_at_once(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    after, note = publish_step(ctx, approved_target(ctx, video))
+    assert after.state is State.VERIFIED and note == ""
+
+
+def test_a_failed_read_back_keeps_the_post_published_and_says_so(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    fake.faults["readback"] = PlatformError(ErrorKind.TRANSIENT, "timed out")
+    after, note = publish_step(ctx, approved_target(ctx, video))
+    assert after.state is State.PUBLISHED
+    assert "timed out" in note and "tick" in note
