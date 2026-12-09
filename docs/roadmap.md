@@ -43,11 +43,12 @@ security problem.
 
 ### Phase 1: one video, four networks, from an agent
 
-1. **Per-target options.** Adapters already read options such as YouTube's made-for-kids and AI-content
-   declarations and Pinterest's board, but nothing can set them. Today every YouTube upload declares "no"
-   to both, and Pinterest cannot publish at all. Options become part of adding a video (for example
-   `add --option pinterest.board_id=123`), shown on the review screen and covered by the approval. Done
-   when: a test upload carries the options chosen, and changing one after approval voids the approval.
+1. **Per-target options.** Adapters read options such as YouTube's made-for-kids and AI-content
+   declarations and Pinterest's board, but nothing could set them, so every YouTube upload declared "no" to
+   both and Pinterest could not publish at all. Built Dec 9 2026: defaults per network in the settings file,
+   `--option` on `add` and `edit`, shown on the review screen, covered by the approval, and an unknown name
+   refused instead of ignored. Done when: a private test upload to the YouTube test channel shows the
+   declaration chosen, and changing an option after approval voids the approval.
 2. **Instagram, live.** A Facebook Page on the test account, created only because the API needs one to
    upload a file directly (decision 0003); nobody uses the Page. Done when: a test Reel is published and
    verified on the test Instagram account.
@@ -120,5 +121,7 @@ dropped. Nothing here is worked on while it is parked.
 - Dec 9 2026: a shared app, so people would not create their own developer apps. That would make the
   chain a hosted product (a server, platform reviews, holding everyone's tokens) and needs a decision
   replacing 0005. Only if many people ask.
+- Dec 9 2026: show the person's Pinterest boards and their ids, so nobody has to look an id up. Due with
+  the Pinterest step.
 - Dec 9 2026: decide which email address commits use (the GitHub noreply address keeps the personal one
   out of the public history).
