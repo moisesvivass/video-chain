@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 
-from .models import Capabilities, Problem, PublishRequest
+from .models import Capabilities, Problem, PublishRequest, Visibility
 
 
 def unknown_options(options: Mapping[str, str], caps: Capabilities) -> list[Problem]:
@@ -17,15 +17,27 @@ def unknown_options(options: Mapping[str, str], caps: Capabilities) -> list[Prob
     ]
 
 
+def unavailable_visibility(visibility: Visibility, caps: Capabilities) -> list[Problem]:
+    """A visibility the platform does not offer, such as private on Instagram."""
+    if visibility in caps.visibilities:
+        return []
+    allowed = ", ".join(sorted(v.value for v in caps.visibilities))
+    return [Problem("visibility", f"{visibility.value} is not available here (only: {allowed})")]
+
+
+def most_private(caps: Capabilities) -> Visibility:
+    """The most private visibility the platform offers: what a post gets when the person does not choose.
+    Relies on `Visibility` being declared from most to least public."""
+    return next(v for v in reversed(Visibility) if v in caps.visibilities)
+
+
 def check(request: PublishRequest, caps: Capabilities, now: datetime) -> list[Problem]:
     """What would stop this request on this platform, from its declared capabilities alone."""
     out: list[Problem] = []
     limits, media, draft = caps.limits, request.media, request.draft
 
     out.extend(unknown_options(request.options, caps))
-    if request.visibility not in caps.visibilities:
-        allowed = ", ".join(sorted(v.value for v in caps.visibilities))
-        out.append(Problem("visibility", f"{request.visibility.value} is not available here (only: {allowed})"))
+    out.extend(unavailable_visibility(request.visibility, caps))
     if limits.min_duration_s is not None and media.duration_s < limits.min_duration_s:
         out.append(Problem("duration", f"{media.duration_s:.1f} s is shorter than {limits.min_duration_s:g} s"))
     if limits.max_duration_s is not None and media.duration_s > limits.max_duration_s:

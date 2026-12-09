@@ -8,7 +8,7 @@ from typing import Any
 
 from ..domain.models import Draft, Visibility
 from ..store.records import TargetRecord
-from .context import Context, refuse_unknown_options
+from .context import Context, refuse_unknown_options, visibility_on
 
 
 def edit(
@@ -29,8 +29,8 @@ def edit(
     `set_options` adds or changes options, `remove_options` takes them away; the others stay as they are."""
     now = ctx.clock.now()
     changes: dict[str, Any] = {}
-    if visibility is not None:
-        changes["visibility"] = visibility
+    if visibility is not None:  # refused before anything is written, like the options below
+        changes["visibility"] = visibility_on(ctx, ctx.targets.get(target_id).platform, visibility)
     if publish_at is not None or clear_time:
         changes["publish_at"] = publish_at
     if set_options or remove_options:  # checked before anything is written, so a refused edit changes nothing

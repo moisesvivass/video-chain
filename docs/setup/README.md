@@ -7,9 +7,9 @@ Do these in order, and only for what you use.
    [Pinterest](pinterest.md).
 3. [Claude drafts](anthropic.md). Optional: without it, your own notes become the first draft.
 
-The YouTube guide has been followed from start to finish with a real channel. The Instagram, Facebook,
-TikTok and Pinterest guides follow each platform's official documentation, but nobody has run them with
-real accounts yet. If a screen looks different from what a guide describes, trust the screen, and please
+The YouTube guide has been followed from start to finish with a real channel, and the Instagram part of
+the Meta guide with a test account. The Facebook, TikTok and Pinterest guides follow each platform's
+official documentation, but nobody has run them with real accounts yet. If a screen looks different from what a guide describes, trust the screen, and please
 note the difference so the guide can be corrected.
 
 Every platform guide ends the same way. You add the platform to your settings file, run

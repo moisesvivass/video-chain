@@ -51,7 +51,11 @@ security problem.
    declaration chosen, and changing an option after approval voids the approval.
 2. **Instagram, live.** A Facebook Page on the test account, created only because the API needs one to
    upload a file directly (decision 0003); nobody uses the Page. Done when: a test Reel is published and
-   verified on the test Instagram account.
+   verified on the test Instagram account. Done Dec 9 2026: a Reel published and verified on @moitesting, then deleted
+   (test posts are removed once verified).
+   The live run fixed three things: the Meta guide now has the real screens (permissions per use case,
+   the Website platform), the login page says what Meta answered instead of a bare error, and a video
+   added for Instagram is public there by default instead of being refused at approval.
 3. **TikTok, live, in its sandbox.** Posts stay private until TikTok audits the app. Done when: a private
    test post is published and verified on the test TikTok account.
 4. **Pinterest, live, with Trial access.** Pins are visible only to the account until Standard access.
@@ -125,5 +129,11 @@ dropped. Nothing here is worked on while it is parked.
   the Pinterest step.
 - Dec 9 2026: adding a video that is already there keeps its targets as they were, so new `--option`,
   `--visibility` or `--at` values for those platforms are silently ignored. Say so and point to `edit`.
+- Dec 9 2026: Meta now calls the Instagram setup with Facebook Login "legacy" and recommends Unified Login,
+  the only one that gets new features. It still works. Look again before asking Meta for App Review.
+- Dec 9 2026: Claude's new Explore page lists artifacts people share. A video-chain dashboard as an
+  artifact could be the visual part (step 6) and a way for others to find it. Check first whether an
+  artifact can talk to the local MCP server.
+- Dec 9 2026: check whether a Reel published by an app in development mode is visible to other people.
 - Dec 9 2026: decide which email address commits use (the GitHub noreply address keeps the personal one
   out of the public history).

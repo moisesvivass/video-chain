@@ -7,9 +7,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from ..domain.models import Problem, PublishRequest
+from ..domain.models import Problem, PublishRequest, Visibility
 from ..domain.ports import Clock, Platform
-from ..domain.rules import check, unknown_options
+from ..domain.rules import check, most_private, unavailable_visibility, unknown_options
 from ..store.events import EventLog
 from ..store.posts import PostRepo
 from ..store.records import TargetRecord
@@ -30,6 +30,17 @@ def refuse_unknown_options(ctx: Context, platform: str, options: Mapping[str, st
     problems = unknown_options(options, ctx.platform(platform).capabilities)
     if problems:
         raise Refused(f"{platform}: " + "; ".join(p.message for p in problems) + where)
+
+
+def visibility_on(ctx: Context, platform: str, chosen: Visibility | None) -> Visibility:
+    """The visibility a post gets on this platform: the person's choice, refused at once when the platform
+    does not offer it, or with no choice the most private one it offers (public, on Instagram)."""
+    caps = ctx.platform(platform).capabilities
+    visibility = chosen or most_private(caps)
+    problems = unavailable_visibility(visibility, caps)
+    if problems:
+        raise Refused(f"{platform}: {problems[0].message}")
+    return visibility
 
 
 class HasProblems(ValueError):
