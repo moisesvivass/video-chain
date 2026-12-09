@@ -79,6 +79,11 @@ Without a master, `videochain fetch instagram POST_ID` downloads the platform's 
 (often 720p), and videos with licensed music come back with no file at all, so it is a fallback, not the
 source.
 
+## Where it is going
+
+Today the chain is a command-line engine. The goal is a friendly program on top of it: see
+[docs/roadmap.md](docs/roadmap.md), written from what real runs showed.
+
 ## What it promises
 
 - **Nothing goes out without your approval of that exact version.** The approval is bound to a digest of
