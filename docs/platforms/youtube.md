@@ -21,7 +21,7 @@ Sources: https://developers.google.com/youtube/v3/getting-started · https://dev
 6. Testing or Production, set on the **Audience** page:
    - **Testing**: up to 100 test users. Users see an "unverified app" warning, and authorizations expire **7 days** after consent.
    - **Publish app** switches the app to **In production**. Any account can then authorize it. With unverified sensitive scopes, users still see the warning, and there is a lifetime cap of 100 users.
-   - For a single-owner tool, Production plus the unverified warning avoids the weekly re-consent. An earlier private chain by the same builder connected a channel outside Workspace this way (External, In production, Desktop client) and kept its refresh token; uploading through it was not tried.
+   - For a single-owner tool, Production plus the unverified warning avoids the weekly re-consent. An earlier private chain by the same builder connected a channel outside Workspace this way (External, In production, Desktop client) and kept its refresh token. **Proven on Dec 9 2026 with this chain:** a test channel outside Workspace, External + In production + Desktop client, connected over `http://localhost:8765/callback` and uploaded a private video end to end (connect, approve, upload, processing, published, read-back verified).
 7. Create the client: on the Clients page (https://console.developers.google.com/auth/clients), click **Create client**, choose **Desktop app**, enter a **Name**, then **Create**. Download or copy the client ID and secret. A desktop client is a public client, and Google says it "cannot keep secrets confidential".
 
 ## Auth
@@ -90,6 +90,7 @@ Sources: https://support.google.com/youtube/answer/15424877 · https://developer
 - There is **no Shorts flag** in `videos.insert` or in the `video` resource; none was found on any official page.
 - YouTube classifies a video as a Short by its file: **up to 3 minutes** long, with a **square or vertical** aspect ratio. This applies to uploads after Oct 15, 2024.
 - A `#Shorts` hashtag is not mentioned as a requirement (UNVERIFIED).
+- Seen in practice (Dec 9 2026): an 8-second 1080x1920 upload with no hashtag became a Short on its own (Studio shows a `youtube.com/shorts/` link).
 - A Short over 1 minute with an active Content ID claim is blocked globally.
 - Custom thumbnails for Shorts are allowed via `thumbnails.set` after processing (Nov 3, 2026).
 
