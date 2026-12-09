@@ -21,7 +21,13 @@ one is what a person actually struggled with, not a guess.
 | The private video did not show on the channel page, which looked like a failure. | Show where the post is (Studio link) and that it is private. |
 | Setting up the Google project took many console screens, including public home, privacy and terms pages. | A guided checklist per platform, with links that open the right screen and the values to paste. |
 
-## Next steps (in order)
+## Next steps
+
+**The core comes first** (owner's decision, Dec 9 2026): connecting more platforms is worth nothing until
+the core does what we want. The core is proven end to end on YouTube alone, with the `moitesting` test
+channel: a folder of masters goes in once, gets drafts, is spread over the calendar, approved, published and
+verified, and an agent can run all of it. Items 5, 6 and 7 below are the core. Instagram, TikTok and
+Pinterest (items 1 and 2) wait until the core is done.
 
 1. **Instagram without a Facebook Page.** Paused. Instagram Login needs the video at a public URL (see
    decision 0003). Options and costs to be brought to the owner before any code.
