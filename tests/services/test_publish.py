@@ -47,7 +47,7 @@ def test_an_edit_after_approval_blocks_publishing(ctx: Context, fake: FakePlatfo
 def test_a_file_changed_on_disk_after_approval_is_refused(ctx: Context, fake: FakePlatform, video: Path) -> None:
     target_id = approved_target(ctx, video)
     video.write_bytes(b"something else")
-    with pytest.raises(Refused, match="changed since it was approved"):
+    with pytest.raises(Refused, match="changed or cannot be read since it was approved"):
         publish(ctx, target_id)
     assert fake.sessions == 0 and state(ctx, target_id) is State.APPROVED
     assert ctx.targets.open_intent(target_id) is None
@@ -175,3 +175,16 @@ def test_approval_is_refused_if_the_target_changed_during_review(ctx: Context, v
     with pytest.raises(Refused, match="changed while you were reviewing"):
         approve(ctx, target_id, shown_digest=shown)
     assert ctx.targets.get(target_id).state is State.DRAFTED
+
+
+def test_a_file_changed_while_paused_is_never_uploaded(
+    ctx: Context, fake: FakePlatform, clock: FixedClock, video: Path
+) -> None:
+    target_id = approved_target(ctx, video)
+    fake.faults["mid_upload"] = PlatformError(ErrorKind.TRANSIENT, "reset")
+    publish(ctx, target_id)
+    video.write_bytes(video.read_bytes() + b"re-exported")
+    clock.advance(timedelta(hours=1))
+    after = resume(ctx, target_id)
+    assert after.state is State.UNCERTAIN and "changed or cannot be read" in (after.last_error or "")
+    assert fake.posts_for(target_id) == 0
