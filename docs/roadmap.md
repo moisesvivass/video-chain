@@ -29,3 +29,13 @@ one is what a person actually struggled with, not a guess.
 3. **A local app over the engine.** A small web page served on the person's own computer, calling the same
    services the CLI calls, so nothing in the engine is duplicated. Screens: connect accounts, add a video,
    review and approve, see progress and history.
+4. **Security gaps found in the Dec 9 2026 review**, each a small branch with tests:
+   - `videochain disconnect <platform>`: revoke the token at the platform and delete it from the keyring.
+   - A per-run cap on how many targets one `tick` may publish, so a configuration mistake cannot flood an
+     account.
+   - A size check before upload against each platform's limit, and paths kept inside the chain's folders.
+   - A backup of `chain.db`. It is the memory that prevents double uploads, so losing it should not be
+     silent.
+   - A configurable OAuth redirect port for when `8765` is taken.
+   - Tagged releases with a changelog, and GitHub security advisories enabled.
+

@@ -36,6 +36,14 @@ The numbered rules in `docs/architecture.md` ("The rules the code enforces") are
 - An import that breaks the layer table in `tests/test_architecture.py`.
 - A new platform fact in code without a source in `docs/platforms/`, or a fact proven in a real run that is
   not recorded there.
+- A new place that reads or writes a secret without the guardrails: shape check, kept only after the
+  platform accepts it, never echoed back.
+- A new outgoing network call that is not a platform call the person asked for (telemetry, update checks,
+  analytics), or a shared app, embedded client ID or secret (decision 0005).
+- A new dependency without a reason, or a CI action not pinned to a commit.
+- A new OAuth scope without a written reason in `docs/platforms/`.
+- File paths taken from input that can reach outside the folders the chain owns; uploads without a size
+  check before sending.
 - Behaviour changed without a test, or a fix for something seen in a real run without a test reproducing it.
 
 ## Out of scope

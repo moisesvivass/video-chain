@@ -7,3 +7,4 @@ decisions get the next number. A decision that changes is superseded by a new re
 - [0002: Masters first, platform downloads as a fallback](0002-masters-first.md)
 - [0003: Instagram through Facebook Login for Business](0003-instagram-facebook-login.md)
 - [0004: A person approves every post](0004-person-approves.md)
+- [0005: Each person brings their own developer apps; no server, no shared app, no telemetry](0005-bring-your-own-apps.md)

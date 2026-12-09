@@ -13,6 +13,12 @@ of ours in the middle. This page says what it protects, how, and where the limit
 - They are never accepted on the command line (shell history keeps those), never written to the settings
   file, the database or a log, and never included in an error message. The test suite checks this with
   sentinel values.
+- The chain refuses to start if its settings file holds something that looks like a secret or token,
+  and says which line, never the value. It refuses a settings folder inside a git repository, and `init`
+  puts a `.gitignore` in that folder. A pasted client secret is checked (not empty, no spaces, not the
+  client ID) and is kept only once the platform accepts it.
+- If a secret was ever shared, pasted somewhere public or committed: revoke it in the platform's developer
+  console and make a new one. Deleting it from a file or from git history is not enough.
 - Each OAuth connection uses a local redirect (`http://localhost:8765/callback`) that accepts one request,
   checks the `state` value, and closes. PKCE is used wherever the platform supports it.
 
@@ -34,7 +40,37 @@ of ours in the middle. This page says what it protects, how, and where the limit
   its own Anthropic workspace with a monthly spend limit.
 - Platform APIs used here are free, with daily quotas the chain respects (it pauses until the reset).
 
+## If many people install it
+
+Each person uses their own developer apps, keys and quotas, on their own computer (decision 0005). So one
+person's leak or abuse affects only their own app, and there is no central store of everyone's tokens to
+attack. What grows with the number of installs is the cost of a compromised release, so:
+
+- `main` changes only through pull requests that pass CI and a review. CI scans the whole history for
+  credentials (gitleaks), audits the locked dependencies for known vulnerabilities (pip-audit), and runs
+  the tests on Windows, macOS and Linux.
+- Dependencies are locked with hashes (`uv.lock`), CI actions are pinned to a commit, and Dependabot
+  proposes updates as pull requests.
+- Install a tagged release rather than the tip of `main`.
+- The chain never updates itself and never sends usage data.
+
+## Where it is going
+
+The roadmap's local app will be held to these rules before it ships:
+
+- It listens on `127.0.0.1` only. It checks the `Host` header, against DNS rebinding. It requires a
+  session token made when the app starts, and a CSRF check on every action that changes something,
+  above all on approving. No wildcard CORS.
+- A secret is pasted into a field that sends it straight to the keyring. It is never kept in the
+  browser, never sent back to the page and never logged.
+- AI output only ever proposes text. It never triggers an action, and text it reads from others is data,
+  never instructions.
+
+If a hosted version is ever considered, that is a new decision with its own review: per-user data
+isolation, tokens encrypted at rest, per-user and per-IP limits, and a data deletion policy.
+
 ## Reporting a problem
 
-Open a GitHub issue without any secret in it, or write to the author through the GitHub profile in the
-README. Please do not include tokens, keys, or private video links.
+Report a vulnerability privately through GitHub: the repository's **Security** tab, then **Report a
+vulnerability**. Do not open a public issue for it. Never include tokens, keys or private video links in a
+report. Fixes are released as a new tagged version with a security advisory.
