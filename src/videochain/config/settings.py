@@ -51,6 +51,10 @@ account = "me"
 # enabled = true
 # account = "my-channel"
 # client_id = "...apps.googleusercontent.com"   # see docs/setup/youtube.md
+#
+# Options every video on this platform starts with. `videochain add --option` changes them for one video.
+# [platforms.youtube.options]
+# made_for_kids = false
 """
 
 
@@ -62,6 +66,7 @@ class ConfigError(ValueError):
 class PlatformSettings:
     account: str
     client_id: str = ""
+    options: dict[str, str] = field(default_factory=dict)  # defaults for every target on this platform
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,21 @@ def load(home: Path) -> Settings:
     return parse(home, data)
 
 
+def _options(name: str, table: object) -> dict[str, str]:
+    """`[platforms.NAME.options]` as the strings adapters read: true and false in lower case, numbers as text."""
+    if not isinstance(table, dict):
+        raise ConfigError(f"[platforms.{name}.options] must be a table of names and values")
+    out: dict[str, str] = {}
+    for key, value in table.items():
+        if isinstance(value, bool):
+            out[key] = "true" if value else "false"
+        elif isinstance(value, (str, int)):
+            out[key] = str(value)
+        else:
+            raise ConfigError(f"[platforms.{name}.options] {key} must be text, a number, true or false")
+    return out
+
+
 def parse(home: Path, data: dict[str, Any]) -> Settings:
     try:
         timezone = ZoneInfo(str(data.get("timezone", "UTC")))
@@ -199,7 +219,9 @@ def parse(home: Path, data: dict[str, Any]) -> Settings:
         account = str(table.get("account", "")).strip()
         if not re.fullmatch(r"[\w.-]+", account):
             raise ConfigError(f"[platforms.{name}] needs an `account` label: letters, digits, - _ .")
-        platforms[name] = PlatformSettings(account=account, client_id=str(table.get("client_id", "")))
+        platforms[name] = PlatformSettings(
+            account=account, client_id=str(table.get("client_id", "")), options=_options(name, table.get("options", {}))
+        )
 
     masters = data.get("masters_dir")
     return Settings(

@@ -359,7 +359,6 @@ def test_list_own_pages_through_the_cursor(platform: TikTokPlatform, fake: FakeT
         ({"draft": Draft(version=1, text="😀" * 1500)}, "text"),
         ({"options": {"is_aigc": "yes"}}, "options"),
         ({"options": {"video_cover_timestamp_ms": "soon"}}, "options"),
-        ({"options": {"schedule": "x"}}, "options"),
     ],
 )
 def test_validate(platform: TikTokPlatform, changes: dict[str, Any], field: str) -> None:

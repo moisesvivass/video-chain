@@ -100,6 +100,7 @@ class PinterestPlatform:
         visibilities=frozenset({Visibility.PUBLIC}),
         native_schedule=None,
         readback_fields=frozenset({"title", "text", "duration_s"}),
+        options=frozenset({"board_id", "cover_image_url", "cover_key_frame_s", "link"}),
         limits=Limits(min_duration_s=4, max_duration_s=300, title_max=100, text_max=800),
         notes=(
             "With Trial access, Pins are visible only to you. Standard access is needed for public Pins.",

@@ -43,6 +43,32 @@ def test_bad_settings_are_explained(tmp_path: Path, toml: str, match: str) -> No
         parse(tmp_path, tomllib.loads(toml))
 
 
+def test_platform_options_become_the_text_adapters_read(tmp_path: Path) -> None:
+    toml = """
+[platforms.youtube]
+enabled = true
+account = "c"
+[platforms.youtube.options]
+made_for_kids = false
+category_id = 22
+board = "main"
+"""
+    options = parse(tmp_path, tomllib.loads(toml)).platforms["youtube"].options
+    assert options == {"made_for_kids": "false", "category_id": "22", "board": "main"}
+
+
+def test_an_option_that_is_not_a_plain_value_is_refused(tmp_path: Path) -> None:
+    toml = """
+[platforms.youtube]
+enabled = true
+account = "c"
+[platforms.youtube.options]
+boards = ["a"]
+"""
+    with pytest.raises(ConfigError, match="boards must be text, a number, true or false"):
+        parse(tmp_path, tomllib.loads(toml))
+
+
 def test_disabled_platforms_are_left_out(tmp_path: Path) -> None:
     data = tomllib.loads('[platforms.youtube]\nenabled = false\naccount = "c"')
     assert parse(tmp_path, data).platforms == {}

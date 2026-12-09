@@ -26,6 +26,20 @@ def test_visibility_must_be_offered() -> None:
     assert fields(check(request(visibility=Visibility.UNLISTED), caps(), NOW)) == ["visibility"]
 
 
+def test_an_option_the_platform_does_not_read_is_refused_and_the_known_ones_are_named() -> None:
+    """A typo such as `made_for_kid` would otherwise be ignored, and the video would go out declared wrong."""
+    known = Capabilities(
+        visibilities=frozenset({Visibility.PRIVATE}),
+        native_schedule=None,
+        readback_fields=frozenset(),
+        limits=Limits(),
+        options=frozenset({"made_for_kids"}),
+    )
+    assert check(request(options={"made_for_kids": "true"}), known, NOW) == []
+    (problem,) = check(request(options={"made_for_kid": "true"}), known, NOW)
+    assert problem.field == "options" and "'made_for_kid'" in problem.message and "made_for_kids" in problem.message
+
+
 def test_duration_bounds() -> None:
     assert fields(check(request(media=media(duration_s=2)), caps(min_duration_s=3), NOW)) == ["duration"]
     assert fields(check(request(media=media(duration_s=95)), caps(max_duration_s=90), NOW)) == ["duration"]

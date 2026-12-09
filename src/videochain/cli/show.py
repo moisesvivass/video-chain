@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -18,6 +18,18 @@ def parse_when(text: str, tz: ZoneInfo) -> datetime:
     except ValueError:
         raise InputError(f"cannot read the time {text!r}: use YYYY-MM-DD HH:MM") from None
     return value if value.tzinfo else value.replace(tzinfo=tz)
+
+
+def parse_option(text: str) -> tuple[str, str]:
+    """`key=value`, as typed after `--option`."""
+    key, sep, value = text.partition("=")
+    if not sep or not key.strip():
+        raise InputError(f"cannot read the option {text!r}: write it as name=value, for example made_for_kids=true")
+    return key.strip(), value.strip()
+
+
+def options_line(options: Mapping[str, str]) -> str:
+    return ", ".join(f"{k}={v}" for k, v in sorted(options.items())) or "none"
 
 
 def when(value: datetime | None, tz: ZoneInfo) -> str:

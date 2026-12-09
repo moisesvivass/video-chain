@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 
 from .models import Capabilities, Problem, PublishRequest
+
+
+def unknown_options(options: Mapping[str, str], caps: Capabilities) -> list[Problem]:
+    """Options the platform does not read. A typo would otherwise be ignored and the post go out wrong."""
+    known = ", ".join(sorted(caps.options)) or "none"
+    return [
+        Problem("options", f"there is no option {key!r} here (known: {known})")
+        for key in sorted(set(options) - caps.options)
+    ]
 
 
 def check(request: PublishRequest, caps: Capabilities, now: datetime) -> list[Problem]:
@@ -12,6 +22,7 @@ def check(request: PublishRequest, caps: Capabilities, now: datetime) -> list[Pr
     out: list[Problem] = []
     limits, media, draft = caps.limits, request.media, request.draft
 
+    out.extend(unknown_options(request.options, caps))
     if request.visibility not in caps.visibilities:
         allowed = ", ".join(sorted(v.value for v in caps.visibilities))
         out.append(Problem("visibility", f"{request.visibility.value} is not available here (only: {allowed})"))

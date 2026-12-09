@@ -50,3 +50,10 @@ Paste the client secret when asked, log in to TikTok in the browser, allow acces
 - TikTok processes a video after upload; the target shows `processing` until TikTok finishes, and `tick`
   checks again.
 - TikTok's refresh token changes every time it is used; the chain stores the new one automatically.
+
+## Settings for each video
+
+Set them in your settings file under `[platforms.tiktok.options]`, or for one video with
+`--option tiktok.NAME=VALUE` on `add`: `is_aigc` (true when the video is made with AI), `disable_comment`,
+`disable_duet`, `disable_stitch` (each true or false) and `video_cover_timestamp_ms` (which millisecond of
+the video is the cover).

@@ -14,7 +14,7 @@ from ...domain.models import Problem
 from ...services.approve import already_approved, approve
 from ...services.context import Context
 from ...store.records import TargetRecord
-from ..show import InputError, when
+from ..show import InputError, options_line, when
 from ._common import chain_of
 
 
@@ -34,6 +34,7 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> tuple[str
         f"  visibility: {request.visibility.value}",
         f"  sound:      {request.sound.value}",
         f"  when:       {when(request.publish_at, tz)}",
+        f"  options:    {options_line(request.options)}",
         f"  title:      {request.draft.title}",
         *([f"  tags:       {', '.join(request.draft.tags)}"] if request.draft.tags else []),
         "  text:",

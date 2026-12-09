@@ -36,9 +36,19 @@ Paste the app secret when asked, log in, allow access. `uv run videochain doctor
 
 ## Every Pin needs a board
 
-Pinterest posts every Pin into a board, so each Pinterest target needs a board id. The adapter reads it
-from the target's options, but no command can set those options yet, so Pinterest cannot publish today.
-Setting options from the command line is on the [roadmap](../roadmap.md).
+Pinterest posts every Pin into a board, so each Pinterest target needs the board's id. Put it once in your
+settings file, and every Pin goes there:
+
+```toml
+[platforms.pinterest.options]
+board_id = "1234567890"
+```
+
+For a single video, `--option pinterest.board_id=...` on `add` chooses another board. The chain does not
+yet show your boards and their ids; that comes with the Pinterest step of the [roadmap](../roadmap.md).
+
+The other settings are `cover_image_url` (an image for the cover), `cover_key_frame_s` (which second of the
+video is the cover, when there is no image) and `link` (where the Pin leads).
 
 ## Good to know
 

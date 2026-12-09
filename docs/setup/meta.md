@@ -71,3 +71,12 @@ the Instagram id under `[platforms.instagram]`. `uv run videochain doctor` shoul
   calls start failing until you connect again. Run `videochain connect facebook` before that date. Changing
   your Facebook password or removing the app also ends it.
 - A Page held in a business portfolio needs the `business_management` permission, which the chain asks for.
+
+## Settings for each video
+
+Set them in your settings file under `[platforms.instagram.options]` or `[platforms.facebook.options]`, or
+for one video with `--option instagram.NAME=VALUE` on `add`.
+
+- Instagram: `share_to_feed` (true or false), `is_ai_generated` (true when the video is made with AI) and
+  `thumb_offset` (which millisecond of the video is the cover).
+- Facebook: `is_ai_generated`.

@@ -164,6 +164,7 @@ class TikTokPlatform:
         visibilities=frozenset(PRIVACY),
         native_schedule=None,
         readback_fields=frozenset({"text", "duration_s"}),
+        options=frozenset({*BOOL_OPTIONS, COVER_OPTION}),
         limits=Limits(max_duration_s=600, max_bytes=4 * 1024 * MIB, text_max=CAPTION_MAX),
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
@@ -208,15 +209,12 @@ class TikTokPlatform:
             out.append(Problem("file", f"{media.width}x{media.height}; each side must be 360 to 4096 px"))
         if len(request.draft.text) <= CAPTION_MAX < _utf16_len(request.draft.text):
             out.append(Problem("text", f"the caption is over {CAPTION_MAX} UTF-16 units (emoji count twice)"))
-        for key, value in request.options.items():
-            if key in BOOL_OPTIONS:
-                if value not in ("true", "false"):
-                    out.append(Problem("options", f"{key} must be true or false, not {value!r}"))
-            elif key == COVER_OPTION:
-                if not value.isdigit():
-                    out.append(Problem("options", f"{key} must be a whole number of milliseconds"))
-            else:
-                out.append(Problem("options", f"TikTok has no option {key!r}"))
+        options = request.options
+        for key in BOOL_OPTIONS:
+            if key in options and options[key] not in ("true", "false"):
+                out.append(Problem("options", f"{key} must be true or false, not {options[key]!r}"))
+        if COVER_OPTION in options and not options[COVER_OPTION].isdigit():
+            out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out
 
     def publish(

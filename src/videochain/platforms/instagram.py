@@ -31,6 +31,8 @@ from ._http import REASON_MAX, bearer, by_status, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
 
 BOOLEAN = ("true", "false")
+BOOL_OPTIONS = ("share_to_feed", "is_ai_generated")
+THUMB_OPTION = "thumb_offset"
 MEDIA_FIELDS = "id,caption,permalink,timestamp,media_type"
 HASHTAGS_MAX, MENTIONS_MAX = 30, 20
 RECENT = "10"  # how many recent posts reconcile looks through
@@ -71,6 +73,7 @@ class InstagramPlatform(GraphPlatform):
         visibilities=frozenset({Visibility.PUBLIC}),
         native_schedule=None,
         readback_fields=frozenset({"text", "visibility"}),
+        options=frozenset({*BOOL_OPTIONS, THUMB_OPTION}),
         limits=Limits(min_duration_s=3, max_duration_s=15 * 60, max_bytes=300 * 1024 * 1024, text_max=2200),
         notes=(
             "Instagram Reels are always public.",
@@ -90,10 +93,10 @@ class InstagramPlatform(GraphPlatform):
             out.append(Problem("text", f"more than {HASHTAGS_MAX} hashtags"))
         if len(re.findall(r"@\w", text)) > MENTIONS_MAX:
             out.append(Problem("text", f"more than {MENTIONS_MAX} @ mentions"))
-        for key in ("share_to_feed", "is_ai_generated"):
+        for key in BOOL_OPTIONS:
             if options.get(key, "false") not in BOOLEAN:
                 out.append(Problem("options", f"{key} must be true or false"))
-        offset = options.get("thumb_offset", "0")
+        offset = options.get(THUMB_OPTION, "0")
         if not offset.isdigit() or int(offset) > media.duration_s * 1000:
             out.append(Problem("options", "thumb_offset must be milliseconds within the video"))
         return out
@@ -155,7 +158,7 @@ class InstagramPlatform(GraphPlatform):
 
     def _container(self, request: PublishRequest) -> dict[str, str]:
         data = {"media_type": "REELS", "upload_type": "resumable", "caption": request.draft.text}
-        for key in ("share_to_feed", "thumb_offset"):
+        for key in ("share_to_feed", THUMB_OPTION):
             if key in request.options:
                 data[key] = request.options[key]
         if request.options.get("is_ai_generated") == "true":
