@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import secrets
 import socket
+import socketserver
 import threading
 import webbrowser
 from collections.abc import Callable, Iterable
@@ -97,15 +98,25 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
     return result["code"]
 
 
-class _IPv6Server(ThreadingHTTPServer):
+class _LoopbackServer(ThreadingHTTPServer):
+    """HTTPServer's own bind looks the host up in reverse DNS (socket.getfqdn) before it listens. On macOS that
+    lookup took over a minute (found in CI, Dec 9 2026), long enough for the browser's redirect to fail. A
+    loopback server has no use for the name, so it binds without the lookup."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+
+class _IPv6Server(_LoopbackServer):
     address_family = socket.AF_INET6
 
 
-def _loopback_servers(port: int, handler: type[BaseHTTPRequestHandler]) -> list[ThreadingHTTPServer]:
+def _loopback_servers(port: int, handler: type[BaseHTTPRequestHandler]) -> list[_LoopbackServer]:
     """Listen on 127.0.0.1 and, where the machine has it, ::1: the redirect says `localhost`, and some browsers
     resolve that to ::1 first. Loopback only, so nothing outside this computer can reach it."""
     try:
-        servers = [ThreadingHTTPServer(("127.0.0.1", port), handler)]
+        servers = [_LoopbackServer(("127.0.0.1", port), handler)]
     except OSError as err:
         raise PlatformError(
             ErrorKind.INVALID, f"port {port} is in use: close the program using it (or an old connect) and try again"

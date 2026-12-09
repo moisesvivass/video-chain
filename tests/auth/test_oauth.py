@@ -3,7 +3,6 @@ import hashlib
 import socket
 import threading
 import time
-import warnings
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -50,21 +49,6 @@ def test_authorize_url_uses_the_platform_names() -> None:
     assert query["scope"] == ["user.info.basic,video.publish"]
     assert query["redirect_uri"] == ["http://localhost:8765/callback"]
     assert query["code_challenge_method"] == ["S256"]
-
-
-@pytest.fixture(scope="module", autouse=True)
-def first_loopback_server() -> None:
-    """Experiment for macOS CI, where the first loopback test timed out connecting (ConnectTimeout, Dec 9 2026)
-    while the next eight passed, and a bare socket connected at once. Runs one full sign-in wait first and
-    warns with what happened, so the log shows whether the failure follows the first server or that test."""
-    port = free_port()
-    started = time.monotonic()
-    hit_later(f"http://127.0.0.1:{port}/callback?code=W&state=WARM")
-    try:
-        outcome = oauth.wait_for_code("WARM", timeout=QUICK, port=port)
-    except Exception as exc:
-        outcome = f"{type(exc).__name__}: {exc}"
-    warnings.warn(f"first loopback server: {outcome} after {time.monotonic() - started:.1f} s", stacklevel=1)
 
 
 def free_port() -> int:
@@ -262,3 +246,11 @@ def test_the_loopback_server_also_answers_on_ipv6_where_it_exists() -> None:
     port = free_port()
     hit_later(f"http://[::1]:{port}/callback?code=C6&state=S6")
     assert oauth.wait_for_code("S6", timeout=QUICK, port=port) == "C6"
+
+
+def test_the_loopback_server_listens_without_a_reverse_dns_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On macOS the lookup HTTPServer does on bind took over a minute: the browser's redirect found nobody."""
+    monkeypatch.setattr(socket, "getfqdn", lambda *_: pytest.fail("looked the host up in DNS"))
+    port = free_port()
+    hit_later(f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
+    assert oauth.wait_for_code("S1", timeout=QUICK, port=port) == "C1"
