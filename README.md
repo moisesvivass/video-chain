@@ -105,7 +105,7 @@ How it is built, and why: [docs/architecture.md](docs/architecture.md). Decision
 | `edit TARGET` | Change the title, text, tags, visibility or time (voids the approval) |
 | `show TARGET` | The draft, settings and history of one target |
 | `approve TARGET` | Review exactly what will be published, and approve it |
-| `publish TARGET` | Publish an approved target now, or queue it for its time |
+| `publish TARGET` | Publish an approved target now (or queue it for its time), or continue one that is uploading or processing |
 | `tick` | Do everything that is due: queued posts, resumes, checks |
 | `resolve TARGET` | Settle an uncertain target after checking the platform yourself |
 | `accept TARGET` | Accept a post that differs from what was approved |
