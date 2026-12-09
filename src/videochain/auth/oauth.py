@@ -140,12 +140,29 @@ def post_token(
     else:
         form = {**form, "client_secret": client_secret} if client_secret else form
         response = http.post(spec.token_url, data=form, headers=headers)
-    if response.status_code >= 400:
-        raise PlatformError(ErrorKind.AUTH, f"the token request failed with HTTP {response.status_code}")
-    data: dict[str, Any] = response.json()
-    if "error" in data and "access_token" not in data:
-        raise PlatformError(ErrorKind.AUTH, f"the token request failed: {data.get('error')}")
+    try:
+        data: dict[str, Any] = response.json()
+    except ValueError:
+        data = {}
+    if response.status_code >= 400 or ("error" in data and "access_token" not in data):
+        raise _token_failure(response.status_code, data.get("error"))
     return data
+
+
+# What a person can do about each OAuth error code (RFC 6749 section 5.2), in plain words.
+_TOKEN_HINTS = {
+    "invalid_client": "The app's client secret (or client ID) looks wrong: connect again with --new-secret.",
+    "unauthorized_client": "The app is not allowed this sign-in: check its type and settings in the developer console.",
+    "invalid_grant": "The sign-in expired or was already used: connect again.",
+}
+
+
+def _token_failure(status: int, error: object) -> PlatformError:
+    """A token error that says what to do. HTTP 401 without a code is a client-authentication failure."""
+    code = error if isinstance(error, str) else ("invalid_client" if status == 401 else None)
+    reason = f"the token request failed ({code or f'HTTP {status}'})"
+    hint = _TOKEN_HINTS.get(code or "")
+    return PlatformError(ErrorKind.AUTH, f"{reason}. {hint}" if hint else reason)
 
 
 def connect(
