@@ -35,7 +35,8 @@ one is what a person actually struggled with, not a guess.
      `export_dir` overwrite each other, and a resume after a crash could take the other's export for its own
      (found by the clone test, Dec 9 2026; the default folder is now per install). Fix: an install id in
      the sidecar; `publish` refuses a folder holding another install's post, `reconcile` reports it as not
-     found. Needs a stored install id, so it waits for an approved schema change.
+     found. The id can live in a small file in the settings folder (no database change) or in the database
+     (a schema change, which needs the owner's approval).
    - A per-run cap on how many targets one `tick` may publish, so a configuration mistake cannot flood an
      account.
    - A size check before upload against each platform's limit, and paths kept inside the chain's folders.
@@ -43,4 +44,27 @@ one is what a person actually struggled with, not a guess.
      silent.
    - A configurable OAuth redirect port for when `8765` is taken.
    - Tagged releases with a changelog, and GitHub security advisories enabled.
+5. **Folders of masters.** `videochain add FOLDER --to youtube` adds every video at once (skipping any
+   already added, by hash); `catalog` also lists masters published nowhere; `--spread "daily 18:00"` spreads
+   a series over the calendar; `approve --next` walks the pending targets one by one.
+6. **An MCP server, then a Claude Code plugin.** Today the idea is that an agent can run everything.
+   - The MCP server is one more thin layer over the services, like the CLI: tools to add, draft, show,
+     publish, check status and catalog. No logic of its own.
+   - The plugin bundles the MCP server, a skill that walks a person through creating their developer app on
+     each platform (the setup guides as a conversation), and the guards that keep keys out of git.
+7. **Agent mode: the person chooses who approves.** Decision 0004 makes a person approve every post. That
+   stays the default, but the owner decided on Dec 9 2026 that each person should be able to choose for
+   themselves, and that having both options is a plus. Before any code, a decision 0006 records it. The
+   shape:
+   - **Off by default.** A person turns it on in their own settings file, by hand, for named platforms and
+     accounts. No command, flag or MCP tool can turn it on, so an agent cannot grant itself the right
+     through the chain. An agent that can edit the person's files could still edit the setting: the
+     guard is against mistakes and tools, not against an agent the person lets touch everything.
+   - **Scoped.** It can be limited, for example to private uploads only, or to a daily count per platform.
+   - **Recorded.** An agent's approval is stored as made by the agent, not by the person, and `status`,
+     `show` and the history say so.
+   - **Unchanged guarantees.** The digest still binds the approval to exactly what was approved, an edit
+     still voids it, publishing still never uploads twice, and the read-back still verifies.
+   - **A person can always take it back.** Turning the setting off stops agent approvals at once, and
+     anything already approved by an agent but not yet published waits for a person.
 

@@ -188,3 +188,10 @@ def test_a_file_changed_while_paused_is_never_uploaded(
     after = resume(ctx, target_id)
     assert after.state is State.UNCERTAIN and "changed or cannot be read" in (after.last_error or "")
     assert fake.posts_for(target_id) == 0
+
+
+def test_approving_an_approved_target_is_refused(ctx: Context, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    with pytest.raises(Refused, match="already approved"):
+        approve(ctx, target_id)
+    assert state(ctx, target_id) is State.APPROVED

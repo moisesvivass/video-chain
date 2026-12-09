@@ -180,3 +180,14 @@ def test_show_skips_empty_tags(home: Path, clip: Path, capsys: pytest.CaptureFix
     capsys.readouterr()
     assert run(home, "show", "1") == 0
     assert "tags:" not in capsys.readouterr().out
+
+
+def test_doctor_points_out_the_old_shared_export_folder(
+    home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    config = home / "config.toml"
+    shared = (tmp_path / "video-chain-exports").as_posix()
+    config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{shared}"', config.read_text()), encoding="utf-8")
+    run(home, "doctor")
+    assert "every install shares it" in capsys.readouterr().out
