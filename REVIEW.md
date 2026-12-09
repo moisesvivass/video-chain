@@ -1,0 +1,42 @@
+# Review rules
+
+Rules `/code-review` applies to every change in this repo. Each one is a hard rule from the
+owner's global setup: flag any violation as a finding, with the file and line.
+
+## TypeScript / React
+- No `any` (explicit or via `as any`). Use a real type, `unknown` plus narrowing, or a generic.
+- No API calls inside components. Network access lives in `services/`; components call a hook or service.
+- Types live in `types/`, logic in `hooks/`, API in `services/`, UI in `components/`.
+- Naming: components `PascalCase.tsx`, hooks `useHook.ts`, services `camelCase.ts`.
+- Frontend env vars use the `VITE_` prefix and never hold a secret key. Secret keys stay behind a backend proxy.
+
+## Python / FastAPI / SQL
+- No f-string, `%` or `+` built SQL with user input. Use bound parameters (`text(...)` with `:name`, ORM filters).
+  Placeholder lists generated from a count (e.g. `:geo_0, :geo_1`) are fine when the values are still bound.
+- Every query on user-owned data filters by `user_id`. Ownership is checked in the backend, never trusted from the client.
+- CORS lists exact origins. Flag `allow_origins=["*"]` or any wildcard.
+- Endpoints that call a paid API (Claude, etc.) have a per-IP rate limit, a global daily cap, and a capped `max_tokens`.
+
+## Secrets and files
+- No secrets in code: API keys, tokens, passwords, DB URLs with credentials. They come from env vars.
+- Never commit `.env`, `.csv`, `.db`, `token.json`, `client_secret*`, or `CLAUDE.md`.
+- Error responses don't leak stack traces, SQL, or secret values to the client.
+
+## video-chain (this repo)
+The numbered rules in `docs/architecture.md` ("The rules the code enforces") are hard rules here. Flag:
+- Any call to `Platform.publish` outside `services/publish.py`, or an adapter's irreversible call (create,
+  upload finish, publish) made before its checkpoint or intent is saved.
+- A retry, or `idempotent=True`, on a call that creates something on a platform. Mutations run once; a
+  timeout on one is `uncertain`, never retried.
+- A path that turns `uncertain` into a retry, or that releases an intent without proof or a person.
+- A live post turned into a failure by a cosmetic step (link, thumbnail, read-back).
+- Anything that could put a token, client secret or signed URL into a URL query, a log line, an error
+  reason, the database or printed output. Tokens go in headers.
+- A way to approve without a person typing the code (flag, env var, default).
+- An import that breaks the layer table in `tests/test_architecture.py`.
+- A new platform fact in code without a source in `docs/platforms/`, or a fact proven in a real run that is
+  not recorded there.
+- Behaviour changed without a test, or a fix for something seen in a real run without a test reproducing it.
+
+## Out of scope
+Don't flag style that a formatter or linter already handles.
