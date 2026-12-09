@@ -15,6 +15,7 @@ from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.platforms.meta import GRAPH
 from videochain.platforms.registry import KITS
 from videochain.services.connect import connect
+from videochain.services.context import Refused
 
 SECRET = "SENTINEL-CLIENT-SECRET"
 
@@ -30,19 +31,28 @@ def server(routes: dict[str, Callable[[httpx.Request], httpx.Response]], seen: l
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def run(name: str, http: httpx.Client, store: MemoryStore, account: str = "me") -> list[tuple[str, str]]:
+def run(
+    name: str,
+    http: httpx.Client,
+    store: MemoryStore,
+    account: str = "me",
+    *,
+    secret: str = SECRET,
+    keep_secret: Callable[[str], None] | None = None,
+) -> list[tuple[str, str]]:
     tokens = StoredTokens(store, FixedClock(), {})
     found = connect(
         name,
         KITS[name],
         client_id="cid",
-        client_secret=SECRET,
+        client_secret=secret,
         account=account,
         tokens=tokens,
         http=http,
         now=lambda: NOW,
         open_browser=lambda url: None,
         wait=lambda state: "the-code",
+        keep_secret=keep_secret,
     )
     return [(c.platform, c.account_id) for c in found]
 
@@ -130,3 +140,32 @@ def test_meta_stores_a_page_token_for_each_page_and_its_instagram_account() -> N
     assert me_accounts.headers["authorization"] == "Bearer LONG"
     assert "LONG" not in str(me_accounts.url) and SECRET not in str(me_accounts.url)
     assert all(SECRET not in str(r.url) for r in seen)
+
+
+def test_a_new_client_secret_is_kept_only_once_the_platform_accepts_it() -> None:
+    kept: list[str] = []
+    token = {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": 3600,
+        "scope": " ".join(KITS["youtube"].oauth.scopes),
+    }
+    accepts = server({KITS["youtube"].oauth.token_url: lambda r: httpx.Response(200, json=token)}, [])
+    run("youtube", accepts, MemoryStore(), keep_secret=kept.append)
+    assert kept == [SECRET]
+
+    kept.clear()
+    refuses = server(
+        {KITS["youtube"].oauth.token_url: lambda r: httpx.Response(401, json={"error": "invalid_client"})}, []
+    )
+    with pytest.raises(PlatformError):
+        run("youtube", refuses, MemoryStore(), keep_secret=kept.append)
+    assert kept == []
+
+
+@pytest.mark.parametrize(("pasted", "says"), [("", "nothing"), ("cid", "client ID"), ("a b", "spaces")])
+def test_a_mispasted_secret_is_refused_before_any_sign_in(pasted: str, says: str) -> None:
+    seen: list[httpx.Request] = []
+    with pytest.raises(Refused, match=says):
+        run("youtube", server({}, seen), MemoryStore(), secret=pasted, keep_secret=lambda _s: None)
+    assert seen == []

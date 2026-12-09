@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from videochain.config.settings import ConfigError, load, parse, write_template
+from videochain.config.settings import CONFIG_NAME, ConfigError, load, parse, secret_lines, write_template
 
 
 def test_the_template_loads_as_written(tmp_path: Path) -> None:
@@ -45,3 +45,66 @@ def test_bad_settings_are_explained(tmp_path: Path, toml: str, match: str) -> No
 def test_disabled_platforms_are_left_out(tmp_path: Path) -> None:
     data = tomllib.loads('[platforms.youtube]\nenabled = false\naccount = "c"')
     assert parse(tmp_path, data).platforms == {}
+
+
+# --- Guardrails: the settings file and folder must never hold or leak a secret.
+
+FAKE_SECRET = "GOCSPX-" + "x" * 28  # the shape of a Google client secret, not a real one
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f'client_secret = "{FAKE_SECRET}"',
+        f'client_id = "{FAKE_SECRET}"',  # pasted into the wrong field
+        'token = "anything"',
+        "# api_key = " + "sk-ant-" + "y" * 30,  # even in a comment
+    ],
+)
+def test_a_secret_in_the_settings_file_is_refused_without_showing_it(tmp_path: Path, line: str) -> None:
+    write_template(tmp_path, "UTC")
+    path = tmp_path / CONFIG_NAME
+    path.write_text(path.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as caught:
+        load(tmp_path)
+    message = str(caught.value)
+    assert "looks like a secret" in message and "keyring" in message
+    assert FAKE_SECRET not in message and "sk-ant-y" not in message
+
+
+def test_a_client_id_is_not_mistaken_for_a_secret(tmp_path: Path) -> None:
+    write_template(tmp_path, "UTC")
+    path = tmp_path / CONFIG_NAME
+    extra = '[platforms.youtube]\nenabled = true\naccount = "me"\nclient_id = "1234-abc.apps.googleusercontent.com"\n'
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    assert load(tmp_path).platforms["youtube"].client_id.endswith("googleusercontent.com")
+
+
+def test_the_settings_folder_may_not_sit_inside_a_git_repository(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    with pytest.raises(ConfigError, match="inside the git repository"):
+        write_template(tmp_path / "data", "UTC")
+    with pytest.raises(ConfigError, match="inside the git repository"):
+        load(tmp_path / "data")
+
+
+def test_init_tells_git_to_ignore_the_settings_folder(tmp_path: Path) -> None:
+    write_template(tmp_path, "UTC")
+    assert (tmp_path / ".gitignore").read_text(encoding="utf-8").splitlines()[-1] == "*"
+
+
+def test_secret_lines_name_the_line_and_never_the_value() -> None:
+    assert secret_lines('timezone = "UTC"\nclient_secret = "whatever"\n') == [(2, "a secret setting")]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'client_id = "1234-abc.apps.googleusercontent.com"',
+        'account = "my-channel"',
+        "# Secrets are never written here: `videochain connect` keeps them in your keyring.",
+        'export_dir = "C:/Users/someone/video-chain-exports"',
+    ],
+)
+def test_ordinary_settings_are_not_taken_for_secrets(line: str) -> None:
+    assert secret_lines(line) == []

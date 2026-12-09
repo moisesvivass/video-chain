@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import getpass
 
 from ...auth.secrets import open_store
 from ...auth.tokens import StoredTokens
 from ...config.settings import Settings
+from ...domain.credentials import paste_problem, secret_kind
 from ...platforms.registry import KITS
 from ...services.connect import connect
 from ..show import InputError
@@ -34,11 +36,10 @@ def connect_cmd(args: argparse.Namespace) -> int:
     kit = KITS[args.name]
     store = open_store(settings.home)
     secret = None if args.new_secret else store.get(app_secret_name(kit))
+    keep = None
     if secret is None:
         secret = getpass.getpass(f"{kit.app} app client secret (input hidden): ").strip()
-        if not secret:
-            raise InputError("no client secret entered")
-        store.set(app_secret_name(kit), secret)
+        keep = functools.partial(store.set, app_secret_name(kit))
     clock = SystemClock()
     found = connect(
         args.name,
@@ -49,6 +50,7 @@ def connect_cmd(args: argparse.Namespace) -> int:
         tokens=StoredTokens(store, clock, {}),
         http=http_client(),
         now=clock.now,
+        keep_secret=keep,
     )
     if not found:
         raise InputError("connected, but no account came back: check the app's permissions and try again")
@@ -63,8 +65,10 @@ def connect_cmd(args: argparse.Namespace) -> int:
 
 def _store_claude_key(settings: Settings) -> int:
     key = getpass.getpass("Anthropic API key (input hidden): ").strip()
-    if not key.startswith("sk-ant-"):
-        raise InputError("that does not look like an Anthropic key (they start with sk-ant-)")
-    open_store(settings.home).set(CLAUDE_KEY, key)
+    if problem := paste_problem(key) or (
+        None if secret_kind(key) == "an Anthropic API key" else "Anthropic keys start with sk-ant-"
+    ):
+        raise InputError(f"that key was not saved: {problem}")
+    open_store(settings.home).set(CLAUDE_KEY, key)  # checked by shape only: a draft is the first real use
     print('Stored in your OS keyring. Set writer = "claude" in your settings to use it.')
     return 0

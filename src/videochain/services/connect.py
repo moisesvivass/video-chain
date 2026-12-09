@@ -14,9 +14,11 @@ import httpx
 
 from ..auth import oauth
 from ..auth.tokens import StoredTokens, TokenSet
+from ..domain.credentials import paste_problem
 from ..platforms._http import Api
 from ..platforms.meta import classify, granted, page_access
 from ..platforms.registry import Kit
+from .context import Refused
 
 
 @dataclass(frozen=True)
@@ -36,14 +38,23 @@ def connect(
     tokens: StoredTokens,
     http: httpx.Client,
     now: Callable[[], datetime],
+    keep_secret: Callable[[str], None] | None = None,
     open_browser: Callable[[str], object] = webbrowser.open,
     wait: Callable[[str], str] = oauth.wait_for_code,
 ) -> list[Connected]:
+    """Sign in and store the tokens. `keep_secret` is given for a client secret the person just pasted:
+    it is checked first and kept only once the platform has accepted it, so a wrong one is never saved."""
+    if keep_secret and (problem := paste_problem(client_secret or "", client_id)):
+        raise Refused(f"that client secret was not saved: {problem}")
     raw = oauth.connect(kit.oauth, client_id, client_secret, http, now, open_browser, wait)
     if not kit.page_tokens:
         tokens.save(name, account, oauth.tokens_from(raw, now()))
-        return [Connected(name, account)]
-    return _connect_meta(kit, client_id, client_secret, str(raw.get("access_token", "")), tokens, http, now)
+        found = [Connected(name, account)]
+    else:
+        found = _connect_meta(kit, client_id, client_secret, str(raw.get("access_token", "")), tokens, http, now)
+    if found and keep_secret and client_secret:
+        keep_secret(client_secret)
+    return found
 
 
 def _connect_meta(
