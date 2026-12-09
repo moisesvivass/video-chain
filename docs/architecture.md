@@ -7,15 +7,15 @@ the same target.
 
 ## The flow
 
-```
-add ──> draft ──> approve ──> publish ──> verify
- │        │          │           │           │
- │        │          │           │           └─ read the post back, compare with what was approved
- │        │          │           └─ the gate: approval current? no open intent? then the adapter
- │        │          └─ a person, at an interactive terminal, approves each target
- │        └─ one draft per target: written by Claude, or by hand; every edit is a new version
- └─ probe the file, create one target per chosen platform
-```
+A video goes through five steps:
+
+1. **Add.** The chain reads the file with ffprobe and creates one target for each platform the person chose.
+2. **Draft.** Each target gets a draft, written by an AI writer or taken from the person's notes. Every edit
+   is stored as a new version, never written over the old one.
+3. **Approve.** A person, at an interactive terminal, approves each target.
+4. **Publish.** The gate checks that the approval is still current and that no upload is already open,
+   then hands the target to the platform's adapter.
+5. **Verify.** The chain reads the post back from the platform and compares it with what was approved.
 
 A **post** is one video. A **target** is that post on one platform and one account. Every step works on
 targets, so one platform failing never holds the others.
@@ -37,6 +37,9 @@ Each layer imports only from the layers above it in this list. A test checks thi
 | `videochain.cli` | Argument parsing and printing only; each command calls one service | Terminal |
 
 ## Target states
+
+A target moves through these states. The normal path is the top line; the others are what happens when
+something goes wrong or a person changes their mind.
 
 ```
 new ─> drafted ─> approved ─> publishing ─> processing ─> published ─> verified
@@ -114,9 +117,10 @@ These live in code and are tested. They are not instructions to a model.
    platform's reason. Each adapter's error table has its own test.
 6. **Secrets never leave the keyring.** A test plants a sentinel secret, runs the whole flow against
    mocked platforms, and checks that it appears in no log, no output and no database row. Secrets are never
-   accepted as command-line arguments. The chain refuses a settings file that holds a secret (it names the line, never the
-   value) and a settings folder git would track (inside a repository without its own `*` .gitignore). A pasted client secret is checked and kept only
-   once the platform accepts it.
+   accepted as command-line arguments. The chain refuses a settings file that holds a secret (it names the
+   line, never the value), and a settings folder that git would track (inside a repository, unless the
+   folder has its own `.gitignore` of `*`). A pasted client secret is checked, and kept only once the
+   platform accepts it.
 7. **The state row is the source of truth.** Every state change and its event are written in one
    transaction. The events table is append-only, enforced by SQLite triggers.
 8. **One runner at a time.** `publish` and `tick` take a lock, so a scheduled `tick` and a manual run

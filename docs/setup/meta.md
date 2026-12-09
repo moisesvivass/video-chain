@@ -4,6 +4,9 @@ One Meta app and one connection cover both. Time: about 30 minutes. Background f
 [docs/platforms/instagram.md](../platforms/instagram.md), [docs/platforms/facebook.md](../platforms/facebook.md),
 and why it works this way: [decision 0003](../decisions/0003-instagram-facebook-login.md).
 
+This guide follows Meta's official documentation, but it has not been run with a real account yet. If a
+screen looks different, trust the screen and note the difference so the guide can be corrected.
+
 ## 0. What you need first
 
 - A Facebook Page you manage.

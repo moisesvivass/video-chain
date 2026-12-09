@@ -5,72 +5,100 @@ of ours in the middle. This page says what it protects, how, and where the limit
 
 ## Your keys and tokens
 
-- They are stored in your operating system's keyring (Windows Credential Manager, macOS Keychain, Secret
-  Service on Linux) under the service name `video-chain`.
-- If no keyring is available (some Linux servers), they go to `secrets.json` in the settings folder,
-  readable only by your user. `videochain doctor` tells you which one is in use. A file is weaker than a
-  keyring: anyone who can read your files as you can read it.
-- They are never accepted on the command line (shell history keeps those), never written to the settings
-  file, the database or a log, and never included in an error message. The test suite checks this with
-  sentinel values.
-- The chain refuses to start if its settings file holds something that looks like a secret or token,
-  and says which line, never the value. It refuses a settings folder that git would track, and `init`
-  puts a `.gitignore` of `*` in that folder, which makes it safe even inside a repository. A pasted client secret is checked (not empty, no spaces, not the
-  client ID) and is kept only once the platform accepts it.
-- If a secret was ever shared, pasted somewhere public or committed: revoke it in the platform's developer
-  console and make a new one. Deleting it from a file or from git history is not enough.
-- Each OAuth connection uses a local redirect (`http://localhost:8765/callback`) that accepts one request,
-  checks the `state` value, and closes. PKCE is used wherever the platform supports it.
+When you connect a platform, you paste its client secret once, and the chain receives access tokens from
+the platform. All of these are kept in your operating system's password store: Windows Credential Manager,
+the macOS Keychain, or the Secret Service keyring on Linux, under the name `video-chain`.
+
+Some Linux servers have no password store. There the chain falls back to a file, `secrets.json`, in the
+settings folder, readable only by your user. `videochain doctor` tells you which of the two is in use. A
+file is weaker than a password store, because anything that can read your files can read it.
+
+The chain is built so that a key is hard to leak by accident:
+
+1. It never accepts a key as a command-line argument, because your shell keeps a history of those.
+2. It never writes a key to the settings file, the database, a log or an error message. The test suite
+   checks this by planting a fake key and searching every output for it.
+3. It refuses to start if its settings file contains something that looks like a key. It tells you which
+   line, without printing the value.
+4. It refuses a settings folder that git would upload. `init` puts a `.gitignore` file in that folder that
+   tells git to ignore everything in it, so it stays safe even inside a repository.
+5. When you paste a client secret, the chain checks it first. An empty value, one with spaces, or the
+   client ID pasted by mistake is refused. The secret is saved only after the platform has accepted it.
+
+If a secret was ever shared, pasted somewhere public or committed to git, revoke it in the platform's
+developer console and create a new one. Deleting it from a file, or even from git's history, is not enough,
+because someone may already have a copy.
+
+Signing in to a platform uses a small temporary web server on your own computer, at
+`http://localhost:8765/callback`. It accepts only the answer to the sign-in it started (it checks a random
+`state` value), then closes. Where the platform supports it, the sign-in also uses PKCE, which makes an
+intercepted answer useless to anyone else.
 
 ## What gets published
 
-- Nothing is published without a person's approval of that exact version: the approval is bound to a
-  digest of the file, the text, the account, the visibility and the time. Any change voids it.
-- `approve` needs an interactive terminal and a code typed by hand. This stops scripts and coding agents
-  from approving by accident or by being told to. It is a strong speed bump, not a lock: a program that
-  controls your terminal could still type the code. Keep it in mind if you let an agent run commands on
-  your machine unattended.
-- An upload is never started twice for the same approval. When the chain cannot tell whether a post went
-  out, it stops and asks you.
+Nothing is published without a person's approval of that exact version. The approval is tied to a
+fingerprint of the file, the text, the account, the visibility and the time, so any change cancels it.
+
+`approve` needs an interactive terminal and a code typed by hand. That stops scripts and coding agents from
+approving by accident, or because some text they read told them to. It is a strong speed bump, not a lock:
+a program that controls your terminal could still type the code. Keep that in mind if you let an agent run
+commands on your computer unattended. The roadmap plans an optional mode where a person can choose to let
+an agent approve, off by default and switched on only by hand in the settings file.
+
+An upload is never started twice for the same approval. When the chain cannot tell whether a post went
+out, it stops and asks you to check.
 
 ## Costs
 
-- The Claude writer is optional. It sends one request per video with at most four small frames, caps the
-  answer size, and stops after a daily number of drafts (`DAILY_CAP` in `services/draft.py`). Give its key
-  its own Anthropic workspace with a monthly spend limit.
-- Platform APIs used here are free, with daily quotas the chain respects (it pauses until the reset).
+The platform APIs the chain uses are free. Each has daily limits, and when one is reached the chain pauses
+until it resets instead of failing.
+
+The Claude writer is the only part that costs money, and it is optional. It sends one request per video,
+with at most four small still frames, limits the size of the answer, and stops after a set number of drafts
+a day (`DAILY_CAP` in `services/draft.py`). Give its key its own Anthropic workspace with a monthly spend
+limit, so a mistake can never cost more than you decided.
 
 ## If many people install it
 
 Each person uses their own developer apps, keys and quotas, on their own computer (decision 0005). So one
 person's leak or abuse affects only their own app, and there is no central store of everyone's tokens to
-attack. What grows with the number of installs is the cost of a compromised release, so:
+attack.
 
-- `main` changes only through pull requests that pass CI and a review. CI scans the whole history for
-  credentials (gitleaks), audits the locked dependencies for known vulnerabilities (pip-audit), and runs
-  the tests on Windows, macOS and Linux.
-- Dependencies are locked with hashes (`uv.lock`), CI actions are pinned to a commit, and Dependabot
-  proposes updates as pull requests.
-- Install a tagged release rather than the tip of `main`.
-- The chain never updates itself and never sends usage data.
+What does grow with the number of installs is the harm a bad change in this repository could do, so the
+repository itself is guarded:
+
+1. `main` changes only through pull requests that pass a review and continuous integration. The checks
+   scan the whole history for leaked keys (gitleaks), look for known vulnerabilities in the locked
+   dependencies (pip-audit), and run the tests on Windows, macOS and Linux.
+2. Dependencies are locked to exact versions with their hashes (`uv.lock`), the CI actions are pinned to
+   a specific commit, and Dependabot proposes updates as pull requests that go through the same checks.
+3. The chain never updates itself and never sends usage data anywhere.
+
+Tagged releases with a changelog are planned. Once they exist, installing a release is safer than
+installing whatever is on `main` that day.
 
 ## Where it is going
 
-The roadmap's local app will be held to these rules before it ships:
+The roadmap includes a small app with screens, served from your own computer, on top of the same engine.
+Before it ships it will follow these rules:
 
-- It listens on `127.0.0.1` only. It checks the `Host` header, against DNS rebinding. It requires a
-  session token made when the app starts, and a CSRF check on every action that changes something,
-  above all on approving. No wildcard CORS.
-- A secret is pasted into a field that sends it straight to the keyring. It is never kept in the
-  browser, never sent back to the page and never logged.
-- AI output only ever proposes text. It never triggers an action, and text it reads from others is data,
-  never instructions.
+1. It will be reachable only from your own computer (`127.0.0.1`), never from your network.
+2. It will check that each request really comes from its own page, not from another website open in your
+   browser. In practice: it checks the `Host` header (against DNS rebinding), requires a session token
+   created when the app starts, and adds a CSRF check to every action that changes something, approving
+   above all. It will not allow other sites to call it (no wildcard CORS).
+3. A secret will be typed into a field that sends it straight to the password store. It will never be kept
+   in the browser, sent back to the page, or logged.
+4. Text written by AI will only ever be a proposal. It will never trigger an action, and anything it reads
+   from other people is treated as content, never as instructions.
 
-If a hosted version is ever considered, that is a new decision with its own review: per-user data
-isolation, tokens encrypted at rest, per-user and per-IP limits, and a data deletion policy.
+A hosted version, run on a server for many people, is not planned. If it is ever considered, it will be a
+new decision with its own security review: each person's data kept apart, tokens encrypted at rest, limits
+per person and per address, and a way to delete your data.
 
 ## Reporting a problem
 
-Report a vulnerability privately through GitHub: the repository's **Security** tab, then **Report a
-vulnerability**. Do not open a public issue for it. Never include tokens, keys or private video links in a
-report. Fixes are released as a new tagged version with a security advisory.
+If you find a security problem, report it privately to the author through GitHub, and do not open a public
+issue for it. Once the repository is public, GitHub's private reporting will be turned on: the
+**Security** tab, then **Report a vulnerability**. Never include tokens, keys or links to private videos in
+a report.

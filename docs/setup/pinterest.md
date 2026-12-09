@@ -3,6 +3,9 @@
 Time: about 15 minutes, plus Pinterest's approval of Trial access (an email, can take days). Background
 facts: [docs/platforms/pinterest.md](../platforms/pinterest.md).
 
+This guide follows Pinterest's official documentation, but it has not been run with a real account yet. If a
+screen looks different, trust the screen and note the difference so the guide can be corrected.
+
 ## The limit to know first
 
 With **Trial** access, the Pins your app creates are visible only to you. Public Pins need **Standard**
@@ -33,8 +36,9 @@ Paste the app secret when asked, log in, allow access. `uv run videochain doctor
 
 ## Every Pin needs a board
 
-Pinterest posts into a board. Give each Pinterest target its board id as an option. The board id is the
-number in the board's API listing; the chain's error says so if it is missing.
+Pinterest posts every Pin into a board, so each Pinterest target needs a board id. The adapter reads it
+from the target's options, but no command can set those options yet, so Pinterest cannot publish today.
+Setting options from the command line is on the [roadmap](../roadmap.md).
 
 ## Good to know
 

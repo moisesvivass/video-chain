@@ -68,5 +68,7 @@ The video is in YouTube Studio > Content (a private video never shows on the pub
   until midnight Pacific time and continue on their own.
 - A scheduled video is uploaded as private with a publish time; YouTube makes it public at that time. Set
   the target's visibility to `public` for a scheduled video.
-- The made-for-kids and AI-content declarations default to "no". Change them per target with options if
-  needed (see the class docstring in `src/videochain/platforms/youtube.py`).
+- Every upload declares the video as not made for kids and as not containing realistic AI-generated
+  content. The adapter can send other values, but no command can set them yet, so if either declaration
+  is true for your video, change it in YouTube Studio after the upload. Setting these from the command line
+  is on the [roadmap](../roadmap.md).

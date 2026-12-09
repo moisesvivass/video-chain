@@ -26,7 +26,7 @@ one is what a person actually struggled with, not a guess.
 **The core comes first** (owner's decision, Dec 9 2026): connecting more platforms is worth nothing until
 the core does what we want. The core is proven end to end on YouTube alone, with the `moitesting` test
 channel: a folder of masters goes in once, gets drafts, is spread over the calendar, approved, published and
-verified, and an agent can run all of it. Items 5, 6 and 7 below are the core. Instagram, TikTok and
+verified, and an agent can run all of it. Items 5, 6, 7 and 9 below are the core. Instagram, TikTok and
 Pinterest (items 1 and 2) wait until the core is done.
 
 1. **Instagram without a Facebook Page.** Paused. Instagram Login needs the video at a public URL (see
@@ -50,15 +50,28 @@ Pinterest (items 1 and 2) wait until the core is done.
      silent.
    - A configurable OAuth redirect port for when `8765` is taken.
    - Tagged releases with a changelog, and GitHub security advisories enabled.
-5. **Folders of masters.** `videochain add FOLDER --to youtube` adds every video at once (skipping any
+5. **Per-target options from the command line.** Adapters already read options such as YouTube's
+   made-for-kids and AI-content declarations and Pinterest's board, but no command can set them: today
+   every YouTube upload declares "no" to both, and Pinterest cannot publish at all. Found while reviewing
+   the docs, Dec 9 2026. Something like `add --option youtube.made_for_kids=true`, shown on the review
+   screen and covered by the approval. Part of the core, because of YouTube.
+6. **Folders of masters.** `videochain add FOLDER --to youtube` adds every video at once (skipping any
    already added, by hash); `catalog` also lists masters published nowhere; `--spread "daily 18:00"` spreads
    a series over the calendar; `approve --next` walks the pending targets one by one.
-6. **An MCP server, then a Claude Code plugin.** Today the idea is that an agent can run everything.
-   - The MCP server is one more thin layer over the services, like the CLI: tools to add, draft, show,
-     publish, check status and catalog. No logic of its own.
-   - The plugin bundles the MCP server, a skill that walks a person through creating their developer app on
-     each platform (the setup guides as a conversation), and the guards that keep keys out of git.
-7. **Agent mode: the person chooses who approves.** Decision 0004 makes a person approve every post. That
+7. **An MCP server, then plugins for the agents people use.** Today the idea is that an agent can run
+   everything, and people use different agents.
+   - MCP is an open standard that Claude Code, Codex, Gemini CLI and other agents all speak, so one server
+     serves them all. It is one more thin layer over the services, like the command line, with tools to
+     add, draft, show, publish, check status and catalog. It holds no logic of its own.
+   - On top of it, a plugin for each agent that supports one, starting with Claude Code. A plugin bundles
+     the MCP server, a guided conversation that walks a person through creating their developer app on
+     each platform (the setup guides, step by step), and the checks that keep keys out of git.
+8. **More AI writers.** Today the only AI writer is Claude. The writer is its own layer (`recipe/`), so
+   others plug in without touching the engine: OpenAI, Gemini, and a local model through Ollama, which
+   costs nothing and sends nothing out. Each keeps the same rules as the Claude writer: one request per
+   video, capped in size and per day, its output checked against a schema, and its key in the password
+   store.
+9. **Agent mode: the person chooses who approves.** Decision 0004 makes a person approve every post. That
    stays the default, but the owner decided on Dec 9 2026 that each person should be able to choose for
    themselves, and that having both options is a plus. Before any code, a decision 0006 records it. The
    shape:

@@ -1,28 +1,60 @@
 # video-chain
 
-You finished a video. You want it on YouTube, Instagram, TikTok, Facebook and Pinterest, or on two of
-them, without opening each app and filling the same form five times.
+You finished a video and you want it on YouTube, Instagram, TikTok, Facebook or Pinterest. Usually that
+means opening each app, uploading the same file again, and writing a slightly different caption every time.
+video-chain does that work for you from your own computer, and it never publishes anything you have not
+seen and approved.
 
-video-chain does that from your own computer, through each platform's official API, with your own
-developer keys. It writes a first draft of the caption for each platform (your notes, or Claude if you
-want), shows you exactly what will go out, and publishes only what you approve. Where a platform's API can
-schedule, it schedules there; where it cannot, it waits and publishes at the time you chose.
+It talks to each platform through its official API, using developer keys that you create and that stay on
+your machine. It writes a first draft of the title and caption for each platform, from your own notes or
+with an AI model if you turn that on. It shows you exactly what will be published, waits for your approval, then
+uploads the video and reads the post back from the platform to confirm it matches what you approved.
 
-```
-add ──> draft ──> approve ──> publish ──> verify
-         │          │           │           └─ reads the post back and compares it with what you approved
-         │          │           └─ uploads once, resumes after a crash, never uploads twice
-         │          └─ you, at a terminal, typing a short code
-         └─ one draft per platform, within each platform's limits
-```
+## Where it stands today
 
-It is a command-line tool, made to be used by a person with the help of a coding agent (Claude Code,
-Codex, Gemini CLI) that can read this repository and walk you through it. The agent can do everything
-except approve: that step is yours.
+This is a young project, so here is which parts have been tried on real accounts:
+
+| Platform | State |
+|---|---|
+| `local` (a folder on your computer) | Works. Used to try the whole flow without any account. |
+| YouTube | Works. Tested end to end with a real channel: connect, approve, upload, verify. |
+| Facebook, Instagram, TikTok | Built and tested against simulated APIs, not yet with real accounts. |
+| Pinterest | Built and tested against simulated APIs. It cannot publish yet: every Pin needs a board, and no command can choose one. |
+
+The next stretch of work is the core experience on YouTube alone: adding a whole folder of videos at once,
+spreading them over a calendar, and letting a coding agent run the routine steps. More platforms come after
+that. The plan, and the reasons for its order, are in [docs/roadmap.md](docs/roadmap.md).
+
+## How it works
+
+Each video goes through five steps. You start each one with a short command, and you can stop between any
+two of them.
+
+1. **Add.** You point the chain at a finished video and say where it should go, for example YouTube and
+   TikTok. The chain checks the file and creates one *target* for each platform. A target is simply "this
+   video on that platform". Each target moves through the steps on its own, so a problem on TikTok never
+   holds back YouTube.
+2. **Draft.** The chain writes a title and caption for each target, within that platform's limits. By
+   default the draft is the notes you gave when adding the video. If you turn on an AI writer, it writes a
+   draft suited to each platform from your notes and a few still frames of the video.
+3. **Approve.** You read exactly what will be published: the file, the account, the text, the visibility
+   and the time. If it is right, you type back a short code that the screen shows you. The approval covers
+   that exact version. If you edit anything afterwards, it has to be approved again.
+4. **Publish.** The chain uploads the video. If your computer crashes or the connection drops halfway, the
+   next run continues the same upload instead of starting a new one, so you never end up with the video
+   posted twice. When the chain cannot tell whether a post went out, it stops and asks you to look, rather
+   than guessing.
+5. **Verify.** A little later the chain reads the post back from the platform and compares it with what you
+   approved. If someone changed it in the meantime, the chain tells you.
+
+It is a command-line tool. You can run it yourself, or with a coding agent such as Claude Code, Codex or
+Gemini CLI, which can read this repository and guide you through the setup. Today the agent can help with
+everything except approving, which needs you at the keyboard.
 
 ## Try it in five minutes, with no accounts
 
-You need Python 3.12+, [uv](https://docs.astral.sh/uv/) and ffmpeg ([how to install](docs/setup/ffmpeg.md)).
+You need Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) (a tool that installs Python projects) and
+ffmpeg ([how to install it](docs/setup/ffmpeg.md)).
 
 ```
 git clone https://github.com/moisesvivass/video-chain
@@ -30,7 +62,24 @@ cd video-chain
 uv sync
 uv run videochain init --timezone America/Toronto
 uv run videochain doctor
-uv run videochain add path/to/video.mp4 --to local --notes "What the video is about"
+```
+
+`init` creates your settings file and prints where it is. `doctor` checks that ffmpeg, your settings and
+your computer's password store are all in order, and tells you how to fix whatever is not.
+
+Run every `uv run videochain` command from inside the `video-chain` folder. From anywhere else, uv answers
+"program not found".
+
+If you have no video at hand, this makes an 8-second vertical test clip:
+
+```
+ffmpeg -f lavfi -i testsrc=size=1080x1920:rate=30:d=8 -f lavfi -i sine=frequency=440:duration=8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
+```
+
+Then take it through the five steps, publishing to the `local` platform:
+
+```
+uv run videochain add test.mp4 --to local --notes "My first test"
 uv run videochain draft 1
 uv run videochain show 1
 uv run videochain approve 1
@@ -38,109 +87,135 @@ uv run videochain publish 1
 uv run videochain status
 ```
 
-Run every `uv run videochain` command from inside the `video-chain` folder: elsewhere uv answers
-"program not found".
+The `local` platform publishes into a folder on your computer instead of a website. Each video lands there
+with a small JSON file beside it that holds the title and caption. Nothing leaves your computer, yet it is
+the same flow the real platforms use. The folder is called `exports`, inside your settings folder.
 
-No video at hand? This makes an 8-second vertical test clip:
+To keep everything somewhere else, set the `VIDEOCHAIN_HOME` environment variable to another folder before
+running any command. That folder must not be one that git would upload. The chain checks this for you.
 
-```
-ffmpeg -f lavfi -i testsrc=size=1080x1920:rate=30:d=8 -f lavfi -i sine=frequency=440:duration=8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
-```
+## Connect a real platform
 
-`init` writes your settings to your user's config folder (it prints the path; `doctor` shows it too). To
-keep everything in another folder, set `VIDEOCHAIN_HOME` before running any command. It must not be a
-folder git would track.
+Each platform needs a developer app of your own. This is the slow part, but you do it once per platform,
+and the guides walk you through every screen.
 
-The `local` platform "publishes" into a folder (`export_dir` in your settings, by default `exports` inside
-the settings folder) with a JSON file beside each video. Give each install its own: two installs that share
-one would number their posts from 1 in the same place. Nothing leaves your computer. It is the same flow the real platforms use.
-
-## Connect real platforms
-
-Each platform needs a developer app of your own. That is the slow part, and it is done once.
-Follow the guide for each platform you use:
-
-| Platform | Guide | Schedules in its own API | Good to know |
+| Platform | Guide | Can schedule a post itself | Good to know |
 |---|---|---|---|
-| YouTube | [docs/setup/youtube.md](docs/setup/youtube.md) | Yes | Upload quota: about 100 videos a day |
-| Instagram | [docs/setup/meta.md](docs/setup/meta.md) | No (the chain waits) | Needs a professional account linked to a Facebook Page |
-| Facebook Page | [docs/setup/meta.md](docs/setup/meta.md) | Yes, 10 min to 29 days ahead | Reels of 3 to 90 seconds |
-| TikTok | [docs/setup/tiktok.md](docs/setup/tiktok.md) | No (the chain waits) | Private only until TikTok audits your app |
-| Pinterest | [docs/setup/pinterest.md](docs/setup/pinterest.md) | No (the chain waits) | Trial apps: Pins visible only to you |
+| YouTube | [docs/setup/youtube.md](docs/setup/youtube.md) | Yes | About 100 uploads a day per developer app |
+| Instagram | [docs/setup/meta.md](docs/setup/meta.md) | No, the chain waits | Needs a professional account linked to a Facebook Page |
+| Facebook Page | [docs/setup/meta.md](docs/setup/meta.md) | Yes, from 10 minutes to 29 days ahead | Reels of 3 to 90 seconds |
+| TikTok | [docs/setup/tiktok.md](docs/setup/tiktok.md) | No, the chain waits | Posts stay private until TikTok reviews your app |
+| Pinterest | [docs/setup/pinterest.md](docs/setup/pinterest.md) | No, the chain waits | New apps make Pins only you can see |
 
-Then, for each one: enable it in your settings file, run `videochain connect <platform>`, and check with
-`videochain doctor`. The facts behind each adapter are in [docs/platforms/](docs/platforms/).
+Each guide ends the same way. You turn the platform on in your settings file, run
+`uv run videochain connect <platform>`, sign in through the browser window that opens, and check the result
+with `uv run videochain doctor`. The secret keys you paste go into your operating system's password store
+(Windows Credential Manager, macOS Keychain, or the Linux keyring), never into the settings file.
 
-To let Claude write the first drafts: `videochain connect claude` (stores your Anthropic key in the OS
-keyring) and set `writer = "claude"`. One request per video, with a few small frames, capped in size
-and in number per day. See [docs/setup/anthropic.md](docs/setup/anthropic.md).
+Why every person creates their own app, instead of sharing one, is explained in
+[decision 0005](docs/decisions/0005-bring-your-own-apps.md). In short, a shared app would put everyone's
+access in one place, and one person's mistake could get it banned for everyone.
 
-## Scheduling
+### Letting an AI write the drafts
 
-`videochain add VIDEO --to youtube,tiktok --at "2026-12-20 18:00"` sets the time in your timezone. YouTube
-and Facebook receive the time and hold the post themselves. For the others the target waits as `queued`,
-and `videochain tick` publishes it when it is due. Run `tick` from your OS scheduler every few minutes
-(Task Scheduler on Windows, cron or launchd elsewhere); the computer has to be on at that time.
+This is optional. Without it, your own notes become the first draft for every platform, and you edit from
+there.
 
-## Old videos
+The chain has one AI writer built in today, which uses Claude, Anthropic's model. Run
+`uv run videochain connect claude` to store your Anthropic API key, then set `writer = "claude"` in your
+settings file. Each video costs one small request, and the chain limits both the size of each request and
+the number of drafts per day. The guide is [docs/setup/anthropic.md](docs/setup/anthropic.md).
 
-`videochain catalog` lists your recent posts on each connected platform, groups them into videos by
-length, and shows where each one is missing. Your best source for re-publishing is a folder of masters
-(the 1080p files you exported): point `masters_dir` at it and the catalog names the matching file. Then
-`videochain add MASTER --to <the missing platforms>`.
+The writer is a separate piece of the code, so other models can be added without touching the rest.
+Writers for OpenAI and Gemini, and one for a model running on your own computer through Ollama (free, and
+nothing leaves your machine), are on the [roadmap](docs/roadmap.md).
 
-Without a master, `videochain fetch instagram POST_ID` downloads the platform's copy. It is lower quality
-(often 720p), and videos with licensed music come back with no file at all, so it is a fallback, not the
-source.
+## Scheduling a post
 
-## Where it is going
+Add `--at` with a date and time in your own timezone:
 
-Today the chain is a command-line engine. The goal is a friendly program on top of it: see
-[docs/roadmap.md](docs/roadmap.md), written from what real runs showed.
+```
+uv run videochain add video.mp4 --to youtube,tiktok --at "2026-12-20 18:00"
+```
 
-## What it promises
+YouTube and Facebook accept the time themselves. The chain uploads the video now, and the platform
+publishes it at that moment, even if your computer is off by then.
 
-- **Nothing goes out without your approval of that exact version.** The approval is bound to a digest of
-  the file, the text, the visibility and the time. Change anything and it must be approved again.
-- **An upload is never started twice.** If something fails at a point where the chain cannot tell whether
-  the post went out, it stops and asks you (`videochain resolve`) instead of trying again.
-- **Your keys stay in your OS keyring.** Never in the settings file, never on the command line, never in
-  an error message.
-- **Every step is recorded.** `videochain show TARGET` lists the history; the log cannot be edited.
+Instagram, TikTok and Pinterest cannot schedule through their APIs. For them the target waits on your
+computer, and `uv run videochain tick` publishes it once the time has come. To make that automatic, have
+your system run `tick` every few minutes (Task Scheduler on Windows, cron or launchd on macOS and Linux).
+For those platforms the computer has to be on at the scheduled time.
 
-How it is built, and why: [docs/architecture.md](docs/architecture.md). Decisions:
-[docs/decisions/](docs/decisions/). Security: [SECURITY.md](SECURITY.md). Testing it yourself:
-[TESTING.md](TESTING.md).
+## Videos you already published
 
-## Commands
+`uv run videochain catalog` lists your recent posts on each connected platform, groups the ones that are
+the same video (it compares their length), and shows where each video is still missing.
+
+To re-publish an old video, the best source is your *master*: the full-quality file you exported from your
+editor. Set `masters_dir` in your settings to the folder that holds them, and the catalog names the master
+for each video. Then add it like any other video, to the platforms where it is missing.
+
+If you no longer have the master, `uv run videochain fetch instagram POST_ID` downloads the copy Instagram
+holds. That copy is usually lower quality, and Instagram returns no file at all for videos with licensed
+music, so treat it as a last resort.
+
+## What the chain promises
+
+**Nothing is published without your approval of that exact version.** The approval is tied to a fingerprint
+of the file, the text, the account, the visibility and the time. Change any of them and the chain asks you
+to approve again.
+
+**A video is never uploaded twice by accident.** Before an upload starts, the chain records that it is
+about to try. If something fails at a moment where it cannot tell whether the post went out, the target
+becomes *uncertain* and waits for you. You check the platform and tell the chain what you found with
+`uv run videochain resolve`. It never retries on a guess.
+
+**Your keys stay in your computer's password store.** They never go in the settings file, on the command
+line where your shell would remember them, or in an error message or a log. The chain refuses to start if
+it finds something that looks like a key in its settings file.
+
+**Every step is written down.** `uv run videochain show 1` lists the full history of target 1, and that
+history cannot be edited.
+
+To go further, [docs/architecture.md](docs/architecture.md) explains how the code is built and why, and
+[docs/decisions/](docs/decisions/) records the choices that shaped it. [SECURITY.md](SECURITY.md) describes
+what the chain protects and how, and [TESTING.md](TESTING.md) is a step-by-step plan to test it yourself.
+
+## All the commands
 
 | Command | What it does |
 |---|---|
-| `init` | Write a settings file to start from |
-| `doctor [--json]` | Check ffmpeg, settings, the keyring and each platform |
-| `connect NAME` | Connect a platform account, or store your Anthropic key |
-| `add VIDEO --to a,b` | Add a finished video and the platforms it goes to (`--at`, `--visibility`, `--mute`, `--notes`) |
-| `draft POST` | Write the first drafts for a post |
-| `edit TARGET` | Change the title, text, tags, visibility or time (voids the approval) |
-| `show TARGET` | The draft, settings and history of one target |
-| `approve TARGET` | Review exactly what will be published, and approve it |
-| `publish TARGET` | Publish an approved target now (or queue it for its time), or take the next step for one in progress (continue an upload, check an uncertain post, verify a published one) |
-| `tick` | Do everything that is due: queued posts, resumes, checks |
-| `resolve TARGET` | Settle an uncertain target after checking the platform yourself |
-| `accept TARGET` | Accept a post that differs from what was approved |
-| `status` | Every post and where each platform stands |
-| `catalog` | Your recent posts on each platform, matched to your masters, and where each is missing |
-| `fetch PLATFORM POST_ID` | Download one of your posts when you have no master (lower quality) |
+| `init` | Creates a settings file to start from |
+| `doctor` | Checks ffmpeg, your settings, the password store and each platform, and says how to fix what is missing |
+| `connect NAME` | Connects a platform account, or stores your Anthropic key |
+| `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes` |
+| `draft POST` | Writes the first drafts for a video |
+| `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
+| `show TARGET` | Shows one target: its draft, its settings and its history |
+| `approve TARGET` | Shows exactly what will be published and asks you to approve it |
+| `publish TARGET` | Publishes an approved target now, or queues it for its time. For a target already in progress, takes its next step |
+| `tick` | Does everything that is due: queued posts, interrupted uploads, checks |
+| `resolve TARGET` | Settles an uncertain target, once you have looked at the platform yourself |
+| `accept TARGET` | Accepts a published post that differs from what you approved |
+| `status` | Lists every video and where it stands on each platform |
+| `catalog` | Lists your recent posts on each platform, matched to your masters |
+| `fetch PLATFORM POST_ID` | Downloads one of your own posts when you have no master |
+
+`uv run videochain COMMAND --help` explains the options of any command.
 
 ## Working on the code
 
 ```
 uv sync
-uv run pytest            # about 30 s; the ffmpeg tests skip if ffmpeg is missing
+uv run pytest
 uv run ruff check src tests && uv run ruff format --check src tests && uv run mypy
 ```
 
-Coding agents: read [AGENTS.md](AGENTS.md) first.
+The tests take under a minute, and the ones that need ffmpeg are skipped if it is not installed. Every
+change to `main` goes through a pull request. Continuous integration runs the tests on Windows, macOS and
+Linux, scans the history for leaked keys, and checks the dependencies for known vulnerabilities.
+
+If you are a coding agent, read [AGENTS.md](AGENTS.md) first.
 
 ## Author
 
