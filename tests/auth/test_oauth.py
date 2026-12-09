@@ -2,6 +2,7 @@ import base64
 import hashlib
 import socket
 import threading
+import time
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -60,19 +61,20 @@ def later(action: Callable[[], object]) -> None:
     """Run `action` from another thread, retrying until the server under test is listening."""
 
     def go() -> None:
-        for _ in range(50):
+        deadline = time.monotonic() + 20  # a cold CI runner can take seconds to serve its first request
+        while time.monotonic() < deadline:
             try:
                 action()
                 return
-            except (httpx.ConnectError, ConnectionRefusedError):
-                threading.Event().wait(0.05)
+            except (httpx.TransportError, ConnectionRefusedError):
+                time.sleep(0.05)
 
     threading.Thread(target=go, daemon=True).start()
 
 
 def hit_later(*urls: str) -> None:
     """Request each URL in order, from another thread, once the server is up."""
-    later(lambda: [httpx.get(url, timeout=2) for url in urls])
+    later(lambda: [httpx.get(url, timeout=5) for url in urls])
 
 
 def test_the_loopback_server_returns_the_code() -> None:
