@@ -204,9 +204,10 @@ def test_a_token_error_never_echoes_the_response_body() -> None:
         (401, {}, "--new-secret"),  # a 401 with no code is still a client-authentication failure
         (400, {"error": "invalid_grant"}, "connect again"),
         (200, {"error": "invalid_client"}, "--new-secret"),  # some platforms answer errors with 200
+        (500, ["not", "an", "object"], "HTTP 500"),  # a body that is not a JSON object
     ],
 )
-def test_a_failed_token_request_says_what_to_do(status: int, body: dict[str, Any], says: str) -> None:
+def test_a_failed_token_request_says_what_to_do(status: int, body: object, says: str) -> None:
     http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(status, json=body)))
     with pytest.raises(PlatformError) as err:
         oauth.post_token(http, SPEC, {"code": "c"}, "cid", "SENTINEL-SECRET")

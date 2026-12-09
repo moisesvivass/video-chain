@@ -108,3 +108,20 @@ def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatc
     console.flush()
     assert raw.getvalue() == b"caption ?\r\n" or raw.getvalue() == b"caption ?\n"
     assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_every_state_publish_can_stop_in_has_a_next_step() -> None:
+    from videochain.cli.commands.run import NEXT
+    from videochain.domain.states import State
+    from videochain.services.tick import STEPS
+
+    waiting = {state for state, _ in STEPS} - {State.PUBLISHING}  # publishing only exists during a run
+    assert waiting | {State.MISMATCH} <= set(NEXT)
+
+
+def test_the_secret_hint_names_a_real_connect_option(capsys: pytest.CaptureFixture[str]) -> None:
+    from videochain.auth.oauth import _TOKEN_HINTS
+
+    with pytest.raises(SystemExit):
+        main(["connect", "--help"])
+    assert "--new-secret" in _TOKEN_HINTS["invalid_client"] and "--new-secret" in capsys.readouterr().out

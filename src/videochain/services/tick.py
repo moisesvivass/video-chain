@@ -26,14 +26,27 @@ STEPS: tuple[tuple[State, Callable[[Context, int], TargetRecord]], ...] = (
 )
 
 
-NEXT_STEP = dict(STEPS)
+_STEP_FOR = dict(STEPS)
 
 
 def advance(ctx: Context, target_id: int) -> TargetRecord:
-    """Take one target one step further, the same step `tick` would: start an approved upload, continue one
-    that is uploading or processing, or verify a published post. Any other state gets publish's own refusal.
-    The caller holds the runner lock."""
-    return NEXT_STEP.get(ctx.targets.get(target_id).state, publish)(ctx, target_id)
+    """Take one target one step further, the same step `tick` would for its state: start an approved
+    upload, continue one that is uploading, paused or processing, ask the platform about an uncertain one,
+    or verify a published post. Any other state gets publish's own refusal. The caller holds the lock."""
+    return _STEP_FOR.get(ctx.targets.get(target_id).state, publish)(ctx, target_id)
+
+
+def publish_step(ctx: Context, target_id: int) -> tuple[TargetRecord, str]:
+    """What `videochain publish` does: advance the target and, once it is published, read it back at once.
+    A failed read-back never undoes a live post: the target stays published, `tick` verifies it later, and
+    the note says why."""
+    after = advance(ctx, target_id)
+    if after.state is not State.PUBLISHED:
+        return after, ""
+    try:
+        return advance(ctx, target_id), ""
+    except PlatformError as err:
+        return after, f"read-back failed ({err.reason}); `videochain tick` will check it again"
 
 
 @dataclass(frozen=True)

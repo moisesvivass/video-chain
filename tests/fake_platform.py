@@ -84,6 +84,7 @@ class FakePlatform:
         return NotFound()
 
     def readback(self, remote_id: str) -> RemotePost:
+        self._at("readback")
         return self.posts[remote_id]
 
     def edit_remote(self, remote_id: str, **changes: object) -> None:
