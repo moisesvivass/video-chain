@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -186,3 +186,11 @@ def test_file_readers(tmp_path: Path) -> None:
     assert read_range(path, 10, 5) == bytes(range(10, 15))
     assert read_range(path, len(path.read_bytes()) - 2, 10) == bytes([254, 255])
     assert b"".join(FileFrom(path, 7)) == path.read_bytes()[7:]
+
+
+def test_a_retry_after_date_without_a_zone_is_read_as_utc() -> None:
+    handler, _ = flaky(httpx.Response(429, headers={"Retry-After": "Wed, 09 Dec 2026 10:00:00 -0000"}))
+    client, _ = api(handler)
+    with pytest.raises(PlatformError) as err:
+        client.call("GET", URL, idempotent=True)
+    assert err.value.retry_after == datetime(2026, 12, 9, 10, tzinfo=UTC)

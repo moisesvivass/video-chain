@@ -13,6 +13,7 @@ owner's global setup: flag any violation as a finding, with the file and line.
 ## Python / FastAPI / SQL
 - No f-string, `%` or `+` built SQL with user input. Use bound parameters (`text(...)` with `:name`, ORM filters).
   Placeholder lists generated from a count (e.g. `:geo_0, :geo_1`) are fine when the values are still bound.
+  The one other exception: column names in `store/targets.py`, generated from its enforced `_COLUMNS` allow-list.
 - Every query on user-owned data filters by `user_id`. Ownership is checked in the backend, never trusted from the client.
 - CORS lists exact origins. Flag `allow_origins=["*"]` or any wildcard.
 - Endpoints that call a paid API (Claude, etc.) have a per-IP rate limit, a global daily cap, and a capped `max_tokens`.
@@ -28,10 +29,13 @@ The numbered rules in `docs/architecture.md` ("The rules the code enforces") are
   upload finish, publish) made before its checkpoint or intent is saved.
 - A retry, or `idempotent=True`, on a call that creates something on a platform. Mutations run once; a
   timeout on one is `uncertain`, never retried.
-- A path that turns `uncertain` into a retry, or that releases an intent without proof or a person.
+- A path that turns `uncertain` into a retry, or that releases an intent without proof or a person. Once a
+  checkpoint holds a remote handle (session, publish id, container), a failure to continue is `uncertain`,
+  never `invalid`, unless the platform's status proves nothing was posted.
 - A live post turned into a failure by a cosmetic step (link, thumbnail, read-back).
 - Anything that could put a token, client secret or signed URL into a URL query, a log line, an error
-  reason, the database or printed output. Tokens go in headers.
+  reason, the database or printed output. Tokens go in headers. One documented exception: TikTok's
+  short-lived pre-signed `upload_url` is kept in the checkpoint, because a resume without it would post twice.
 - A way to approve without a person typing the code (flag, env var, default).
 - An import that breaks the layer table in `tests/test_architecture.py`.
 - A new platform fact in code without a source in `docs/platforms/`, or a fact proven in a real run that is

@@ -213,3 +213,16 @@ def test_a_failed_token_request_says_what_to_do(status: int, body: object, says:
         oauth.post_token(http, SPEC, {"code": "c"}, "cid", "SENTINEL-SECRET")
     assert err.value.kind is ErrorKind.AUTH and says in err.value.reason
     assert "SENTINEL-SECRET" not in err.value.reason
+
+
+def test_the_loopback_server_also_answers_on_ipv6_where_it_exists() -> None:
+    if not socket.has_ipv6:
+        pytest.skip("no IPv6 on this machine")
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except OSError:
+        pytest.skip("no IPv6 loopback on this machine")
+    port = free_port()
+    hit_later(f"http://[::1]:{port}/callback?code=C6&state=S6")
+    assert oauth.wait_for_code("S6", port=port) == "C6"

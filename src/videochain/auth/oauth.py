@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import secrets
+import socket
 import threading
 import webbrowser
 from collections.abc import Callable, Iterable
@@ -74,19 +76,15 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
         def log_message(self, format: str, *args: Any) -> None:  # never print the code in the terminal
             return
 
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # loopback only: unreachable from outside
-    except OSError as err:
-        raise PlatformError(
-            ErrorKind.INVALID, f"port {port} is in use: close the program using it (or an old connect) and try again"
-        ) from err
-    server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    servers = _loopback_servers(port, Handler)
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         answered.wait(timeout.total_seconds())
     finally:
-        server.shutdown()
-        server.server_close()
+        for server in servers:
+            server.shutdown()
+            server.server_close()
     if not answers:
         raise PlatformError(ErrorKind.AUTH, "no answer came back from the browser in time: try again")
     result = answers[0]
@@ -97,6 +95,24 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
     if "code" not in result:
         raise PlatformError(ErrorKind.AUTH, "the browser came back without an authorization code: try again")
     return result["code"]
+
+
+class _IPv6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def _loopback_servers(port: int, handler: type[BaseHTTPRequestHandler]) -> list[ThreadingHTTPServer]:
+    """Listen on 127.0.0.1 and, where the machine has it, ::1: the redirect says `localhost`, and some browsers
+    resolve that to ::1 first. Loopback only, so nothing outside this computer can reach it."""
+    try:
+        servers = [ThreadingHTTPServer(("127.0.0.1", port), handler)]
+    except OSError as err:
+        raise PlatformError(
+            ErrorKind.INVALID, f"port {port} is in use: close the program using it (or an old connect) and try again"
+        ) from err
+    with contextlib.suppress(OSError):  # no IPv6 loopback here: 127.0.0.1 alone is enough
+        servers.append(_IPv6Server(("::1", port), handler))
+    return servers  # ThreadingHTTPServer serves each request on a daemon thread
 
 
 def tokens_from(data: dict[str, Any], now: datetime) -> TokenSet:
