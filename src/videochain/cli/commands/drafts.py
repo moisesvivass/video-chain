@@ -8,7 +8,7 @@ from pathlib import Path
 from ...domain.models import Visibility
 from ...domain.states import State
 from ...services.draft import draft
-from ...services.edit import edit
+from ...services.edit import edit, retry
 from ..show import parse_option, parse_when
 from ..wiring import writer
 from ._common import chain_of
@@ -30,6 +30,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.add_argument("--option", action="append", default=[], metavar="NAME=VALUE", help="set an option (repeatable)")
     p.add_argument("--remove-option", action="append", default=[], metavar="NAME", help="take an option away")
     p.set_defaults(func=edit_cmd)
+    p = sub.add_parser("retry", help="try a failed target again, unchanged, after fixing what failed")
+    p.add_argument("target", type=int)
+    p.set_defaults(func=retry_cmd)
 
 
 def draft_cmd(args: argparse.Namespace) -> int:
@@ -62,4 +65,11 @@ def edit_cmd(args: argparse.Namespace) -> int:
         print(f"Target {after.id} is still approved: nothing it publishes changed.")
     else:
         print(f"Target {after.id} is {after.state.value}. Approve it again before publishing.")
+    return 0
+
+
+def retry_cmd(args: argparse.Namespace) -> int:
+    _, ctx = chain_of(args)
+    after = retry(ctx, args.target)
+    print(f"Target {after.id} is {after.state.value}. Approve it again before publishing.")
     return 0

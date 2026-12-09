@@ -14,6 +14,17 @@ def _plain(text: str) -> str:
     return " ".join(text.split())
 
 
+def compared(request: PublishRequest, post: RemotePost, fields: frozenset[str], now: datetime) -> list[str]:
+    """The fields `differences` actually compares: read back, returned this time, and (visibility) not still
+    scheduled ahead."""
+    skipped = {"visibility"} if _scheduled_ahead(request, now) else set()
+    return sorted(f for f in fields - skipped if getattr(post, f, None) is not None)
+
+
+def _scheduled_ahead(request: PublishRequest, now: datetime) -> bool:
+    return request.publish_at is not None and request.publish_at > now
+
+
 def differences(request: PublishRequest, post: RemotePost, fields: frozenset[str], now: datetime) -> list[str]:
     """What differs, in words. Only the fields the platform reads back, and only those it actually returned."""
     out: list[str] = []
@@ -21,7 +32,7 @@ def differences(request: PublishRequest, post: RemotePost, fields: frozenset[str
         out.append(f"title is {post.title!r}, approved {request.draft.title!r}")
     if "text" in fields and post.text is not None and _plain(post.text) != _plain(request.draft.text):
         out.append("text differs from the approved text")
-    scheduled_ahead = request.publish_at is not None and request.publish_at > now
+    scheduled_ahead = _scheduled_ahead(request, now)
     if (
         "visibility" in fields
         and post.visibility is not None

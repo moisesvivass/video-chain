@@ -57,7 +57,11 @@ security problem.
    the Website platform), the login page says what Meta answered instead of a bare error, and a video
    added for Instagram is public there by default instead of being refused at approval.
 3. **TikTok, live, in its sandbox.** Posts stay private until TikTok audits the app. Done when: a private
-   test post is published and verified on the test TikTok account.
+   test post is published and verified on the test TikTok account. Done Dec 9 2026 in a Sandbox: the
+   private post appeared on @moitesting behind the lock, then was deleted. The live run fixed three
+   things: the refusal for a public account now says how to make it private, a new `retry TARGET`
+   command tries a failed target again, and a verification says what it could compare (a private TikTok post
+   can't be read back, so `checked nothing`).
 4. **Pinterest, live, with Trial access.** Pins are visible only to the account until Standard access.
    Done when: a test video Pin is published and verified on the test board.
 5. **The MCP server.** One more thin layer over the services, like the command line, with no logic of its
@@ -73,8 +77,9 @@ security problem.
    nothing uploaded twice. It is recorded as a short demo video. Done when: the run passes and the demo
    exists.
 8. **Opening TikTok and Pinterest to the public.** Apply for TikTok's Content Posting audit and for
-   Pinterest's Standard access, using the demo. Done when: both are submitted; their answer is outside
-   our control.
+   Pinterest's Standard access, using the demo. Before applying, check the chain against TikTok's content
+   sharing guidelines (for one, the person picks each post's privacy from the options the account offers,
+   with nothing chosen for them). Done when: both are submitted; their answer is outside our control.
 
 ### Phase 2: after the four networks work
 
@@ -135,5 +140,7 @@ dropped. Nothing here is worked on while it is parked.
   artifact could be the visual part (step 6) and a way for others to find it. Check first whether an
   artifact can talk to the local MCP server.
 - Dec 9 2026: check whether a Reel published by an app in development mode is visible to other people.
+- Dec 9 2026: a usual visibility per network in the settings file (TikTok public, YouTube private), so
+  nobody types `--visibility` for each video. Matters once TikTok is audited.
 - Dec 9 2026: decide which email address commits use (the GitHub noreply address keeps the personal one
   out of the public history).
