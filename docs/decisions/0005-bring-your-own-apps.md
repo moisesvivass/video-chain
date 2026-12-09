@@ -13,7 +13,7 @@ easy one rather than rely on people being careful.
   person asked for.
 - The chain guards against honest mistakes itself:
   - It refuses a settings file that holds a secret and names the line, never the value.
-  - It refuses a settings folder inside a git repository.
+  - It refuses a settings folder git would track, and `init` writes a `.gitignore` of `*` into it.
   - It checks a pasted secret and keeps it only once the platform has accepted it.
 - Changes reach people as tagged releases with a changelog, and security fixes are announced as GitHub
   security advisories.

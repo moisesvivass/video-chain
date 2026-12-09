@@ -80,12 +80,19 @@ def test_a_client_id_is_not_mistaken_for_a_secret(tmp_path: Path) -> None:
     assert load(tmp_path).platforms["youtube"].client_id.endswith("googleusercontent.com")
 
 
-def test_the_settings_folder_may_not_sit_inside_a_git_repository(tmp_path: Path) -> None:
+def test_a_settings_folder_git_would_track_is_refused(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
-    with pytest.raises(ConfigError, match="inside the git repository"):
-        write_template(tmp_path / "data", "UTC")
-    with pytest.raises(ConfigError, match="inside the git repository"):
+    write_template(tmp_path / "data", "UTC")
+    (tmp_path / "data" / ".gitignore").unlink()
+    with pytest.raises(ConfigError, match="git would track it"):
         load(tmp_path / "data")
+
+
+def test_a_settings_folder_that_ignores_itself_may_sit_in_a_repository(tmp_path: Path) -> None:
+    """A dotfiles repository in the person's home must not lock them out."""
+    (tmp_path / ".git").mkdir()
+    write_template(tmp_path / "data", "UTC")
+    assert load(tmp_path / "data").home == tmp_path / "data"
 
 
 def test_init_tells_git_to_ignore_the_settings_folder(tmp_path: Path) -> None:
@@ -108,3 +115,11 @@ def test_secret_lines_name_the_line_and_never_the_value() -> None:
 )
 def test_ordinary_settings_are_not_taken_for_secrets(line: str) -> None:
     assert secret_lines(line) == []
+
+
+def test_a_gitignore_that_un_ignores_a_file_does_not_count(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    write_template(tmp_path / "data", "UTC")
+    (tmp_path / "data" / ".gitignore").write_text("*\n!config.toml\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="git would track it"):
+        load(tmp_path / "data")
