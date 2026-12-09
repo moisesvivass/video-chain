@@ -21,11 +21,11 @@ This is a young project, so here is which parts have been tried on real accounts
 | Instagram | Works. Tested end to end with a test account: connect, approve, publish a Reel, verify. |
 | TikTok | Works in TikTok's Sandbox with a test account: private posts only until TikTok audits the app. |
 | Facebook | Built and tested against simulated APIs, not yet with real accounts. |
-| Pinterest | Built and tested against simulated APIs, not yet with real accounts. |
+| Pinterest | Built and tested against simulated APIs. Set aside for now: Pinterest allows no video Pin, even a private one, before its Standard access review. |
 
-The next stretch of work makes one video reach YouTube, TikTok, Instagram and Pinterest from a single
-request to an agent. You will tell Claude Code, Codex, Gemini CLI or another agent something like "publish
-this video on my four networks", and the agent will do the work through the chain's MCP server, while you
+The next stretch of work makes one video reach YouTube, TikTok and Instagram from a single request to an
+agent. You will tell Claude Code, Codex, Gemini CLI or another agent something like "publish this video on
+my networks", and the agent will do the work through the chain's MCP server, while you
 still approve what goes out. The plan, and the reasons for its order, are in
 [docs/roadmap.md](docs/roadmap.md).
 
@@ -109,7 +109,7 @@ and the guides walk you through every screen.
 | Instagram | [docs/setup/meta.md](docs/setup/meta.md) | No, the chain waits | Needs a professional account linked to a Facebook Page |
 | Facebook Page | [docs/setup/meta.md](docs/setup/meta.md) | Yes, from 10 minutes to 29 days ahead | Reels of 3 to 90 seconds |
 | TikTok | [docs/setup/tiktok.md](docs/setup/tiktok.md) | No, the chain waits | Posts stay private until TikTok reviews your app |
-| Pinterest | [docs/setup/pinterest.md](docs/setup/pinterest.md) | No, the chain waits | New apps make Pins only you can see |
+| Pinterest | [docs/setup/pinterest.md](docs/setup/pinterest.md) | No, the chain waits | No video Pins until Pinterest grants Standard access |
 
 Each guide ends the same way. You turn the platform on in your settings file, run
 `uv run videochain connect <platform>`, sign in through the browser window that opens, and check the result

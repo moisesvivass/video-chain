@@ -9,10 +9,10 @@ sits in the middle. The owner set this goal on Dec 9 2026.
 Three rules shape the work:
 
 1. **The owner's own problem first.** The first user publishes on YouTube, TikTok, Instagram and Pinterest
-   (not Facebook). Everything is tested on the `moitesting` test accounts, never on a real creator's
+   (not Facebook). Phase 1 covers the first three; Pinterest was set aside on Dec 9 2026 (step 4). Everything is tested on the `moitesting` test accounts, never on a real creator's
    account. If it serves others later, scaling is decided then.
 2. **Run by an agent.** The main way to use it is to ask an agent (Claude Code, Codex, Gemini CLI) through
-   the chain's MCP server: "publish this video on the four networks". The command line stays as the
+   the chain's MCP server: "publish this video on my networks". The command line stays as the
    engine's own interface, for scripts and for people who prefer it.
 3. **Done well.** Secure, with limits, tested, and honest about what works. It has to hold up when shown to
    an employer or to other creators.
@@ -41,7 +41,7 @@ each, tested on the `moitesting` accounts. A step is done when its "done when" i
 date, and the current step carries on. Work stops for it only when it breaks the current step or is a
 security problem.
 
-### Phase 1: one video, four networks, from an agent
+### Phase 1: one video, three networks, from an agent
 
 1. **Per-target options.** Adapters read options such as YouTube's made-for-kids and AI-content
    declarations and Pinterest's board, but nothing could set them, so every YouTube upload declared "no" to
@@ -62,26 +62,33 @@ security problem.
    things: the refusal for a public account now says how to make it private, a new `retry TARGET`
    command tries a failed target again, and a verification says what it could compare (a private TikTok post
    can't be read back, so `checked nothing`).
-4. **Pinterest, live, with Trial access.** Pins are visible only to the account until Standard access.
-   Done when: a test video Pin is published and verified on the test board.
+4. **Pinterest: set aside on Dec 9 2026.** With Trial access everything an app creates is a Sandbox
+   entity, and Pinterest's Sandbox cannot create video Pins, so a video Pin can't be tested at all before
+   Standard access. Standard needs a recorded demo and a manual review, and Trial approval alone took a long
+   time for the first user. That is friction for anyone, so phase 1 goes ahead with YouTube, Instagram and
+   TikTok. The Pinterest code stays, tested against a simulated API; see Parked.
 5. **The MCP server.** One more thin layer over the services, like the command line, with no logic of its
    own: tools to add, draft, edit, show, publish and check status. MCP is an open standard, so one server
    serves Claude Code, Codex, Gemini CLI and others. Approving is not a tool: a person still approves. Done
-   when: an agent takes one video onto the four test accounts, and a person approves each target.
+   when: an agent takes one video onto the three test accounts, and a person approves each target.
 6. **Seeing it inside the agent.** A preview of each network's post (title, text, visibility, time) and the
    approval, shown in the conversation. First check which agents support MCP's interactive interfaces (MCP
    Apps) today; if none does well enough, the preview is plain text and the approval stays in the
-   terminal. Done when: the owner reviews and approves the four targets of one video without reading a
+   terminal. Done when: the owner reviews and approves the three targets of one video without reading a
    settings file.
-7. **The end-to-end test and the demo.** One video, four networks, from the agent, everything verified and
+7. **The end-to-end test and the demo.** One video, three networks, from the agent, everything verified and
    nothing uploaded twice. It is recorded as a short demo video. Done when: the run passes and the demo
    exists.
-8. **Opening TikTok and Pinterest to the public.** Apply for TikTok's Content Posting audit and for
-   Pinterest's Standard access, using the demo. Before applying, check the chain against TikTok's content
+8. **Opening TikTok to the public.** Apply for TikTok's Content Posting audit, using the demo. Before
+   applying, check the chain against TikTok's content
    sharing guidelines (for one, the person picks each post's privacy from the options the account offers,
-   with nothing chosen for them). Done when: both are submitted; their answer is outside our control.
+   with nothing chosen for them). The apps first need a real identity: a name, icon, terms and privacy
+   pages that fit anyone who connects an account, since the test apps are named after the test account
+   (`moitesting`) and their consent screens show it. The test accounts stay for testing only; a real
+   account, of any topic, gets its own settings folder and connects with `connect`. Done when: it is
+   submitted; the answer is outside our control.
 
-### Phase 2: after the four networks work
+### Phase 2: after the three networks work
 
 In this order unless the owner decides otherwise.
 
@@ -127,11 +134,16 @@ dropped. Nothing here is worked on while it is parked.
   pinned to a commit (`sha_pinning_required`).
 - Dec 9 2026: learning from results (which videos got more views) needs read access to each network's
   statistics, which is another permission.
-- Dec 9 2026: a shared app, so people would not create their own developer apps. That would make the
-  chain a hosted product (a server, platform reviews, holding everyone's tokens) and needs a decision
-  replacing 0005. Only if many people ask.
-- Dec 9 2026: show the person's Pinterest boards and their ids, so nobody has to look an id up. Due with
-  the Pinterest step.
+- Dec 9 2026, decide before step 8: does each person keep using their own developer apps, or does
+  video-chain get shared, audited apps so a newcomer only connects their accounts? Today someone who finds
+  the project can try it only by creating a developer app per network (an hour or two, and comfort with a
+  terminal), which loses anyone who is not technical. Shared apps are far easier to start with but make
+  the chain a hosted product: a server, platform reviews, and holding other people's tokens. Either way
+  needs a decision record replacing 0005. Making the repository public is the owner's call, when it is
+  ready.
+- Dec 9 2026: Pinterest, live. Needs a test-account app with Trial access (Pinterest's approval is slow),
+  then Standard access (a recorded OAuth demo and a manual review) before any video Pin can be tested. With
+  it: show the person's Pinterest boards and their ids, so nobody has to look an id up.
 - Dec 9 2026: adding a video that is already there keeps its targets as they were, so new `--option`,
   `--visibility` or `--at` values for those platforms are silently ignored. Say so and point to `edit`.
 - Dec 9 2026: Meta now calls the Instagram setup with Facebook Login "legacy" and recommends Unified Login,

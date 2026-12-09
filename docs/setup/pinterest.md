@@ -8,8 +8,10 @@ screen looks different, trust the screen and note the difference so the guide ca
 
 ## The limit to know first
 
-With **Trial** access, the Pins your app creates are visible only to you. Public Pins need **Standard**
-access, which you request from the app page after Trial works.
+With **Trial** access, everything your app creates is a Sandbox entity, visible only to you, and
+Pinterest's Sandbox cannot create video Pins. So a video Pin needs **Standard** access, which you request
+from the app page after Trial works, with a recorded demo of your app's sign-in flow. Until then the chain
+can connect and read your boards, but not publish a video.
 
 ## 1. Create the app
 
@@ -45,7 +47,7 @@ board_id = "1234567890"
 ```
 
 For a single video, `--option pinterest.board_id=...` on `add` chooses another board. The chain does not
-yet show your boards and their ids; that comes with the Pinterest step of the [roadmap](../roadmap.md).
+yet show your boards and their ids; that is parked in the [roadmap](../roadmap.md).
 
 The other settings are `cover_image_url` (an image for the cover), `cover_key_frame_s` (which second of the
 video is the cover, when there is no image) and `link` (where the Pin leads).
