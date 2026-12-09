@@ -67,7 +67,8 @@ Sources: https://developers.google.com/youtube/v3/guides/using_resumable_upload_
 4. **Status after an interruption**: `PUT <session URI>` with `Content-Length: 0` and `Content-Range: bytes */<total>`.
    - `308 Resume Incomplete` with `Range: bytes=0-N` means you resume from N+1. No `Range` header means start from 0. Honor `Retry-After`.
    - A completed upload returns its original final response.
-   - `404` means the session expired: start a new session from byte 0.
+   - `404` means the session expired. The chain treats it as uncertain, not as a reason to start again: the
+     session may have finished before the run that held it died, and a new one would post the video twice.
 5. **Video id**: `201 Created` arrives on the final (or only) PUT, with the `video` resource in the body. Read `id` from it.
 6. **Retries**: retry with exponential backoff on no response, 500, 502, 503 and 504. Any other 4xx or 5xx is permanent.
 
@@ -147,7 +148,7 @@ Source: https://developers.google.com/youtube/v3/docs/errors
 | 400 | `invalidTitle`, `invalidDescription`, `invalidTags`, `invalidCategoryId`, `invalidPublishAt`, `invalidVideoMetadata`, `invalidRecordingDetails`, `defaultLanguageNotSet`, `badRequest`, `unexpectedPart`, `required`, `invalid` | invalid (fail) |
 | 403 | `forbiddenPrivacySetting`, `forbiddenLicenseSetting` | invalid |
 | 413 | `uploadTooLarge` | invalid |
-| 404 | session URI expired (resumable) | transient (restart the session) |
+| 404 | session URI expired (resumable) | uncertain: the session may have completed before its answer was saved; reconcile, then a person decides |
 | 501 | `notImplemented` | invalid |
 | Timeout after the final chunk, with no 201 | — | uncertain: query status with `bytes */total`, then check the uploads playlist before re-uploading |
 

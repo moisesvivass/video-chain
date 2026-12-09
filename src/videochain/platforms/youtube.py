@@ -9,7 +9,6 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -64,10 +63,11 @@ _DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?
 
 
 class _SessionExpired(PlatformError):
-    """The resumable session is gone (404): it never held a video, so a new one may start from byte 0."""
+    """The resumable session is gone (404). Whether it finished (a video exists) before the run that held it
+    died is unknown, so it is uncertain: reconcile and a person decide, and no second session is started."""
 
     def __init__(self) -> None:
-        super().__init__(ErrorKind.INVALID, SESSION_EXPIRED)
+        super().__init__(ErrorKind.UNCERTAIN, SESSION_EXPIRED)
 
 
 def _reasons(response: httpx.Response) -> set[str]:
@@ -207,15 +207,10 @@ class YouTubePlatform:
             return self._poll(str(checkpoint["video_id"]))
         total = request.file.stat().st_size
         session = str(checkpoint["session"]) if checkpoint and "session" in checkpoint else None
-        video: dict[str, Any] | None = None
-        if session is not None:
-            # A session without its last byte never became a video, so a fresh one cannot duplicate it.
-            with suppress(_SessionExpired):
-                video = self._upload(session, request, total)
-        if session is None or video is None:
+        if session is None:
             session = self._open_session(request, total)
             save({"session": session, "total": total})
-            video = self._upload(session, request, total)
+        video = self._upload(session, request, total)  # an expired saved session raises uncertain
         video_id = str(video["id"])
         save({"session": session, "total": total, "video_id": video_id})
         return self._poll(video_id)
@@ -333,7 +328,7 @@ class YouTubePlatform:
         try:
             state = self._offset(str(checkpoint["session"]), int(checkpoint["total"]))
         except _SessionExpired:
-            return CannotTell("the upload session expired; check the channel's uploads before publishing again")
+            return CannotTell(f"{SESSION_EXPIRED}; check the channel's uploads before publishing again")
         if isinstance(state, dict):
             return Found(str(state["id"]), WATCH_URL + str(state["id"]))
         return NotFound()  # the upload is incomplete, so no video exists
