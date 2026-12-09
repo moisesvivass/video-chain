@@ -11,7 +11,14 @@ from pathlib import Path
 
 from ...auth.secrets import keyring_works, open_store
 from ...auth.tokens import StoredTokens
-from ...config.settings import ConfigError, Settings, load, write_template
+from ...config.settings import (
+    ConfigError,
+    Settings,
+    default_export_dir,
+    legacy_export_dir,
+    load,
+    write_template,
+)
 from ...media.ffmpeg import MediaError, tool
 from ...store.db import Database
 from ..wiring import CLAUDE_KEY, SystemClock
@@ -69,7 +76,12 @@ def checks(home: Path) -> list[Check]:
 
 def _platform_check(settings: Settings, name: str) -> Check:
     if name == "local":
-        return _check(name, lambda: _writable(settings.export_dir))
+        found = _check(name, lambda: _writable(settings.export_dir))
+        if not (found.ok and settings.export_dir == legacy_export_dir()):
+            return found
+        own = default_export_dir(settings.home).as_posix()
+        hint = f'every install shares it: set export_dir = "{own}" (exports already there stay where they are)'
+        return Check(name, True, f"{found.detail}; {hint}")
     account = settings.platforms[name].account
     connected = StoredTokens(open_store(settings.home), SystemClock(), {}).load(name, account) is not None
     return Check(name, connected, f"account {account}" if connected else f"run `videochain connect {name}`")

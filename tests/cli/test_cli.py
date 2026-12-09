@@ -140,3 +140,54 @@ def test_a_mispasted_client_secret_is_refused_and_not_saved(
     assert run(home, "connect", "youtube") != 0
     assert "client ID" in capsys.readouterr().err
     assert store.values == {}
+
+
+def test_approving_twice_says_so_without_asking_for_a_code(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    as_person(monkeypatch)
+    run(home, "approve", "1")
+    monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("asked for a code"))
+    capsys.readouterr()
+    assert run(home, "approve", "1") == 0
+    assert "already approved" in capsys.readouterr().out
+
+
+def test_a_target_that_cannot_be_approved_is_refused_before_the_code(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    as_person(monkeypatch)
+    run(home, "approve", "1")
+    run(home, "publish", "1")
+    monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("asked for a code"))
+    assert run(home, "approve", "1") == 1
+    assert "cannot approve a target that is verified" in capsys.readouterr().err
+
+
+def test_draft_says_who_wrote_it(home: Path, clip: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(home, "add", str(clip), "--to", "local", "--notes", "Bread")
+    assert run(home, "draft", "1") == 0
+    assert "written by you" in capsys.readouterr().out
+
+
+def test_show_skips_empty_tags(home: Path, clip: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(home, "add", str(clip), "--to", "local", "--notes", "Bread")
+    run(home, "draft", "1")
+    capsys.readouterr()
+    assert run(home, "show", "1") == 0
+    assert "tags:" not in capsys.readouterr().out
+
+
+def test_doctor_points_out_the_old_shared_export_folder(
+    home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    config = home / "config.toml"
+    shared = (tmp_path / "video-chain-exports").as_posix()
+    config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{shared}"', config.read_text()), encoding="utf-8")
+    run(home, "doctor")
+    assert "every install shares it" in capsys.readouterr().out

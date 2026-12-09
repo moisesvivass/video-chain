@@ -75,7 +75,10 @@ def show(args: argparse.Namespace) -> int:
     if t.last_error:
         print(f"  last error: {t.last_error}")
     if draft:
-        print(f"\nDraft v{draft.version}\n  title: {draft.title}\n  tags:  {', '.join(draft.tags)}\n  text:")
+        print(f"\nDraft v{draft.version}\n  title: {draft.title}")
+        if draft.tags:
+            print(f"  tags:  {', '.join(draft.tags)}")
+        print("  text:")
         print("\n".join(f"    {line}" for line in draft.text.splitlines()))
     print("\nHistory")
     for e in ctx.events.for_target(t.id):

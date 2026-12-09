@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from ...domain.digest import approval_digest
 from ...domain.models import Problem
-from ...services.approve import approve
+from ...services.approve import already_approved, approve
 from ...services.context import Context
 from ...store.records import TargetRecord
 from ..show import InputError, when
@@ -35,7 +35,7 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> tuple[str
         f"  sound:      {request.sound.value}",
         f"  when:       {when(request.publish_at, tz)}",
         f"  title:      {request.draft.title}",
-        f"  tags:       {', '.join(request.draft.tags)}",
+        *([f"  tags:       {', '.join(request.draft.tags)}"] if request.draft.tags else []),
         "  text:",
         *(f"    {line}" for line in request.draft.text.splitlines()),
         *(f"  note: {note}" for note in ctx.platform(target.platform).capabilities.notes),
@@ -47,6 +47,9 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> tuple[str
 def approve_cmd(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
     target = ctx.targets.get(args.target)
+    if already_approved(target):
+        print(f"Target {target.id} is already approved. Publish with `videochain publish {target.id}`.")
+        return 0
     digest, lines, problems = review_screen(ctx, target, settings.timezone)
     print("\n".join(lines))
     if problems:

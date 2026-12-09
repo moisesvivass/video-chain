@@ -101,13 +101,25 @@ def default_home() -> Path:
     return platformdirs.user_config_path("video-chain", appauthor=False)
 
 
+def default_export_dir(home: Path) -> Path:
+    """Where the `local` platform writes, unless the settings say otherwise: inside this install's own folder,
+    because target ids restart at 1 in each install and two installs must not write into one folder."""
+    return home / "exports"
+
+
+def legacy_export_dir() -> Path:
+    """The folder every install shared before the default moved into each install's home. `doctor` points it
+    out, since configs written then still name it."""
+    return Path.home() / "video-chain-exports"
+
+
 def write_template(home: Path, timezone: str) -> Path:
     path = home / CONFIG_NAME
     if path.exists():
         raise ConfigError(f"{path} already exists: edit it instead")
     home.mkdir(parents=True, exist_ok=True)
     (home / ".gitignore").write_text(HOME_GITIGNORE, encoding="utf-8")  # before anything else lands here
-    export_dir = (Path.home() / "video-chain-exports").as_posix()
+    export_dir = default_export_dir(home).as_posix()
     path.write_text(TEMPLATE.format(timezone=timezone, export_dir=export_dir), encoding="utf-8")
     return path
 
@@ -193,7 +205,7 @@ def parse(home: Path, data: dict[str, Any]) -> Settings:
     return Settings(
         home=home,
         timezone=timezone,
-        export_dir=Path(str(data.get("export_dir", home / "exports"))).expanduser(),
+        export_dir=Path(str(data.get("export_dir", default_export_dir(home)))).expanduser(),
         masters_dir=Path(str(masters)).expanduser() if masters else None,
         writer=writer,
         platforms=platforms,

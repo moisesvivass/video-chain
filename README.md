@@ -38,6 +38,9 @@ uv run videochain publish 1
 uv run videochain status
 ```
 
+Run every `uv run videochain` command from inside the `video-chain` folder: elsewhere uv answers
+"program not found".
+
 No video at hand? This makes an 8-second vertical test clip:
 
 ```
@@ -48,8 +51,9 @@ ffmpeg -f lavfi -i testsrc=size=1080x1920:rate=30:d=8 -f lavfi -i sine=frequency
 keep everything in another folder, set `VIDEOCHAIN_HOME` before running any command. It must not be a
 folder git would track.
 
-The `local` platform "publishes" into a folder (`export_dir` in your settings) with a JSON file beside
-each video. Nothing leaves your computer. It is the same flow the real platforms use.
+The `local` platform "publishes" into a folder (`export_dir` in your settings, by default `exports` inside
+the settings folder) with a JSON file beside each video. Give each install its own: two installs that share
+one would number their posts from 1 in the same place. Nothing leaves your computer. It is the same flow the real platforms use.
 
 ## Connect real platforms
 

@@ -14,6 +14,7 @@ def test_the_template_loads_as_written(tmp_path: Path) -> None:
     assert settings.timezone.key == "America/Toronto"
     assert list(settings.platforms) == ["local"] and settings.writer == "manual"
     assert settings.db_path == tmp_path / "chain.db"
+    assert settings.export_dir == tmp_path / "exports"  # its own: two installs never share target folders
 
 
 def test_init_never_overwrites(tmp_path: Path) -> None:
