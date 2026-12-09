@@ -86,6 +86,14 @@ def test_an_unknown_option_is_refused_when_edited_and_the_approval_stays(ctx: Co
     assert ctx.targets.get(target_id).state is State.APPROVED
 
 
+def test_a_refused_option_leaves_the_new_title_unwritten(ctx: Context, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    with pytest.raises(Refused):
+        edit(ctx, target_id, title="Another title", set_options={"colour": "red"})
+    target = ctx.targets.get(target_id)
+    assert target.state is State.APPROVED and ctx.targets.draft(target_id).title == "A title"  # type: ignore[union-attr]
+
+
 def test_one_edit_of_several_settings_is_one_change(ctx: Context, video: Path) -> None:
     target_id = approved_target(ctx, video)
     before = len(ctx.events.for_target(target_id))

@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from ...domain.models import Visibility
+from ...domain.states import State
 from ...services.draft import draft
 from ...services.edit import edit
 from ..show import parse_option, parse_when
@@ -44,6 +45,7 @@ def draft_cmd(args: argparse.Namespace) -> int:
 
 def edit_cmd(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
+    prefix = f"{ctx.targets.get(args.target).platform}."  # `add` names options with their platform; accept it here
     after = edit(
         ctx,
         args.target,
@@ -53,8 +55,11 @@ def edit_cmd(args: argparse.Namespace) -> int:
         visibility=Visibility(args.visibility) if args.visibility else None,
         publish_at=parse_when(args.at, settings.timezone) if args.at else None,
         clear_time=args.now,
-        set_options=dict(parse_option(o) for o in args.option),
-        remove_options=tuple(args.remove_option),
+        set_options={k.removeprefix(prefix): v for k, v in map(parse_option, args.option)},
+        remove_options=tuple(k.removeprefix(prefix) for k in args.remove_option),
     )
-    print(f"Target {after.id} is {after.state.value}. Approve it again before publishing.")
+    if after.state is State.APPROVED:
+        print(f"Target {after.id} is still approved: nothing it publishes changed.")
+    else:
+        print(f"Target {after.id} is {after.state.value}. Approve it again before publishing.")
     return 0

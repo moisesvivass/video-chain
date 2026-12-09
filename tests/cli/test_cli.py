@@ -114,7 +114,22 @@ def test_a_usual_option_the_platform_does_not_read_is_refused_by_name(
     config = home / "config.toml"
     config.write_text(config.read_text() + '\n[platforms.local.options]\nshade = "blue"\n', encoding="utf-8")
     assert run(home, "add", str(clip), "--to", "local") == 1
-    assert "local: there is no option 'shade' here (known: none)" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "local: there is no option 'shade' here (known: none), in [platforms.local.options] of the settings" in said
+
+
+def test_edit_takes_an_option_with_or_without_its_platform_and_says_when_nothing_changed(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(home, "add", str(clip), "--to", "local")
+    run(home, "draft", "1")
+    as_person(monkeypatch)
+    run(home, "approve", "1")
+    capsys.readouterr()
+    assert run(home, "edit", "1", "--remove-option", "local.shade") == 0  # was never set
+    assert "Target 1 is still approved: nothing it publishes changed." in capsys.readouterr().out
+    assert run(home, "edit", "1", "--option", "local.shade=blue") == 1
+    assert "there is no option 'shade' here" in capsys.readouterr().err  # the prefix was understood
 
 
 @pytest.mark.parametrize(

@@ -37,6 +37,8 @@ def add(
     chosen = {name: {**(defaults or {}).get(name, {}), **(options or {}).get(name, {})} for name in accounts}
     for name in accounts:
         ctx.platform(name)  # fails early on a platform that is not enabled
+        usual = (defaults or {}).get(name, {})
+        refuse_unknown_options(ctx, name, usual, where=f", in [platforms.{name}.options] of the settings file")
         refuse_unknown_options(ctx, name, chosen[name])
     source = video_path(file)
     sha = sha256_file(source)

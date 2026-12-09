@@ -123,5 +123,7 @@ dropped. Nothing here is worked on while it is parked.
   replacing 0005. Only if many people ask.
 - Dec 9 2026: show the person's Pinterest boards and their ids, so nobody has to look an id up. Due with
   the Pinterest step.
+- Dec 9 2026: adding a video that is already there keeps its targets as they were, so new `--option`,
+  `--visibility` or `--at` values for those platforms are silently ignored. Say so and point to `edit`.
 - Dec 9 2026: decide which email address commits use (the GitHub noreply address keeps the personal one
   out of the public history).
