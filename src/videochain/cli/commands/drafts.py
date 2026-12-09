@@ -33,8 +33,9 @@ def draft_cmd(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
     chosen = writer(settings)
     written = draft(ctx, args.post, chosen, settings.work_dir)
+    who = "you" if chosen.author == "person" else chosen.author.capitalize()
     for target_id, d in written.items():
-        print(f"Target {target_id}: draft v{d.version} by {chosen.author}")
+        print(f"Target {target_id}: draft v{d.version} written by {who}")
     print("Review each with `videochain show TARGET`, then `videochain approve TARGET`.")
     return 0
 

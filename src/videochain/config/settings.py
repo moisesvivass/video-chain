@@ -107,7 +107,7 @@ def write_template(home: Path, timezone: str) -> Path:
         raise ConfigError(f"{path} already exists: edit it instead")
     home.mkdir(parents=True, exist_ok=True)
     (home / ".gitignore").write_text(HOME_GITIGNORE, encoding="utf-8")  # before anything else lands here
-    export_dir = (Path.home() / "video-chain-exports").as_posix()
+    export_dir = (home / "exports").as_posix()  # one folder per install: target ids restart at 1 in each
     path.write_text(TEMPLATE.format(timezone=timezone, export_dir=export_dir), encoding="utf-8")
     return path
 

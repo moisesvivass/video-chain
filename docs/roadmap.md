@@ -31,6 +31,11 @@ one is what a person actually struggled with, not a guess.
    review and approve, see progress and history.
 4. **Security gaps found in the Dec 9 2026 review**, each a small branch with tests:
    - `videochain disconnect <platform>`: revoke the token at the platform and delete it from the keyring.
+   - The `local` platform trusts any `<id>/post.json` in its folder as its own. Two installs pointed at one
+     `export_dir` overwrite each other, and a resume after a crash could take the other's export for its own
+     (found by the clone test, Dec 9 2026; the default folder is now per install). Fix: an install id in
+     the sidecar; `publish` refuses a folder holding another install's post, `reconcile` reports it as not
+     found. Needs a stored install id, so it waits for an approved schema change.
    - A per-run cap on how many targets one `tick` may publish, so a configuration mistake cannot flood an
      account.
    - A size check before upload against each platform's limit, and paths kept inside the chain's folders.
