@@ -53,22 +53,18 @@ def test_authorize_url_uses_the_platform_names() -> None:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def first_loopback_connection() -> None:
-    """Experiment for macOS CI, where only a process's first loopback connection hung (ConnectTimeout, Dec 9
-    2026) while every later one worked. Opens and connects a throwaway listener before the tests, and warns
-    with the time it took, so the CI log shows whether the first connection is the slow one."""
+def first_loopback_server() -> None:
+    """Experiment for macOS CI, where the first loopback test timed out connecting (ConnectTimeout, Dec 9 2026)
+    while the next eight passed, and a bare socket connected at once. Runs one full sign-in wait first and
+    warns with what happened, so the log shows whether the failure follows the first server or that test."""
+    port = free_port()
     started = time.monotonic()
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        listener.listen()
-        try:
-            socket.create_connection(listener.getsockname(), timeout=60).close()
-            outcome = "connected"
-        except OSError as exc:
-            outcome = f"{type(exc).__name__}: {exc}"
-    took = time.monotonic() - started
-    if took > 1 or outcome != "connected":
-        warnings.warn(f"first loopback connection: {outcome} after {took:.1f} s", stacklevel=1)
+    hit_later(f"http://127.0.0.1:{port}/callback?code=W&state=WARM")
+    try:
+        outcome = oauth.wait_for_code("WARM", timeout=QUICK, port=port)
+    except Exception as exc:
+        outcome = f"{type(exc).__name__}: {exc}"
+    warnings.warn(f"first loopback server: {outcome} after {time.monotonic() - started:.1f} s", stacklevel=1)
 
 
 def free_port() -> int:
