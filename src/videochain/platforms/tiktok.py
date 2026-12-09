@@ -92,6 +92,12 @@ INVALID_CODES = frozenset(
     }
 )
 
+# What the person can do about a refusal, added to TikTok's own words
+HINTS = {
+    "unaudited_client_can_only_post_to_private_accounts": "Until TikTok audits the app, the TikTok account must be "
+    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then `videochain retry`.",
+}
+
 
 def _error_code(response: httpx.Response) -> str | None:
     error = json_body(response).get("error")
@@ -110,7 +116,8 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
     if code in AUTH_CODES:
         return PlatformError(ErrorKind.AUTH, reason)
     if code in INVALID_CODES:
-        return PlatformError(ErrorKind.INVALID, reason)
+        hint = HINTS.get(code)
+        return PlatformError(ErrorKind.INVALID, f"{reason}. {hint}" if hint else reason)
     if response.status_code < 400 and (code or "ok") != "ok":
         return Unmapped(reason)
     return None

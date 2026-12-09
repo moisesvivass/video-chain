@@ -390,3 +390,9 @@ def test_sentinel_token_only_in_the_header_and_never_in_a_reason(tmp_path: Path)
                 assert auth == (None if req.method == "PUT" else f"Bearer {TOKEN}")
     assert len(reasons) == 2 * 3 * len(paths)
     assert not any("SENTINEL" in reason for reason in reasons)
+
+
+def test_the_private_account_refusal_says_what_to_do() -> None:
+    error = tiktok.classify(err(403, "unaudited_client_can_only_post_to_private_accounts"), NOW)
+    assert error is not None and error.kind is ErrorKind.INVALID
+    assert "Settings and privacy > Privacy > Private account" in error.reason and "videochain retry" in error.reason

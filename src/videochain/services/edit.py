@@ -7,8 +7,9 @@ from datetime import datetime
 from typing import Any
 
 from ..domain.models import Draft, Visibility
+from ..domain.states import Event, State
 from ..store.records import TargetRecord
-from .context import Context, refuse_unknown_options, visibility_on
+from .context import Context, Refused, refuse_unknown_options, visibility_on
 
 
 def edit(
@@ -54,3 +55,12 @@ def edit(
     if changes:  # one transaction and one event, however many settings change
         return ctx.targets.change_settings(target_id, now, **changes)
     return ctx.targets.get(target_id)
+
+
+def retry(ctx: Context, target_id: int) -> TargetRecord:
+    """Send a failed target back to drafted, as it is, once its cause is fixed outside the chain (say, the
+    account was public). It needs approving again, like any edit."""
+    target = ctx.targets.get(target_id)
+    if target.state is not State.FAILED:
+        raise Refused(f"target {target_id} is {target.state.value}: only a failed target is retried")
+    return ctx.targets.apply(target_id, Event.EDIT, ctx.clock.now(), detail={"retry": True})

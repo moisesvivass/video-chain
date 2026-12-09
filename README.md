@@ -19,7 +19,8 @@ This is a young project, so here is which parts have been tried on real accounts
 | `local` (a folder on your computer) | Works. Used to try the whole flow without any account. |
 | YouTube | Works. Tested end to end with a real channel: connect, approve, upload, verify. |
 | Instagram | Works. Tested end to end with a test account: connect, approve, publish a Reel, verify. |
-| Facebook, TikTok | Built and tested against simulated APIs, not yet with real accounts. |
+| TikTok | Works in TikTok's Sandbox with a test account: private posts only until TikTok audits the app. |
+| Facebook | Built and tested against simulated APIs, not yet with real accounts. |
 | Pinterest | Built and tested against simulated APIs, not yet with real accounts. |
 
 The next stretch of work makes one video reach YouTube, TikTok, Instagram and Pinterest from a single
@@ -214,6 +215,7 @@ what the chain protects and how, and [TESTING.md](TESTING.md) is a step-by-step 
 | `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
 | `draft POST` | Writes the first drafts for a video |
 | `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
+| `retry TARGET` | Tries a failed target again, unchanged, after you fix what failed; approve it again |
 | `show TARGET` | Shows one target: its draft, its settings and its history |
 | `approve TARGET` | Shows exactly what will be published and asks you to approve it |
 | `publish TARGET` | Publishes an approved target now, or queues it for its time. For a target already in progress, takes its next step |

@@ -14,6 +14,7 @@ from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.models import RemotePost, Visibility
 from videochain.domain.states import State
 from videochain.services.context import Context, Refused
+from videochain.services.edit import retry
 from videochain.services.publish import publish
 from videochain.services.tick import advance, publish_step, tick
 from videochain.services.verify import VERIFY_WINDOW, accept, verify
@@ -104,3 +105,33 @@ def test_a_failed_read_back_keeps_the_post_published_and_says_so(ctx: Context, f
     after, note = publish_step(ctx, approved_target(ctx, video))
     assert after.state is State.PUBLISHED
     assert "timed out" in note and "tick" in note
+
+
+def test_verify_says_what_it_compared(ctx: Context, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    publish(ctx, target_id)
+    verify(ctx, target_id)
+    (event,) = [e for e in ctx.events.for_target(target_id) if e.kind == "verified"]
+    assert event.detail["checked"] == ["text", "title", "visibility"]
+
+
+def test_a_post_that_cannot_be_read_back_says_nothing_was_compared(
+    ctx: Context, fake: FakePlatform, video: Path
+) -> None:
+    target_id = approved_target(ctx, video)
+    remote_id = publish(ctx, target_id).remote_id
+    assert remote_id is not None
+    fake.posts[remote_id] = RemotePost(remote_id)  # like a private TikTok post
+    assert verify(ctx, target_id).state is State.VERIFIED
+    (event,) = [e for e in ctx.events.for_target(target_id) if e.kind == "verified"]
+    assert event.detail["checked"] == []
+
+
+def test_retry_sends_a_failed_target_back_to_drafted(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    with pytest.raises(Refused, match="only a failed target"):
+        retry(ctx, target_id)
+    fake.faults["before_session"] = PlatformError(ErrorKind.INVALID, "the account must be private")
+    assert publish_step(ctx, target_id)[0].state is State.FAILED
+    assert retry(ctx, target_id).state is State.DRAFTED
+    assert ctx.targets.draft(target_id) is not None

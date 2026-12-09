@@ -39,6 +39,7 @@ NEXT = {
     State.PAUSED: "It continues on its own when `videochain tick` runs after the pause.",
     State.UNCERTAIN: "Check the platform, then settle it with `videochain resolve {target}`.",
     State.MISMATCH: "The post differs from what you approved: see `videochain show {target}`.",
+    State.FAILED: "Fix what the message says, then `videochain retry {target}` and approve it again.",
 }
 
 

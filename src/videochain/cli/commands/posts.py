@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 from ...domain.models import Sound, Visibility
 from ...services.add import add
@@ -105,5 +106,17 @@ def show(args: argparse.Namespace) -> int:
         print("\n".join(f"    {line}" for line in draft.text.splitlines()))
     print("\nHistory")
     for e in ctx.events.for_target(t.id):
-        print(f"  {when(e.at, settings.timezone)}  {e.kind}  {e.detail.get('error', '')}")
+        print(f"  {when(e.at, settings.timezone)}  {e.kind}  {event_note(e.detail)}".rstrip())
     return 0
+
+
+def event_note(detail: dict[str, Any]) -> str:
+    """One history line's note: an error, or what a verification compared."""
+    if "error" in detail:
+        return str(detail["error"])
+    if "checked" in detail:
+        checked = detail["checked"]
+        return (
+            f"checked {', '.join(checked)}" if checked else "checked nothing: the platform does not show this post back"
+        )
+    return ""
