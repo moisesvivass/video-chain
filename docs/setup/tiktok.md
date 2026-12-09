@@ -3,6 +3,9 @@
 Time: about 30 minutes, plus TikTok's review if you want public posts. Background facts:
 [docs/platforms/tiktok.md](../platforms/tiktok.md).
 
+This guide follows TikTok's official documentation, but it has not been run with a real account yet. If a
+screen looks different, trust the screen and note the difference so the guide can be corrected.
+
 ## The limit to know first
 
 Until TikTok audits your app for the Content Posting API, every post is private (`SELF_ONLY`), your
