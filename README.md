@@ -38,6 +38,16 @@ uv run videochain publish 1
 uv run videochain status
 ```
 
+No video at hand? This makes an 8-second vertical test clip:
+
+```
+ffmpeg -f lavfi -i testsrc=size=1080x1920:rate=30:d=8 -f lavfi -i sine=frequency=440:duration=8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
+```
+
+`init` writes your settings to your user's config folder (it prints the path; `doctor` shows it too). To
+keep everything in another folder, set `VIDEOCHAIN_HOME` before running any command. It must not be a
+folder git would track.
+
 The `local` platform "publishes" into a folder (`export_dir` in your settings) with a JSON file beside
 each video. Nothing leaves your computer. It is the same flow the real platforms use.
 
