@@ -57,30 +57,48 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
+QUICK = timedelta(seconds=30)  # a test that would wait 5 minutes fails in 30 s, with the helper's reason
+
+
+def retry(action: Callable[[], object], label: str, seconds: float = 20) -> bool:
+    """Run `action` until it gets through to the server under test; a cold CI runner can take seconds.
+    Prints why it gave up (pytest shows it if the test fails); a failure no retry can fix ends it at once."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            action()
+            return True
+        except (OSError, httpx.TransportError) as exc:
+            if time.monotonic() > deadline:
+                print(f"{label} gave up after {seconds} s: {type(exc).__name__}: {exc}")
+                return False
+            time.sleep(0.05)
+        except Exception as exc:
+            print(f"{label} failed: {type(exc).__name__}: {exc}")
+            return False
+
+
 def later(action: Callable[[], object]) -> None:
-    """Run `action` from another thread, retrying until the server under test is listening."""
-
-    def go() -> None:
-        deadline = time.monotonic() + 20  # a cold CI runner can take seconds to serve its first request
-        while time.monotonic() < deadline:
-            try:
-                action()
-                return
-            except (httpx.TransportError, ConnectionRefusedError):
-                time.sleep(0.05)
-
-    threading.Thread(target=go, daemon=True).start()
+    """Run `action` from another thread once the server under test is listening."""
+    threading.Thread(target=retry, args=(action, "later"), daemon=True).start()
 
 
 def hit_later(*urls: str) -> None:
-    """Request each URL in order, from another thread, once the server is up."""
-    later(lambda: [httpx.get(url, timeout=5) for url in urls])
+    """Request each URL in order, from another thread; each is retried on its own, never replayed."""
+
+    def go() -> None:
+        for url in urls:
+            # trust_env=False: a proxy set on the machine must not intercept a loopback request
+            if not retry(lambda u=url: httpx.get(u, timeout=5, trust_env=False), f"hit_later {url}"):
+                return
+
+    threading.Thread(target=go, daemon=True).start()
 
 
 def test_the_loopback_server_returns_the_code() -> None:
     port = free_port()
     hit_later(f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
-    assert oauth.wait_for_code("S1", port=port) == "C1"
+    assert oauth.wait_for_code("S1", timeout=QUICK, port=port) == "C1"
 
 
 def test_a_wrong_state_is_ignored_and_the_wait_goes_on() -> None:
@@ -88,7 +106,7 @@ def test_a_wrong_state_is_ignored_and_the_wait_goes_on() -> None:
     hit_later(
         f"http://127.0.0.1:{port}/callback?code=EVIL&state=OLD", f"http://127.0.0.1:{port}/callback?code=C1&state=S1"
     )
-    assert oauth.wait_for_code("S1", port=port) == "C1"
+    assert oauth.wait_for_code("S1", timeout=QUICK, port=port) == "C1"
 
 
 def test_only_a_wrong_state_times_out() -> None:
@@ -102,13 +120,13 @@ def test_a_refusal_from_the_platform_is_reported() -> None:
     port = free_port()
     hit_later(f"http://127.0.0.1:{port}/callback?error=access_denied&state=S1")
     with pytest.raises(PlatformError, match="access_denied"):
-        oauth.wait_for_code("S1", port=port)
+        oauth.wait_for_code("S1", timeout=QUICK, port=port)
 
 
 def test_a_stray_request_does_not_end_the_wait() -> None:
     port = free_port()
     hit_later(f"http://127.0.0.1:{port}/favicon.ico", f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
-    assert oauth.wait_for_code("S1", port=port) == "C1"
+    assert oauth.wait_for_code("S1", timeout=QUICK, port=port) == "C1"
 
 
 def test_a_silent_connection_does_not_block_the_callback() -> None:
@@ -117,7 +135,7 @@ def test_a_silent_connection_does_not_block_the_callback() -> None:
     later(lambda: idle.append(socket.create_connection(("127.0.0.1", port))))  # connects, then says nothing
     hit_later(f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
     try:
-        assert oauth.wait_for_code("S1", port=port) == "C1"
+        assert oauth.wait_for_code("S1", timeout=QUICK, port=port) == "C1"
     finally:
         for s in idle:
             s.close()
@@ -134,7 +152,7 @@ def test_a_busy_port_says_so() -> None:
         taken.listen()
         port = int(taken.getsockname()[1])
         with pytest.raises(PlatformError, match="in use"):
-            oauth.wait_for_code("S1", port=port)
+            oauth.wait_for_code("S1", timeout=QUICK, port=port)
 
 
 def token_server(seen: list[dict[str, Any]], body: dict[str, Any]) -> httpx.Client:
@@ -227,4 +245,4 @@ def test_the_loopback_server_also_answers_on_ipv6_where_it_exists() -> None:
         pytest.skip("no IPv6 loopback on this machine")
     port = free_port()
     hit_later(f"http://[::1]:{port}/callback?code=C6&state=S6")
-    assert oauth.wait_for_code("S6", port=port) == "C6"
+    assert oauth.wait_for_code("S6", timeout=QUICK, port=port) == "C6"
