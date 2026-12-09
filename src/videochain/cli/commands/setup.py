@@ -19,9 +19,9 @@ from ...config.settings import (
     load,
     write_template,
 )
+from ...frontend.wiring import CLAUDE_KEY, SystemClock
 from ...media.ffmpeg import MediaError, tool
 from ...store.db import Database
-from ..wiring import CLAUDE_KEY, SystemClock
 from ._common import home_of
 
 

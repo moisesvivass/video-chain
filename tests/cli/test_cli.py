@@ -13,19 +13,9 @@ import pytest
 
 from tests.factories import YOUTUBE_SETTINGS
 from tests.fakes import MemoryStore
-from videochain.cli import app
 from videochain.cli.app import main
-from videochain.cli.show import options_line
-
-
-@pytest.fixture
-def home(tmp_path: Path) -> Path:
-    home = tmp_path / "home"
-    assert main(["--home", str(home), "init", "--timezone", "America/Toronto"]) == 0
-    config = home / "config.toml"
-    exports = (tmp_path / "exports").as_posix()
-    config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{exports}"', config.read_text()), encoding="utf-8")
-    return home
+from videochain.frontend.known import safe_output
+from videochain.frontend.show import options_line
 
 
 def run(home: Path, *argv: str) -> int:
@@ -101,7 +91,9 @@ def test_options_are_shown_on_show_and_on_the_review_screen(
     assert "options none" in capsys.readouterr().out
     as_person(monkeypatch)
     assert run(home, "approve", "1") == 0
-    assert "options:    none" in capsys.readouterr().out
+    screen = capsys.readouterr().out
+    assert "options:    none" in screen
+    assert "\n  title:      " in screen and "['" not in screen  # one line per field, not a list
 
 
 def test_options_are_listed_in_name_order() -> None:
@@ -162,7 +154,7 @@ def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatc
     raw = io.BytesIO()
     console = io.TextIOWrapper(raw, encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", console)
-    app._safe_output()
+    safe_output()
     print("caption 🎬")
     console.flush()
     assert raw.getvalue() == b"caption ?\r\n" or raw.getvalue() == b"caption ?\n"
@@ -170,8 +162,8 @@ def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatc
 
 
 def test_every_state_publish_can_stop_in_has_a_next_step() -> None:
-    from videochain.cli.commands.run import NEXT
     from videochain.domain.states import State
+    from videochain.frontend.calls import NEXT
     from videochain.services.tick import STEPS
 
     waiting = {state for state, _ in STEPS} - {State.PUBLISHING}  # publishing only exists during a run

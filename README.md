@@ -23,11 +23,10 @@ This is a young project, so here is which parts have been tried on real accounts
 | Facebook | Built and tested against simulated APIs, not yet with real accounts. |
 | Pinterest | Built and tested against simulated APIs. Set aside for now: Pinterest allows no video Pin, even a private one, before its Standard access review. |
 
-The next stretch of work makes one video reach YouTube, TikTok and Instagram from a single request to an
-agent. You will tell Claude Code, Codex, Gemini CLI or another agent something like "publish this video on
-my networks", and the agent will do the work through the chain's MCP server, while you
-still approve what goes out. The plan, and the reasons for its order, are in
-[docs/roadmap.md](docs/roadmap.md).
+You can also hand the work to an agent such as Claude Code, Codex or Gemini CLI through the chain's MCP
+server: say "publish this video on my networks" and it adds, drafts and publishes, while you still approve
+each post yourself. See [Publish from an agent](#publish-from-an-agent-mcp). The plan, and the reasons for
+its order, are in [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
 
@@ -51,9 +50,9 @@ two of them.
 5. **Verify.** A little later the chain reads the post back from the platform and compares it with what you
    approved. If someone changed it in the meantime, the chain tells you.
 
-It is a command-line tool. You can run it yourself, or with a coding agent such as Claude Code, Codex or
-Gemini CLI, which can read this repository and guide you through the setup. Today the agent can help with
-everything except approving, which needs you at the keyboard.
+It is a command-line tool. You can run it yourself, or let a coding agent such as Claude Code, Codex or
+Gemini CLI run it for you through its MCP server. The agent can do everything except approve, which needs
+you at the keyboard.
 
 ## Try it in five minutes, with no accounts
 
@@ -133,6 +132,33 @@ the number of drafts per day. The guide is [docs/setup/anthropic.md](docs/setup/
 The writer is a separate piece of the code, so other models can be added without touching the rest.
 Writers for OpenAI and Gemini, and one for a model running on your own computer through Ollama (free, and
 nothing leaves your machine), are on the [roadmap](docs/roadmap.md).
+
+## Publish from an agent (MCP)
+
+The chain has an MCP server, `videochain-mcp`, so an agent can do the work for you: add the video, write
+the drafts, show you exactly what would go out, change what you ask, and publish once you approve. MCP is
+an open standard, so the same server works with Claude Code, Codex, Gemini CLI and other agents.
+
+To add it to Claude Code (use the full path of your copy of this repository, and your settings folder if
+it is not the default one):
+
+```
+claude mcp add videochain -e VIDEOCHAIN_HOME=D:/video-chain-data/me -- uv --directory D:/Projects/video-chain run videochain-mcp
+```
+
+Other agents take the same command in their MCP settings: `uv --directory PATH run videochain-mcp`, with
+`VIDEOCHAIN_HOME` set, or `--home FOLDER` at the end.
+
+The agent gets seven tools: `status`, `show`, `add`, `draft`, `edit`, `retry` and `publish`. Three
+decisions stay with you, so they are not tools:
+
+- **Approving.** When a post is ready, the agent tells you to run `videochain approve TARGET` in your own
+  terminal. It cannot publish anything you have not approved.
+- **Settling an uncertain post** (`resolve`) and **accepting a changed one** (`accept`): you look at the
+  network yourself first.
+
+The agent never sees your keys: you connect each network with `videochain connect`, as before. The server
+reads your settings when it starts, so restart the agent after changing them.
 
 ## Settings for each network
 

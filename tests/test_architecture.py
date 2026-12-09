@@ -15,8 +15,12 @@ ALLOWED = {
     "platforms": {"domain", "media", "platforms"},
     "recipe": {"domain", "media", "recipe"},
     "services": {"domain", "store", "media", "auth", "platforms", "recipe", "services"},
-    "cli": {"domain", "store", "media", "auth", "platforms", "recipe", "services", "config", "cli"},
+    # what both front ends share: wiring, what each command does, and its words
+    "frontend": {"domain", "store", "media", "auth", "platforms", "recipe", "services", "config", "frontend"},
+    "cli": {"domain", "store", "media", "auth", "platforms", "recipe", "services", "config", "frontend", "cli"},
     "config": {"domain", "config"},
+    # the MCP server, beside the command line and never importing it
+    "mcp": {"domain", "store", "media", "auth", "platforms", "recipe", "services", "config", "frontend", "mcp"},
 }
 
 

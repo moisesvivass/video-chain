@@ -10,10 +10,10 @@ from ...auth.secrets import open_store
 from ...auth.tokens import StoredTokens
 from ...config.settings import Settings
 from ...domain.credentials import paste_problem, secret_kind
+from ...frontend.show import InputError
+from ...frontend.wiring import CLAUDE_KEY, SystemClock, app_secret_name, http_client
 from ...platforms.registry import KITS
 from ...services.connect import connect
-from ..show import InputError
-from ..wiring import CLAUDE_KEY, SystemClock, app_secret_name, http_client
 from ._common import settings_of
 
 

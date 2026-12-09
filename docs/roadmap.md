@@ -71,6 +71,11 @@ security problem.
    own: tools to add, draft, edit, show, publish and check status. MCP is an open standard, so one server
    serves Claude Code, Codex, Gemini CLI and others. Approving is not a tool: a person still approves. Done
    when: an agent takes one video onto the three test accounts, and a person approves each target.
+   Built Dec 9 2026 (`videochain-mcp`, on the official MCP Python SDK 2.x): seven tools over the same calls
+   as the command line. Tried with Claude Code on the `local` platform: asked only to "publish this
+   video", it added, drafted and showed the post, then stopped and told the person to run `videochain
+   approve` themselves; once the person had approved, it published and the post was verified. The run on
+   the three test accounts is still to do.
 6. **Seeing it inside the agent.** A preview of each network's post (title, text, visibility, time) and the
    approval, shown in the conversation. First check which agents support MCP's interactive interfaces (MCP
    Apps) today; if none does well enough, the preview is plain text and the approval stays in the

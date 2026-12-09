@@ -7,6 +7,8 @@ you are helping a person use video-chain or changing its code.
 
 - Walk them through `README.md`, then the setup guide in `docs/setup/` for each platform they use. Go one
   step at a time and check each step with `uv run videochain doctor` (`--json` is easier for you to read).
+- If the chain's MCP server is connected (`videochain-mcp`), use its tools; they say when the person has
+  to step in. Ask the person before `publish`: it posts on their real account.
 - **Never approve for them.** `videochain approve` needs a person at an interactive terminal typing a
   code. Do not try to get around it (no piping, no pseudo-terminals, no editing the database). Show them
   `videochain show TARGET`, and tell them to run `videochain approve TARGET` themselves.
@@ -22,7 +24,8 @@ you are helping a person use video-chain or changing its code.
 Read `docs/architecture.md` first. The essentials:
 
 - Layers, each importing only from the ones above it: `domain` → `store` / `media` / `auth` →
-  `platforms` / `recipe` → `services` → `cli`. `config` is read only by `cli`. `tests/test_architecture.py`
+  `platforms` / `recipe` → `services` → `frontend` → `cli` and `mcp` (side by side). `config` is read only by
+  the front ends. `tests/test_architecture.py`
   enforces this.
 - `services/publish.py` is the only code that calls `Platform.publish`. Uploads start only after the gate
   (`domain/gate.py`) allows them, and only with an upload intent recorded first.
