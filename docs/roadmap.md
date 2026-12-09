@@ -1,19 +1,21 @@
 # Roadmap
 
-## The goal: a chain an agent can run
+## The goal
 
-The chain under `src/` is the engine: the gate, intents, checkpoints and adapters. It must stay that way.
+From one finished video, recorded or made with AI, the chain publishes it on the networks the person
+chooses, with the settings of each network, through each platform's official API. No paid scheduling app
+sits in the middle. The owner set this goal on Dec 9 2026.
 
-People increasingly get work done by asking an agent (Claude Code, Codex, Gemini CLI and the ones that come
-next) rather than by learning a new program. So the main way to use video-chain will be through an agent: the
-person says "publish the videos in this folder on YouTube, Tuesdays and Thursdays at six", and the agent does
-the work through the chain's MCP server, asking the person only for what only a person can decide. The owner
-set this direction on Dec 9 2026: without it, nobody would use the chain, not even the owner.
+Three rules shape the work:
 
-That shapes every step below. Each new feature is designed first as something an agent can call, with clear
-inputs, clear results and errors that say what to do next, and only then given a command-line form. The
-command line stays as the engine's own interface, for scripts and for people who prefer it. A local app with
-screens is no longer the goal; it waits until people ask for it.
+1. **The owner's own problem first.** The first user publishes on YouTube, TikTok, Instagram and Pinterest
+   (not Facebook). Everything is tested on the `moitesting` test accounts, never on a real creator's
+   account. If it serves others later, scaling is decided then.
+2. **Run by an agent.** The main way to use it is to ask an agent (Claude Code, Codex, Gemini CLI) through
+   the chain's MCP server: "publish this video on the four networks". The command line stays as the
+   engine's own interface, for scripts and for people who prefer it.
+3. **Done well.** Secure, with limits, tested, and honest about what works. It has to hold up when shown to
+   an employer or to other creators.
 
 Every item below comes from a real run on test accounts (Dec 9 2026: the first private YouTube upload). Each
 one is what a person actually struggled with, not a guess.
@@ -35,64 +37,58 @@ one is what a person actually struggled with, not a guess.
 Agreed with the owner on Dec 9 2026. The steps are done in this order, one branch and one pull request
 each, tested on the `moitesting` accounts. A step is done when its "done when" is true, not before.
 
-**How new ideas are handled.** Whatever comes up along the way (a gap, an idea, a nicer wording) is written
-under [Parked](#parked) with its date, and the current step carries on. Work stops for it only when it breaks
-the current step or is a security problem.
+**How new ideas are handled.** Whatever comes up along the way is written under [Parked](#parked) with its
+date, and the current step carries on. Work stops for it only when it breaks the current step or is a
+security problem.
 
-### Phase 1: the core, on YouTube, run by an agent
-
-No other platform is connected until this phase is done.
+### Phase 1: one video, four networks, from an agent
 
 1. **Per-target options.** Adapters already read options such as YouTube's made-for-kids and AI-content
-   declarations, but nothing can set them, so every YouTube upload declares "no" to both. Options become
-   part of adding a video (`add --option youtube.made_for_kids=true`), shown on the review screen and
-   covered by the approval. Done when: a private upload to the test channel shows the declaration chosen.
-2. **The MCP server, over what exists today.** One more thin layer over the services, like the command
-   line, with no logic of its own: tools to add, draft, edit, show, publish, check status and catalog.
-   MCP is an open standard, so one server serves Claude Code, Codex, Gemini CLI and others. Approving is
-   not a tool. Done when: an agent takes one video from add to published on the test channel, and a
-   person approves it in the terminal.
-3. **Folders of masters.** Adding a folder adds every video in it at once and skips any already added (by
-   hash), from the MCP server and from `add FOLDER`. `catalog` also lists masters published nowhere.
-   Done when: a folder of three test videos gives three posts, and adding it again adds nothing.
-4. **Spreading a series over the calendar.** The person gives a rhythm ("Tuesdays and Thursdays at 18:00")
-   and the chain gives each video its own date, shown before anything is approved. Done when: the three
-   test videos are scheduled on YouTube on three different dates.
-5. **Approving many posts calmly.** `approve --next` walks the pending targets one by one, so a person can
-   approve a series in one sitting without a flag that skips the check. Done when: the three test videos
-   are approved in one sitting, each one read before it is approved.
-6. **Agent mode: the person chooses who approves.** Decision 0004 makes a person approve every post, and
-   that stays the default. The owner decided on Dec 9 2026 that each person should be able to choose for
-   themselves. First a decision record, 0006, which the owner approves; then the code.
-   - **Off by default.** A person turns it on in their own settings file, by hand, for named platforms and
-     accounts. No command, flag or MCP tool can turn it on, so an agent cannot grant itself the right
-     through the chain. An agent that can edit the person's files could still edit the setting: the guard
-     is against mistakes and tools, not against an agent the person lets touch everything.
-   - **Scoped.** It can be limited, for example to private uploads only, or to a daily count per platform.
-   - **Recorded.** An agent's approval is stored as made by the agent, and `status`, `show` and the history
-     say so.
-   - **Unchanged guarantees.** The digest still binds the approval to exactly what was approved, an edit
-     still voids it, publishing still never uploads twice, and the read-back still verifies.
-   - **A person can always take it back.** Turning the setting off stops agent approvals at once, and
-     anything approved by an agent but not yet published waits for a person.
+   declarations and Pinterest's board, but nothing can set them. Today every YouTube upload declares "no"
+   to both, and Pinterest cannot publish at all. Options become part of adding a video (for example
+   `add --option pinterest.board_id=123`), shown on the review screen and covered by the approval. Done
+   when: a test upload carries the options chosen, and changing one after approval voids the approval.
+2. **Instagram, live.** A Facebook Page on the test account, created only because the API needs one to
+   upload a file directly (decision 0003); nobody uses the Page. Done when: a test Reel is published and
+   verified on the test Instagram account.
+3. **TikTok, live, in its sandbox.** Posts stay private until TikTok audits the app. Done when: a private
+   test post is published and verified on the test TikTok account.
+4. **Pinterest, live, with Trial access.** Pins are visible only to the account until Standard access.
+   Done when: a test video Pin is published and verified on the test board.
+5. **The MCP server.** One more thin layer over the services, like the command line, with no logic of its
+   own: tools to add, draft, edit, show, publish and check status. MCP is an open standard, so one server
+   serves Claude Code, Codex, Gemini CLI and others. Approving is not a tool: a person still approves. Done
+   when: an agent takes one video onto the four test accounts, and a person approves each target.
+6. **Seeing it inside the agent.** A preview of each network's post (title, text, visibility, time) and the
+   approval, shown in the conversation. First check which agents support MCP's interactive interfaces (MCP
+   Apps) today; if none does well enough, the preview is plain text and the approval stays in the
+   terminal. Done when: the owner reviews and approves the four targets of one video without reading a
+   settings file.
+7. **The end-to-end test and the demo.** One video, four networks, from the agent, everything verified and
+   nothing uploaded twice. It is recorded as a short demo video. Done when: the run passes and the demo
+   exists.
+8. **Opening TikTok and Pinterest to the public.** Apply for TikTok's Content Posting audit and for
+   Pinterest's Standard access, using the demo. Done when: both are submitted; their answer is outside
+   our control.
 
-   Approving becomes an MCP tool only when agent mode is on. Done when: with it on for private YouTube
-   uploads, an agent approves and publishes a test video; with it off, the same call is refused.
-7. **A Claude Code plugin.** It bundles the MCP server, a guided conversation that walks a person through
-   creating their developer app (the setup guides, step by step), and the checks that keep keys out of git.
-   Plugins for other agents follow the same pattern when those agents support them. Done when: a person
-   with a fresh clone installs the plugin and reaches a connected YouTube account by talking to the agent.
-8. **The core acceptance test.** An agent takes a real folder of test videos, drafts them, spreads them over
-   the calendar, has them approved (by a person, and once more in agent mode), publishes them and verifies
-   them on the test channel. Done when: that run ends with every video verified and nothing uploaded twice.
-   The core is then finished.
-
-### Phase 2: after the core
+### Phase 2: after the four networks work
 
 In this order unless the owner decides otherwise.
 
-1. **Security gaps from the Dec 9 2026 review**, each a small branch with tests. Any of them that turns out
-   to touch the core moves into Phase 1.
+1. **Agent mode: the person chooses who approves.** Decision 0004 makes a person approve every post, and
+   that stays the default. The owner decided that each person should be able to choose. First a decision
+   record, 0006, which the owner approves; then the code. Off by default and turned on only by hand in
+   the settings file, for named platforms and accounts; scoped (for example private uploads only, or a
+   daily count); recorded as the agent's approval; and revocable at once. The digest, the single upload and
+   the read-back stay exactly as they are. An agent can tighten its rules but never loosen them.
+2. **A profile that learns the person's style.** A short first conversation (networks, language, a few
+   captions they like) gives a style file the drafts follow. When the person corrects a draft, the agent
+   offers to remember the correction. The profile is plain text on the person's computer, which they can
+   read and change, and it learns style and habits only, never permissions.
+3. **Folders and calendars.** Adding a whole folder at once (skipping videos already added) and spreading
+   a series over the calendar ("Tuesdays and Thursdays at 18:00").
+4. **Security gaps from the Dec 9 2026 review**, each a small branch with tests. Any of them that turns out
+   to touch Phase 1 moves into it.
    - `videochain disconnect <platform>`: revoke the token at the platform and delete it from the keyring.
    - The `local` platform trusts any `<id>/post.json` in its folder as its own. Two installs pointed at one
      `export_dir` overwrite each other, and a resume after a crash could take the other's export for its own
@@ -107,17 +103,10 @@ In this order unless the owner decides otherwise.
      silent.
    - A configurable OAuth redirect port for when `8765` is taken.
    - Tagged releases with a changelog, and GitHub security advisories enabled.
-2. **TikTok and Pinterest real tests** on the `moitesting` accounts, the same way as YouTube. Pinterest
-   needs the per-target options from Phase 1 to choose a board.
-3. **Instagram without a Facebook Page.** Paused. Instagram Login needs the video at a public URL (see
-   decision 0003). Options and costs to be brought to the owner before any code.
-4. **More AI writers.** Today the only AI writer is Claude. The writer is its own layer (`recipe/`), so
-   others plug in without touching the engine: OpenAI, Gemini, and a local model through Ollama, which
-   costs nothing and sends nothing out. Each keeps the same rules as the Claude writer: one request per
-   video, capped in size and per day, its output checked against a schema, and its key in the password
-   store.
-5. **A local app with screens**, only if people ask for it. It would call the same services, so nothing in
-   the engine is duplicated.
+5. **A Claude Code plugin** that bundles the MCP server and walks a person through creating their developer
+   apps, for creators other than the owner.
+6. **More AI writers:** OpenAI, Gemini, and a local model through Ollama. The writer is its own layer
+   (`recipe/`), so they plug in without touching the engine, under the same rules as the Claude writer.
 
 ## Parked
 
@@ -126,5 +115,10 @@ dropped. Nothing here is worked on while it is parked.
 
 - Dec 9 2026: make the CI job names required status checks on `main`, and consider requiring actions
   pinned to a commit (`sha_pinning_required`).
+- Dec 9 2026: learning from results (which videos got more views) needs read access to each network's
+  statistics, which is another permission.
+- Dec 9 2026: a shared app, so people would not create their own developer apps. That would make the
+  chain a hosted product (a server, platform reviews, holding everyone's tokens) and needs a decision
+  replacing 0005. Only if many people ask.
 - Dec 9 2026: decide which email address commits use (the GitHub noreply address keeps the personal one
   out of the public history).
