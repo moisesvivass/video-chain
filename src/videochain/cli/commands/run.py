@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 
-from ...frontend.calls import publish_target
+from ...domain.states import State
+from ...frontend.calls import publish_target, state_label
 from ...frontend.show import table
+from ...services.context import Context
 from ...services.publish import resolve
 from ...services.tick import tick
 from ...services.verify import accept
@@ -42,9 +44,15 @@ def tick_cmd(args: argparse.Namespace) -> int:
     if not lines:
         print("Nothing to do.")
         return 0
-    rows = [(ln.target_id, ln.before.value, ln.after.value if ln.after else "-", ln.note) for ln in lines]
+    rows = [(ln.target_id, ln.before.value, _now(ctx, ln.target_id, ln.after), ln.note) for ln in lines]
     print(table(("target", "was", "now", "note"), rows))
     return 0
+
+
+def _now(ctx: Context, target_id: int, after: State | None) -> str:
+    if after is None:
+        return "-"
+    return state_label(ctx, ctx.targets.get(target_id)) if after is State.VERIFIED else after.value
 
 
 def resolve_cmd(args: argparse.Namespace) -> int:

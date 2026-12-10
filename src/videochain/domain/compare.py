@@ -19,6 +19,8 @@ def compared(request: PublishRequest, post: RemotePost, fields: frozenset[str], 
     """The fields `differences` actually compares: read back, returned this time, and (visibility) not still
     scheduled ahead."""
     skipped = {"visibility"} if _scheduled_ahead(request, now) else set()
+    if request.publish_at is None:  # nothing to compare the platform's time with
+        skipped.add("publish_at")
     return sorted(f for f in fields - skipped if getattr(post, f, None) is not None)
 
 
