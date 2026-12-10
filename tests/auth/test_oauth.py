@@ -292,3 +292,26 @@ def test_the_loopback_server_listens_without_a_reverse_dns_lookup(monkeypatch: p
     port = free_port()
     hit_later(f"http://127.0.0.1:{port}/callback?code=C1&state=S1")
     assert oauth.wait_for_code("S1", timeout=QUICK, port=port) == "C1"
+
+
+def test_no_network_at_the_token_endpoint_is_a_pause_not_a_mystery() -> None:
+    """Nothing was published: the post waits and goes out when the network is back."""
+
+    def offline(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route to host", request=request)
+
+    with pytest.raises(PlatformError) as err:
+        oauth.post_token(httpx.Client(transport=httpx.MockTransport(offline)), SPEC, {}, "cid", "SENTINEL-SECRET")
+    assert err.value.kind is ErrorKind.TRANSIENT and "cannot reach" in err.value.reason
+    assert "SENTINEL" not in str(err.value)
+
+
+def test_a_token_answer_lost_on_the_way_back_is_not_called_a_network_blip() -> None:
+    """The platform may have rotated the refresh token already: retrying blindly could look fine and fail later."""
+
+    def lost(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    with pytest.raises(PlatformError) as err:
+        oauth.post_token(httpx.Client(transport=httpx.MockTransport(lost)), SPEC, {}, "cid", None)
+    assert err.value.kind is ErrorKind.AUTH and "connect again" in err.value.reason

@@ -135,3 +135,11 @@ def test_retry_sends_a_failed_target_back_to_drafted(ctx: Context, fake: FakePla
     assert publish_step(ctx, target_id)[0].state is State.FAILED
     assert retry(ctx, target_id).state is State.DRAFTED
     assert ctx.targets.draft(target_id) is not None
+
+
+def test_tick_starts_an_approved_target(ctx: Context, video: Path, tmp_path: Path) -> None:
+    """`approve` says "or let `videochain tick` do it": a scheduled post depends on it."""
+    target_id = approved_target(ctx, video)
+    lines = tick(ctx, tmp_path / "run.lock")
+    assert next((line.before, line.after) for line in lines) == (State.APPROVED, State.PUBLISHED)
+    assert ctx.targets.get(target_id).state is State.VERIFIED  # the same run verified it
