@@ -11,7 +11,9 @@ line. A tool's answer says when the person has to step in."""
 # library reads tool annotations at registration, where string annotations could not find them.
 
 import argparse
+import os
 import sys
+import webbrowser
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -27,6 +29,7 @@ from pydantic import BaseModel, Field
 from .. import __version__
 from ..config.settings import Settings, default_home, load
 from ..domain.states import State
+from ..frontend.approval_page import ApprovalPages
 from ..frontend.calls import (
     add_video,
     cancel_target,
@@ -39,7 +42,7 @@ from ..frontend.calls import (
     target_text,
 )
 from ..frontend.known import KNOWN, safe_output
-from ..frontend.onboard import Network, connect_network, setup_text
+from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -47,13 +50,17 @@ from ..services.context import Context
 
 INSTRUCTIONS = """\
 video-chain publishes one finished video to the person's own accounts on YouTube, Instagram and TikTok.
-Start with `status`: it lists every post and target and what each is waiting for.
-If something is not set up yet, `setup` says what is missing, and `connect` signs the person in to a network
-in their browser.
-The flow for each video: `add` it with the networks it goes to, `draft` the text, check each target with
-`show`, and `edit` what the person wants changed. Then `approve` shows the person exactly what will be
-published in an approval card, and only the person can answer it: never answer it, approve or click for
-them. Once a target is approved, `publish` sends it; on a target already in progress
+On first use, call `setup`: it creates the settings and says what is missing; `connect` signs the person in
+to a network in their browser. After that, `status` lists every post and target and what each is waiting for.
+The flow for each video: ask the person for the video file's full path and who should see it on each
+network, then `add` it with the networks it goes to (call `add` once per visibility). `draft` only copies the
+person's notes: write each network's text yourself with `edit`. YouTube takes a title (up to 100
+characters), a description and tags; Instagram and TikTok take only the text, up to 2,200 characters.
+Check each target with `show`. Then `approve` asks the person: their chat app shows an approval card, or,
+when it cannot, a page opens in their browser with the video and exactly what will be published. Only the
+person can answer either one: never answer, approve or click for them, and never try to open or read the
+approval page yourself. If the person saw no card, `approval_page` opens the page instead. Once a target
+is approved, `publish` sends it; on a target already in progress
 it continues the upload and then reads the post back. Each target goes out once: publishing it again
 uploads nothing, and adding the same file again makes no second copy. `retry` sends a failed target back to drafted once
 its cause is fixed. Unless the person picks a visibility, each network gets its most private one;
@@ -65,13 +72,31 @@ If a target is `uncertain`, something may already be live: tell the person to ch
 passwords: the person types them into the extension's settings or `videochain connect`, never into the chat."""
 
 TOOLS = frozenset(
-    {"setup", "connect", "status", "show", "add", "draft", "edit", "approve", "retry", "cancel", "publish"}
+    {
+        "setup",
+        "connect",
+        "status",
+        "show",
+        "add",
+        "draft",
+        "edit",
+        "approve",
+        "approval_page",
+        "retry",
+        "cancel",
+        "publish",
+    }
 )
+CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
 ARGUMENT = {"draft": "post"}  # every other tool takes a target
 
 
 class Approval(BaseModel):
-    approve: bool = Field(description="Publish exactly this")
+    approve: bool = Field(default=False, description="Publish exactly this")
+
+
+class InBrowser(BaseModel):
+    """The answer when the approval goes to the browser page instead of a card."""
 
 
 def shows_cards(call: Call) -> bool:
@@ -84,8 +109,15 @@ def shows_cards(call: Call) -> bool:
 
 @dataclass(frozen=True)
 class Review:
+    target: int
     digest: str
-    text: str
+    lines: list[str]
+    video: Path
+
+    @property
+    def card(self) -> str:
+        """The card's text: the approval code first, so a cut card still names what is approved."""
+        return "\n".join([f"Approve exactly this? (approval {self.digest[:12]})", *self.lines])
 
 
 def as_tool(name: str, arg: str = "") -> str:
@@ -114,6 +146,7 @@ def opened(home: Path) -> Iterator[tuple[Settings, Context]]:
     """The settings and the chain for one tool call, read fresh like a command's, and closed after it. A
     refusal comes back in the same words the command line uses, for the agent to act on."""
     try:
+        ensure_settings(home, os.environ)  # the first call on a new install starts the settings, like `setup`
         settings = load(home)
         with chain_for(settings) as ctx:
             yield settings, ctx
@@ -145,41 +178,72 @@ def build(home: Path) -> MCPServer:
         except KNOWN as err:
             raise ToolError(str(err)) from None
 
-    def review(target: int, call: Call) -> Review:
-        """What the card will show, and the digest of exactly that. Worked out once per round, for the card
+    def decide(target: int, digest: str) -> str:
+        """The page's Approve button: approve exactly the digest the page showed, from the page's own thread."""
+        with opened(home) as (_, ctx):
+            approve_service(ctx, target, shown_digest=digest)
+        return f"Target {target} is approved. Go back to the chat and ask to publish it."
+
+    pages = ApprovalPages(decide)
+
+    def review(target: int) -> Review:
+        """What the person will see, and the digest of exactly that. Worked out once per round, for the card
         and for the approval both, so what is approved is what was shown."""
-        if not shows_cards(call):
-            raise ToolError(
-                "this chat app cannot show an approval card, so nothing was approved: the person approves it with "
-                f"`videochain approve {target}` in their own terminal"
-            )
         with opened(home) as (settings, ctx):
             record = ctx.targets.get(target)
             if already_approved(record):
                 raise ToolError(f"target {target} is already approved: {as_tool('publish', str(target))} sends it")
             digest, lines, problems = review_screen(ctx, record, settings.timezone)
+            video = ctx.request_for(record).file
         if problems:
             raise ToolError("\n".join([*lines, f"Fix the problems with {as_tool('edit')} first."]))
-        return Review(digest, "\n".join([*lines, f"approval {digest[:12]}"]))
+        return Review(target, digest, lines, video)
 
-    def ask_approval(shown: Annotated[Review, Resolve(review)]) -> Elicit[Approval]:
-        """The approval card. If the target changes before the person answers, its text changes and the person
-        is asked again: an answer counts only for the exact card it was given to."""
-        return Elicit(shown.text, Approval)
+    def ask_approval(shown: Annotated[Review, Resolve(review)], call: Call) -> Elicit[Approval] | InBrowser:
+        """The approval card when the chat app can show one and the review fits it, else the browser page. If
+        the target changes before the person answers, the card's text changes and they are asked again."""
+        if shows_cards(call) and len(shown.card) <= CARD_LIMIT:
+            return Elicit(shown.card, Approval)
+        return InBrowser()
+
+    def open_page(shown: Review) -> str:
+        url = pages.open(shown.target, shown.digest, shown.lines, shown.video)
+        if not webbrowser.open(url):
+            raise ToolError(
+                "could not open a browser on this computer, so nothing was approved: the person approves it with "
+                f"`videochain approve {shown.target}` in their own terminal"
+            )
+        return (
+            f"An approval page for target {shown.target} opened in the person's browser, with the video and exactly "
+            "what will be published. Ask them to approve it there (the page works for 15 minutes), then call "
+            f"{as_tool('publish', str(shown.target))}. Do not open or read the page yourself."
+        )
 
     @server.tool(annotations=LOCAL)
     def approve(
         target: TargetId,
         shown: Annotated[Review, Resolve(review)],
-        answer: Annotated[ElicitationResult[Approval], Resolve(ask_approval)],
+        answer: Annotated[ElicitationResult[BaseModel], Resolve(ask_approval)],
     ) -> str:
-        """Ask the person to approve one target: their chat app shows them exactly what will be published, and
-        only they can answer. Nothing is published here; `publish` does that once it is approved."""
-        if not (isinstance(answer, AcceptedElicitation) and answer.data.approve):
-            return f"Not approved: target {target} stays as it is. Nothing was published."
+        """Ask the person to approve one target. Their chat app shows them exactly what will be published in an
+        approval card, or, when it cannot, a page opens in their browser with the video. Only they can answer.
+        Nothing is published here; `publish` does that once it is approved."""
+        if isinstance(answer, AcceptedElicitation) and isinstance(answer.data, InBrowser):
+            return open_page(shown)
+        if not (isinstance(answer, AcceptedElicitation) and isinstance(answer.data, Approval) and answer.data.approve):
+            return (
+                f"Not approved: target {target} stays as it is, and nothing was published. If the person saw no "
+                f"approval card, {as_tool('approval_page', str(target))} opens the approval page in their browser."
+            )
         with opened(home) as (_, ctx):
             approve_service(ctx, target, shown_digest=shown.digest)  # refusals become ToolErrors in `opened`
         return f"Approved. Publish it with {as_tool('publish', str(target))}."
+
+    @server.tool(annotations=LOCAL)
+    def approval_page(target: TargetId) -> str:
+        """Open the approval page in the person's browser: the video and exactly what will be published, with
+        Approve and Not now. For when the chat app shows no approval card. Only the person can approve."""
+        return open_page(review(target))
 
     @server.tool(annotations=READ)
     def status() -> str:
@@ -304,12 +368,27 @@ def build(home: Path) -> MCPServer:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """`videochain-mcp`: the server over stdio, for an agent to start."""
-    parser = argparse.ArgumentParser(prog="videochain-mcp", description="video-chain's MCP server, over stdio.")
+    """`videochain-mcp`: the server over stdio, for an agent to start; or over HTTP with `--http`, for agents
+    in the cloud, behind the person's agent keys."""
+    from ..auth.agent_keys import AgentKeys
+    from .http import DEFAULT_PORT, serve
+
+    parser = argparse.ArgumentParser(prog="videochain-mcp", description="video-chain's MCP server.")
     parser.add_argument("--home", help="settings folder (default: the OS config folder, or $VIDEOCHAIN_HOME)")
+    parser.add_argument("--http", action="store_true", help="serve over HTTP on 127.0.0.1, for agent keys")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"HTTP port (default {DEFAULT_PORT})")
+    parser.add_argument("--public-host", help="the tunnel's public name, like videochain.example.com")
     args = parser.parse_args(argv)
     safe_output()
-    build(Path(args.home) if args.home else default_home()).run("stdio")
+    home = Path(args.home) if args.home else default_home()
+    if not args.http:
+        build(home).run("stdio")
+        return 0
+    if not AgentKeys(home).list():
+        print("No agent keys yet: make one with `videochain agents add NAME` first.", file=sys.stderr)
+        return 1
+    print(f"video-chain MCP over HTTP at http://127.0.0.1:{args.port}/mcp (agent keys required)", file=sys.stderr)
+    serve(home, args.port, args.public_host)
     return 0
 
 

@@ -124,7 +124,11 @@
     },
     {
       "name": "approve",
-      "description": "Show you the exact post in an approval card; only you can answer."
+      "description": "Show you the exact post in an approval card, or a page in your browser; only you can answer."
+    },
+    {
+      "name": "approval_page",
+      "description": "Open the approval page in your browser, with the video, when no approval card appears."
     },
     {
       "name": "publish",

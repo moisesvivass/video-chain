@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
@@ -22,7 +23,20 @@ from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
 from videochain.platforms.tiktok import TikTokPlatform
 
-TOOLS = {"setup", "connect", "status", "show", "add", "draft", "edit", "approve", "retry", "cancel", "publish"}
+TOOLS = {
+    "setup",
+    "connect",
+    "status",
+    "show",
+    "add",
+    "draft",
+    "edit",
+    "approve",
+    "approval_page",
+    "retry",
+    "cancel",
+    "publish",
+}
 
 
 def session(server: Any, steps: Callable[[Client], Awaitable[Any]]) -> Any:
@@ -71,7 +85,7 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     assert publish.annotations is not None and publish.annotations.open_world_hint
     assert publish.annotations.destructive_hint  # a client that approves tools on its own still asks first
     instructions = build(home).instructions or ""
-    assert "only the person can answer it: never answer it" in instructions
+    assert "never answer, approve or click for them" in instructions
 
 
 def test_answers_name_the_agents_tools_and_leave_commands_to_the_person() -> None:
@@ -230,13 +244,57 @@ def test_only_a_yes_approves(home: Path, clip: Path) -> None:
     assert call(home, "publish", target=1).is_error  # still nobody approved it
 
 
-def test_a_client_with_no_card_cannot_approve(home: Path, clip: Path) -> None:
+def test_a_client_with_no_card_opens_the_approval_page_and_only_the_page_approves(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     call(home, "add", file=str(clip), networks=["local"], notes="Bread")
     call(home, "draft", post=1)
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
     result, cards = ask_person(home, 1, None)
-    assert result.is_error and not cards and "cannot show an approval card" in text(result)
-    assert "`videochain approve 1` in their own terminal" in text(result)
+    assert not result.is_error and not cards and "approval page" in text(result)
+    (url,) = opened
+    assert url not in text(result) and url.rsplit("/", 1)[-1] not in text(result)  # the agent never gets the code
+    assert call(home, "publish", target=1).is_error  # opening the page approves nothing
+
+    page = httpx.get(url)
+    assert "Approve this post?" in page.text and "<video" in page.text
+    digest = page.text.split('name="digest" value="', 1)[1].split('"', 1)[0]
+    origin = url.split("/approve/", 1)[0]
+    done = httpx.post(url, data={"decision": "approve", "digest": digest}, headers={"Origin": origin})
+    assert "Target 1 is approved" in done.text
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_the_page_can_be_asked_for_when_no_card_appeared(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    result, _ = ask_person(home, 1, ElicitResult(action="cancel"))
+    assert "the `approval_page` tool on target 1" in text(result)
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+    assert "opened in the person's browser" in text(call(home, "approval_page", target=1)) and opened
+
+
+def test_no_browser_means_nothing_is_approved(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: False)
+    result = call(home, "approval_page", target=1)
+    assert result.is_error and "could not open a browser" in text(result)
     assert call(home, "publish", target=1).is_error
+
+
+def test_a_long_review_goes_to_the_page_not_a_card(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, text="word " * 800)
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+    result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
+    assert not cards and opened and "approval page" in text(result)
 
 
 def test_a_target_with_problems_shows_no_card(home: Path, clip: Path) -> None:
