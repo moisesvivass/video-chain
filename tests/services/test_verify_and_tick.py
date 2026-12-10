@@ -10,7 +10,7 @@ from tests.factories import NOW, request
 from tests.fake_platform import FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target, new_target
-from videochain.domain.compare import differences
+from videochain.domain.compare import compared, differences
 from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.models import RemotePost, Visibility
 from videochain.domain.states import State
@@ -156,3 +156,8 @@ def test_a_post_the_network_will_not_show_back_is_live_not_verified(
     publish(ctx, target_id)
     after = verify(ctx, target_id)
     assert after.state is State.VERIFIED and state_label(ctx, after) == NOT_CHECKED
+
+
+def test_a_time_is_not_counted_as_checked_when_none_was_scheduled() -> None:
+    post = RemotePost("1", publish_at=NOW)
+    assert compared(request(), post, frozenset({"publish_at"}), NOW) == []
