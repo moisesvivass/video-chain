@@ -14,8 +14,12 @@ import pytest
 from tests.factories import YOUTUBE_SETTINGS
 from tests.fakes import MemoryStore
 from videochain.cli.app import main
+from videochain.config.settings import load
+from videochain.frontend.calls import add_video
 from videochain.frontend.known import safe_output
 from videochain.frontend.show import options_line
+from videochain.frontend.wiring import chain_for
+from videochain.media.ffmpeg import MediaError
 
 
 def run(home: Path, *argv: str) -> int:
@@ -258,3 +262,16 @@ def test_init_refuses_a_timezone_nobody_knows(tmp_path: Path, capsys: pytest.Cap
     assert "unknown timezone 'Toronto': use a name like America/Toronto" in capsys.readouterr().err
     assert not (home / "config.toml").exists()
     assert run(home, "init", "--timezone", "America/Toronto") == 0
+
+
+@pytest.mark.parametrize("wrap", ['"{}"', "'{}'", '  "{}"  ', '" {} "', "{}  "])
+def test_a_pasted_path_may_come_wrapped_in_quotes(home: Path, clip: Path, wrap: str) -> None:
+    """Windows "Copy as path" puts the path in quotes, and people paste it into the chat as it is."""
+    with chain_for(load(home)) as ctx:
+        said = add_video(load(home), ctx, Path(wrap.format(clip)), ["local"])
+    assert said.startswith("Post 1: clip.mp4")
+
+
+def test_a_path_that_is_wrong_is_still_refused(home: Path, tmp_path: Path) -> None:
+    with chain_for(load(home)) as ctx, pytest.raises(MediaError, match="no such file"):
+        add_video(load(home), ctx, Path(f'"{tmp_path / "missing.mp4"}"'), ["local"])
