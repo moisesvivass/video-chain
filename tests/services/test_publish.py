@@ -205,3 +205,12 @@ def test_an_expired_approval_sends_the_target_back_to_be_approved(ctx: Context, 
         publish(ctx, target_id)
     assert ctx.targets.get(target_id).state is State.DRAFTED
     assert ctx.targets.approved_digest(target_id) is None
+
+
+def test_tick_shows_where_an_expired_approval_went(
+    ctx: Context, video: Path, clock: FixedClock, tmp_path: Path
+) -> None:
+    target_id = approved_target(ctx, video)
+    clock.advance(APPROVAL_LIFETIME)
+    (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
+    assert (line.before, line.after) == (State.APPROVED, State.DRAFTED) and "approve it again" in line.note

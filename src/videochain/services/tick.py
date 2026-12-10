@@ -71,7 +71,8 @@ def _step(ctx: Context, target: TargetRecord, step: Callable[[Context, int], Tar
     try:
         after = step(ctx, target.id)
     except (Refused, HasProblems, NotReady, PlatformError) as err:
-        return Line(target.id, target.state, None, str(err))
+        now = ctx.targets.get(target.id).state  # a refusal may still move it: an expired approval goes back
+        return Line(target.id, target.state, None if now is target.state else now, str(err))
     except Exception as exc:  # only the type: the message may hold request data
         return Line(target.id, target.state, ctx.targets.get(target.id).state, f"unexpected {type(exc).__name__}")
     return Line(target.id, target.state, after.state, after.last_error or "")
