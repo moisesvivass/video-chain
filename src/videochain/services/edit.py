@@ -11,6 +11,9 @@ from ..domain.states import Event, State
 from ..store.records import TargetRecord
 from .context import Context, Refused, refuse_oversized, refuse_unknown_options, visibility_on
 
+# A target that has not gone out yet: the states the state machine lets cancel.
+CANCELLABLE = frozenset({State.NEW, State.DRAFTED, State.APPROVED, State.QUEUED})
+
 
 def edit(
     ctx: Context,
@@ -57,6 +60,18 @@ def edit(
     if changes:  # one transaction and one event, however many settings change
         return ctx.targets.change_settings(target_id, now, **changes)
     return ctx.targets.get(target_id)
+
+
+def cancel(ctx: Context, target_id: int, by: str = "person") -> TargetRecord:
+    """Stop a target for good before it goes out: it will never be published. Something already sent cannot
+    be cancelled here; delete it on the network."""
+    target = ctx.targets.get(target_id)
+    if target.state not in CANCELLABLE:
+        raise Refused(
+            f"target {target_id} is {target.state.value}: only a target not yet sent can be cancelled; "
+            "anything already on the network is deleted there"
+        )
+    return ctx.targets.apply(target_id, Event.CANCEL, ctx.clock.now(), detail={"by": by})
 
 
 def retry(ctx: Context, target_id: int) -> TargetRecord:

@@ -150,7 +150,7 @@ claude mcp add videochain -e VIDEOCHAIN_HOME=PATH/TO/SETTINGS -- uv --directory 
 Other agents take the same command in their MCP settings: `uv --directory PATH run videochain-mcp`, with
 `VIDEOCHAIN_HOME` set, or `--home FOLDER` at the end.
 
-The agent gets seven tools: `status`, `show`, `add`, `draft`, `edit`, `retry` and `publish`. Three
+The agent gets eight tools: `status`, `show`, `add`, `draft`, `edit`, `retry`, `cancel` and `publish`. Three
 decisions stay with you, so they are not tools:
 
 - **Approving.** When a post is ready, the agent tells you to run `videochain approve TARGET` in your own
@@ -243,6 +243,7 @@ what the chain protects and how, and [TESTING.md](TESTING.md) is a step-by-step 
 | `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
 | `draft POST` | Writes the first drafts for a video |
 | `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
+| `cancel TARGET` | Stops a target that has not gone out yet, for good |
 | `retry TARGET` | Tries a failed target again, unchanged, after you fix what failed; approve it again |
 | `show TARGET` | Shows one target: its draft, its settings and its history |
 | `approve TARGET` | Shows exactly what will be published and asks you to approve it |

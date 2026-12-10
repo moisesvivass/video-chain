@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 
 from ...domain.models import Visibility
-from ...frontend.calls import draft_post, edit_target, retry_target
+from ...frontend.calls import cancel_target, draft_post, edit_target, retry_target
 from ._common import chain_of
 
 
@@ -29,6 +29,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser("retry", help="try a failed target again, unchanged, after fixing what failed")
     p.add_argument("target", type=int)
     p.set_defaults(func=retry_cmd)
+    p = sub.add_parser("cancel", help="stop a target that has not gone out yet, for good")
+    p.add_argument("target", type=int)
+    p.set_defaults(func=cancel_cmd)
 
 
 def draft_cmd(args: argparse.Namespace) -> int:
@@ -53,6 +56,12 @@ def edit_cmd(args: argparse.Namespace) -> int:
         remove_options=args.remove_option,
     )
     print(text)
+    return 0
+
+
+def cancel_cmd(args: argparse.Namespace) -> int:
+    _, ctx = chain_of(args)
+    print(cancel_target(ctx, args.target))
     return 0
 
 
