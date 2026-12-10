@@ -1,6 +1,6 @@
 # 0005: Each person brings their own developer apps; no server, no shared app, no telemetry
 
-**Context.** The repository is public, and anyone can clone it: one person, fifty or five hundred. Many
+**Context.** The repository is meant to be public, and then anyone can clone it: one person, fifty or five hundred. Many
 repositories leak credentials, and many tools grow a shared "easy" app that holds everyone's tokens. The
 chain must stay as safe for its five-hundredth user as for its first, and it must make the safe path the
 easy one rather than rely on people being careful.
