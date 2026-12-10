@@ -47,9 +47,21 @@ network, such as an error, has its control characters written out instead of obe
 `approve` needs an interactive terminal and a code typed by hand. That stops scripts and coding agents from
 approving by accident, or because some text they read told them to. It is a strong speed bump, not a lock: a
 program that controls your terminal could still type the code. Keep that in mind if you let an agent run
-commands on your computer unattended. The MCP server (`videochain-mcp`) has no tool to approve, so an agent
-that reaches the chain only through it cannot approve at all. The roadmap plans an optional mode where a
-person can choose to let an agent approve, off by default and switched on only by hand in the settings file.
+commands on your computer unattended.
+
+Through the MCP server (`videochain-mcp`), the `approve` tool does not approve anything by itself. It asks
+the chat app to show the person an approval card (MCP form elicitation) with exactly what the review screen
+shows, plus the start of the approval fingerprint. The answer comes from the person, through the app's own
+interface, and the AI model cannot give it. Only an accepted card with the box ticked approves, and only for
+the exact post on that card: if the target changes before the answer, the card changes and the person is
+asked again. A chat app that cannot show cards gets a refusal, never an approval.
+
+This rests on the chat app keeping that promise. A client built to answer cards on its own could approve
+without you. Use the extension in chat apps you trust, as you would with any app that can post for you.
+
+Client IDs and secrets entered in a desktop app's extension settings reach the server as environment
+variables. They never pass through the chat. A secret is moved into the OS keyring the first time the
+network accepts it.
 
 An upload is never started twice for the same approval. When the chain cannot tell whether a post went
 out, it stops and asks you to check.

@@ -1,6 +1,7 @@
 # Setup guides
 
-Do these in order, and only for what you use.
+Do these in order, and only for what you use. To use video-chain from Claude Desktop instead of a terminal,
+start with [the desktop extension](desktop-extension.md): it links back here for each network's app.
 
 1. [ffmpeg](ffmpeg.md). Required: the chain uses it to read and prepare your videos.
 2. One platform at a time: [YouTube](youtube.md), [Instagram and Facebook](meta.md), [TikTok](tiktok.md),

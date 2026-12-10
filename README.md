@@ -135,6 +135,12 @@ The writer is a separate piece of the code, so other models can be added without
 Writers for OpenAI and Gemini, and one for a model running on your own computer through Ollama (free, and
 nothing leaves your machine), are on the [roadmap](docs/roadmap.md).
 
+## Use it from your desktop chat app
+
+The easiest way: install `video-chain.mcpb` in Claude Desktop with a double click, fill in your keys in its
+settings form, and ask in the chat. You approve each post in a card the chat app shows you, with no
+terminal. The steps are in [docs/setup/desktop-extension.md](docs/setup/desktop-extension.md).
+
 ## Publish from an agent (MCP)
 
 The chain has an MCP server, `videochain-mcp`, so an agent can do the work for you: add the video, write
@@ -151,13 +157,14 @@ claude mcp add videochain -e VIDEOCHAIN_HOME=PATH/TO/SETTINGS -- uv --directory 
 Other agents take the same command in their MCP settings: `uv --directory PATH run videochain-mcp`, with
 `VIDEOCHAIN_HOME` set, or `--home FOLDER` at the end.
 
-The agent gets eight tools: `status`, `show`, `add`, `draft`, `edit`, `retry`, `cancel` and `publish`. Three
-decisions stay with you, so they are not tools:
+The agent gets eleven tools: `setup`, `connect`, `status`, `show`, `add`, `draft`, `edit`, `approve`, `retry`,
+`cancel` and `publish`. The decisions stay with you:
 
-- **Approving.** When a post is ready, the agent tells you to run `videochain approve TARGET` in your own
-  terminal. It cannot publish anything you have not approved.
-- **Settling an uncertain post** (`resolve`) and **accepting a changed one** (`accept`): you look at the
-  network yourself first.
+- **Approving.** The `approve` tool shows you exactly what will go out in an approval card, and only you can
+  answer it. In an agent or app that cannot show the card, you run `videochain approve TARGET` in your own
+  terminal instead. Either way, nothing you have not approved is published.
+- **Settling an uncertain post** (`resolve`) and **accepting a changed one** (`accept`) are not tools: you
+  look at the network yourself first.
 
 The agent never sees your keys: you connect each network with `videochain connect`, as before. The server
 reads your settings when it starts, so restart the agent after changing them.
