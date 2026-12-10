@@ -10,6 +10,7 @@ from tests.fakes import FixedClock
 from tests.services.conftest import approved_target
 from videochain.domain.digest import approval_digest
 from videochain.domain.errors import ErrorKind, PlatformError
+from videochain.domain.gate import APPROVAL_LIFETIME
 from videochain.domain.states import State
 from videochain.services.approve import approve
 from videochain.services.context import Context, Refused
@@ -195,3 +196,12 @@ def test_approving_an_approved_target_is_refused(ctx: Context, video: Path) -> N
     with pytest.raises(Refused, match="already approved"):
         approve(ctx, target_id)
     assert state(ctx, target_id) is State.APPROVED
+
+
+def test_an_expired_approval_sends_the_target_back_to_be_approved(ctx: Context, video: Path, clock: FixedClock) -> None:
+    target_id = approved_target(ctx, video)
+    clock.advance(APPROVAL_LIFETIME)
+    with pytest.raises(Refused, match="approve it again"):
+        publish(ctx, target_id)
+    assert ctx.targets.get(target_id).state is State.DRAFTED
+    assert ctx.targets.approved_digest(target_id) is None

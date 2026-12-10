@@ -82,6 +82,14 @@ class TargetRepo:
         ).fetchone()
         return draft_of(row) if row else None
 
+    def approved_at(self, target_id: int) -> datetime | None:
+        """When the standing approval was given, or None."""
+        row = self.db.conn.execute(
+            "SELECT approved_at FROM approvals WHERE target_id = ? AND voided_at IS NULL ORDER BY id DESC LIMIT 1",
+            (target_id,),
+        ).fetchone()
+        return datetime.fromisoformat(row["approved_at"]) if row else None
+
     def approved_digest(self, target_id: int) -> str | None:
         row = self.db.conn.execute(
             "SELECT digest FROM approvals WHERE target_id = ? AND voided_at IS NULL ORDER BY id DESC LIMIT 1",
