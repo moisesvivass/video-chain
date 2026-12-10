@@ -1,7 +1,8 @@
-"""`approve`: the one step only a person can take.
+"""`approve`: the step meant for a person.
 
 It needs an interactive terminal and a code typed by hand, so no script or agent can approve on the
-person's behalf by piping "yes" into it. There is no flag to skip this."""
+person's behalf by piping "yes" into it. There is no flag to skip this. A program that controls a
+terminal could still type the code: SECURITY.md says where that line is."""
 
 from __future__ import annotations
 

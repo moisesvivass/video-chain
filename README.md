@@ -51,8 +51,9 @@ two of them.
    approved. If someone changed it in the meantime, the chain tells you.
 
 It is a command-line tool. You can run it yourself, or let a coding agent such as Claude Code, Codex or
-Gemini CLI run it for you through its MCP server. The agent can do everything except approve, which needs
-you at the keyboard.
+Gemini CLI run it for you through its MCP server. Through it, the agent can do everything except approve,
+which needs you at the keyboard. An agent that may also run any command on your computer could type the
+approval code itself, so read [what the approval stops](SECURITY.md) before you give it that.
 
 ## Try it in five minutes, with no accounts
 
@@ -143,7 +144,7 @@ To add it to Claude Code (use the full path of your copy of this repository, and
 it is not the default one):
 
 ```
-claude mcp add videochain -e VIDEOCHAIN_HOME=D:/video-chain-data/me -- uv --directory D:/Projects/video-chain run videochain-mcp
+claude mcp add videochain -e VIDEOCHAIN_HOME=PATH/TO/SETTINGS -- uv --directory PATH/TO/video-chain run videochain-mcp
 ```
 
 Other agents take the same command in their MCP settings: `uv --directory PATH run videochain-mcp`, with
@@ -185,11 +186,12 @@ know is refused instead of being quietly ignored. Each setup guide lists its net
 Add `--at` with a date and time in your own timezone:
 
 ```
-uv run videochain add video.mp4 --to youtube,tiktok --at "2026-12-20 18:00"
+uv run videochain add video.mp4 --to youtube --at "2026-12-20 18:00" --visibility public
 ```
 
 YouTube and Facebook accept the time themselves. The chain uploads the video now, and the platform
-publishes it at that moment, even if your computer is off by then.
+publishes it at that moment, even if your computer is off by then. A scheduled YouTube video goes public
+at its time, so it needs `--visibility public`.
 
 Instagram, TikTok and Pinterest cannot schedule through their APIs. For them the target waits on your
 computer, and `uv run videochain tick` publishes it once the time has come. To make that automatic, have
