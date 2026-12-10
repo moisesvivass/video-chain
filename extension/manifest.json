@@ -139,6 +139,18 @@
       "description": "Publish what you approved, once."
     },
     {
+      "name": "tick",
+      "description": "Do what is due: scheduled posts whose time came, paused uploads, and checks of published posts."
+    },
+    {
+      "name": "resolve",
+      "description": "Ask you, on a page in your browser, whether an interrupted post is on the network."
+    },
+    {
+      "name": "accept",
+      "description": "Ask you, on a page in your browser, whether to keep a post that came out different."
+    },
+    {
       "name": "status",
       "description": "Every post and where it stands."
     },
