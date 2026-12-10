@@ -10,7 +10,7 @@ from ..domain.models import Sound, Visibility
 from ..media.ffmpeg import video_path
 from ..media.prepare import prepare
 from ..media.probe import probe, sha256_file
-from ..store.records import PostRecord
+from ..store.records import PostRecord, TargetRecord
 from .context import Context, Refused, post_folder, refuse_unknown_options, visibility_on
 
 
@@ -27,7 +27,8 @@ def add(
     defaults: Mapping[str, Mapping[str, str]] | None = None,
     options: Mapping[str, Mapping[str, str]] | None = None,
 ) -> PostRecord:
-    """The same file added twice is the same post; a platform it already has is left as it is.
+    """The same file added twice is the same post; a platform it already has is left as it is, and asking it
+    for different settings is refused, so a change never goes unnoticed: `edit` changes a target.
 
     `defaults` and `options` hold each platform's options by platform name, for example the Pinterest
     board: the person's usual ones from the settings file, and the ones for this video, which win. With no
@@ -46,7 +47,12 @@ def add(
     sha = sha256_file(source)
     now = ctx.clock.now()
     post = ctx.posts.by_hash(sha) or ctx.posts.add(source, sha, probe(source), notes, now)
-    have = {(t.platform, t.account_id) for t in ctx.targets.for_post(post.id)}
+    existing = {(t.platform, t.account_id): t for t in ctx.targets.for_post(post.id)}
+    for name, account in accounts.items():
+        if (name, account) in existing:
+            chosen_vis = visible[name] if visibility is not None else None
+            _refuse_changes(existing[name, account], chosen_vis, publish_at, sound, (options or {}).get(name, {}))
+    have = set(existing)
     prepared: tuple[Path, str] | None = None
     for name, account in accounts.items():
         if (name, account) in have:
@@ -60,3 +66,29 @@ def add(
                 prepared = (muted, sha256_file(muted))
             ctx.targets.set_prepared(target.id, *prepared, now)
     return post
+
+
+def _refuse_changes(
+    target: TargetRecord,
+    visibility: Visibility | None,
+    publish_at: datetime | None,
+    sound: Sound,
+    options: Mapping[str, str],
+) -> None:
+    """What this `add` asks of a target that exists, compared with what it has; what it left to the defaults
+    is not compared."""
+    changed = [
+        name
+        for name, differs in (
+            ("visibility", visibility is not None and visibility is not target.visibility),
+            ("time", publish_at is not None and publish_at != target.publish_at),
+            ("sound", sound is Sound.MUTE and target.sound is not Sound.MUTE),
+            ("options", any(target.options.get(k) != v for k, v in options.items())),
+        )
+        if differs
+    ]
+    if changed:
+        raise Refused(
+            f"this video already goes to {target.platform} as target {target.id}, with a different "
+            f"{' and '.join(changed)}: change that target with edit; nothing was added"
+        )
