@@ -76,7 +76,9 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
                 return
             state, refusal = query.get("state"), _refusal(query)
             # Meta sends some errors back without the state; a refusal grants nothing, so it may end the wait
-            ours = state == expected_state or (state is None and refusal is not None)
+            ours = (state is not None and secrets.compare_digest(state, expected_state)) or (
+                state is None and refusal is not None
+            )
             if not ours:
                 self._say(400, "This answer belongs to an earlier attempt. Use the tab the last `connect` opened.")
                 return
