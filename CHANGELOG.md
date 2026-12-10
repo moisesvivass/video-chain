@@ -5,19 +5,48 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+The first version a creator can install and use from a chat, with no terminal.
+
 ### Added
 
-- A Claude Desktop extension (`video-chain.mcpb`). Install it with a double click, enter your apps' keys in
-  its settings form, and use video-chain from the chat with no terminal.
-- Three MCP tools: `setup` says what is set up and what is missing, `connect` signs in to a network in your
-  browser, and `approve` shows you the exact post in an approval card that only you can answer.
+- **A Claude Desktop extension** (`video-chain.mcpb`), attached to each GitHub release. Install it, enter
+  your apps' keys in its settings form, and use video-chain from the chat.
+- **A Claude Code plugin**: `/plugin install video-chain --marketplace moisesvivass/video-chain`.
+- **Approval in the chat or in the browser.** `approve` shows the exact post in an approval card when the
+  chat app can, and otherwise opens an approval page in your browser with the video. Only you can answer.
+- **HTTP mode for agents in the cloud** (Claude Duet and custom connectors, Meta Muse, Grok and others):
+  `videochain-mcp --http` behind one revocable key per agent (`videochain agents add|list|revoke`), with a
+  rate limit and an audit log.
+- **A videos folder** (`~/Videos/video-chain`): the `videos` tool lists it, so an agent that cannot see your
+  files picks the video by name.
+- **No dead ends from the chat**: `tick` sends scheduled posts and checks published ones; `resolve` and
+  `accept` ask you on a page in your browser when a post is uncertain or came out different.
+- Setup and connecting from the chat (`setup`, `connect`).
+- Guides: getting started, one guide per agent, troubleshooting, privacy policy, and how a release is made.
 
 ### Changed
 
-- The command line and the extension share one sign-in flow, so a secret is handled the same way in both.
+- Sign-in and large uploads keep going in the background when the chat app stops waiting; asking again
+  shows the result.
+- The command line and the extension share one sign-in flow.
+- Messages use the settings form's own labels and name no terminal command.
+
+### Fixed
+
+- Sign-in no longer writes to the MCP channel (it broke the connection).
+- ffmpeg is found in its usual install folders, and runs without credentials in its environment.
+- A mistyped timezone can no longer lock the install.
+- A client ID changed in the form is also used to renew tokens.
+- A video path pasted with quotes is accepted.
 
 ### Security
 
+- The approval page is served on 127.0.0.1 only, at a one-time address the agent never sees. It accepts an
+  answer only from its own page, checks Host against DNS rebinding, and runs no scripts.
+- Releases carry a SHA-256 checksum; the bundle ships an allowlist of files and is checked for anything
+  that must never ship.
 - Tests can no longer open the real browser or read the real keyring of the machine that runs them.
 
 ## [0.1.0]
