@@ -126,7 +126,7 @@ def enable_platform(settings: Settings, network: str, client_id: str, account: s
         if not _PLAIN.match(value):
             raise ConfigError(f"{value!r} cannot go in the settings file as is: add [platforms.{network}] by hand")
     text = text.rstrip("\n")
-    text +=f'\n\n[platforms.{network}]\nenabled = true\naccount = "{account}"\nclient_id = "{client_id}"\n'
+    text += f'\n\n[platforms.{network}]\nenabled = true\naccount = "{account}"\nclient_id = "{client_id}"\n'
     from_text(settings.home, settings.file, text)
     settings.file.write_text(text, encoding="utf-8")
     return True
