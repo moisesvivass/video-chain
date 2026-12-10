@@ -28,6 +28,7 @@ TOOLS = {
     "connect",
     "status",
     "show",
+    "videos",
     "add",
     "draft",
     "edit",
@@ -79,7 +80,7 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     tools = session(build(home), lambda client: client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS  # no approve, resolve or accept
     read_only = {t.name for t in tools if t.annotations and t.annotations.read_only_hint}
-    assert read_only == {"status", "show"}
+    assert read_only == {"status", "show", "videos"}
     assert "approve" in {t.name for t in tools}  # it asks the person; it never approves by itself
     (publish,) = [t for t in tools if t.name == "publish"]
     assert publish.annotations is not None and publish.annotations.open_world_hint
@@ -320,3 +321,18 @@ def test_approve_asks_the_agent_only_for_the_target(home: Path) -> None:
     tools = session(build(home), lambda client: client.list_tools()).tools
     (approve,) = [t for t in tools if t.name == "approve"]
     assert set(approve.input_schema["properties"]) == {"target"}
+
+
+def test_an_agent_that_cannot_see_files_adds_a_video_by_name(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "Videos"
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    assert "empty" in text(call(home, "videos"))
+    (folder / "bread.mp4").write_bytes(clip.read_bytes())
+    (folder / "notes.txt").write_text("not a video", encoding="utf-8")
+    listed = text(call(home, "videos"))
+    assert "bread.mp4" in listed and "notes.txt" not in listed
+    assert not call(home, "add", file="bread.mp4", networks=["local"], notes="Bread").is_error
+    escape = call(home, "add", file="../secret.mp4", networks=["local"])
+    assert escape.is_error and "file name from the videos folder" in text(escape)

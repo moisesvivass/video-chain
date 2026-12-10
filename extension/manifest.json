@@ -107,6 +107,10 @@
       "description": "Sign in to YouTube, Instagram or TikTok in your browser."
     },
     {
+      "name": "videos",
+      "description": "List the finished videos in your videos folder, so an agent can pick one by name."
+    },
+    {
       "name": "add",
       "description": "Add a finished video and the networks it goes to."
     },

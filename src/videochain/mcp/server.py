@@ -41,6 +41,7 @@ from ..frontend.calls import (
     status_text,
     target_text,
 )
+from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
 from ..frontend.wiring import chain_for
@@ -77,6 +78,7 @@ TOOLS = frozenset(
         "connect",
         "status",
         "show",
+        "videos",
         "add",
         "draft",
         "edit",
@@ -271,7 +273,10 @@ def build(home: Path) -> MCPServer:
 
     @server.tool(annotations=LOCAL)
     def add(
-        file: Annotated[str, Field(description="The finished video's full path on this computer")],
+        file: Annotated[
+            str,
+            Field(description="The finished video's full path on this computer, or its name from `videos`"),
+        ],
         networks: Annotated[list[str], Field(description="The networks it goes to, e.g. youtube, instagram, tiktok")],
         notes: Annotated[str, Field(description="What the video is about, in the person's words")] = "",
         visibility: Annotated[
@@ -296,7 +301,7 @@ def build(home: Path) -> MCPServer:
             return add_video(
                 settings,
                 ctx,
-                Path(file),
+                resolve_video(file, videos_folder()),
                 networks,
                 notes=notes,
                 visibility=visibility,
@@ -305,6 +310,12 @@ def build(home: Path) -> MCPServer:
                 options=options or (),
                 say=as_tool,
             )
+
+    @server.tool(annotations=READ)
+    def videos() -> str:
+        """The finished videos in the person's videos folder, newest first. Use it when you cannot see this
+        computer's files, then pass a name to `add`."""
+        return list_videos(videos_folder())
 
     @server.tool(annotations=WRITES)
     def draft(post: Annotated[int, Field(description="The post's number, as `add` or `status` gives it")]) -> str:
