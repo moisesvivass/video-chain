@@ -1,0 +1,17 @@
+{
+  "name": "video-chain",
+  "description": "video-chain: publish one finished video to YouTube, Instagram and TikTok, after you approve it.",
+  "owner": {
+    "name": "video-chain",
+    "url": "https://github.com/moisesvivass/video-chain"
+  },
+  "plugins": [
+    {
+      "name": "video-chain",
+      "source": "./",
+      "description": "Publish one finished video to YouTube, Instagram and TikTok from the chat, after you approve it.",
+      "version": "0.1.0",
+      "category": "productivity"
+    }
+  ]
+}

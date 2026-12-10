@@ -1,0 +1,110 @@
+{
+  "name": "video-chain",
+  "displayName": "video-chain",
+  "version": "0.1.0",
+  "description": "Publish one finished video to YouTube, Instagram and TikTok from the chat, after you approve it.",
+  "author": {
+    "name": "Moises Vivas",
+    "url": "https://github.com/moisesvivass"
+  },
+  "homepage": "https://github.com/moisesvivass/video-chain",
+  "repository": "https://github.com/moisesvivass/video-chain",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "youtube",
+    "instagram",
+    "tiktok",
+    "publish",
+    "creators"
+  ],
+  "documentationUrl": "https://github.com/moisesvivass/video-chain/blob/main/docs/agents/claude-code.md",
+  "supportUrl": "https://github.com/moisesvivass/video-chain/issues",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "network": {
+    "hosts": [
+      "accounts.google.com",
+      "oauth2.googleapis.com",
+      "www.googleapis.com",
+      "youtube.googleapis.com",
+      "www.facebook.com",
+      "graph.facebook.com",
+      "rupload.facebook.com",
+      "www.tiktok.com",
+      "open.tiktokapis.com"
+    ]
+  },
+  "mcpServers": {
+    "video-chain": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--frozen",
+        "--no-dev",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "videochain-mcp"
+      ],
+      "env": {
+        "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
+        "VIDEOCHAIN_HOME": "${user_config.home}",
+        "VIDEOCHAIN_TIMEZONE": "${user_config.timezone}",
+        "VIDEOCHAIN_YOUTUBE_CLIENT_ID": "${user_config.youtube_client_id}",
+        "VIDEOCHAIN_YOUTUBE_CLIENT_SECRET": "${user_config.youtube_client_secret}",
+        "VIDEOCHAIN_META_CLIENT_ID": "${user_config.meta_app_id}",
+        "VIDEOCHAIN_META_CLIENT_SECRET": "${user_config.meta_app_secret}",
+        "VIDEOCHAIN_TIKTOK_CLIENT_ID": "${user_config.tiktok_client_key}",
+        "VIDEOCHAIN_TIKTOK_CLIENT_SECRET": "${user_config.tiktok_client_secret}"
+      }
+    }
+  },
+  "userConfig": {
+    "home": {
+      "type": "directory",
+      "title": "video-chain folder",
+      "description": "Where video-chain keeps its settings and the list of your posts. Not inside a git repository.",
+      "default": "~/video-chain"
+    },
+    "timezone": {
+      "type": "string",
+      "title": "Your timezone",
+      "description": "Like America/Toronto. Used for scheduled times.",
+      "default": "UTC"
+    },
+    "youtube_client_id": {
+      "type": "string",
+      "title": "YouTube: client ID",
+      "description": "From your Google Cloud project. The guide: docs/setup/youtube.md"
+    },
+    "youtube_client_secret": {
+      "type": "string",
+      "title": "YouTube: client secret",
+      "description": "Kept in your system's secure storage.",
+      "sensitive": true
+    },
+    "meta_app_id": {
+      "type": "string",
+      "title": "Instagram: Meta app ID",
+      "description": "From your Meta developer app. The guide: docs/setup/meta.md"
+    },
+    "meta_app_secret": {
+      "type": "string",
+      "title": "Instagram: Meta app secret",
+      "description": "Kept in your system's secure storage.",
+      "sensitive": true
+    },
+    "tiktok_client_key": {
+      "type": "string",
+      "title": "TikTok: client key",
+      "description": "From your TikTok developer app. The guide: docs/setup/tiktok.md"
+    },
+    "tiktok_client_secret": {
+      "type": "string",
+      "title": "TikTok: client secret",
+      "description": "Kept in your system's secure storage.",
+      "sensitive": true
+    }
+  }
+}
