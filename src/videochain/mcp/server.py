@@ -1,11 +1,10 @@
-"""The MCP server: the chain's tools for an agent, in a desktop chat app (Claude, ChatGPT, Gemini) or a coding
-agent (Claude Code, Codex, Gemini CLI).
+"""The MCP server: the chain's tools for an agent, in a desktop chat app (Claude, ChatGPT), a coding agent
+(Claude Code, Codex, Gemini CLI), or an agent in the cloud over HTTP mode (see `http.py`).
 
-One more thin layer over the services, like the command line, and built from the same calls. The `approve`
-tool does not approve anything by itself: it shows the person the exact post in the chat app's own
-approval card (MCP elicitation), which only the person can answer. A client that cannot show the card gets
-a refusal, and the person approves at their terminal instead. `resolve` and `accept` stay on the command
-line. A tool's answer says when the person has to step in."""
+One more thin layer over the services, like the command line, and built from the same calls. The tools that
+need a person's decision never decide anything by themselves: `approve` shows the exact post in the chat
+app's own approval card (MCP elicitation) or, when it cannot, on a page in the person's browser; `resolve`
+and `accept` ask on such a page too. Only the person can answer. A tool's answer says when they have to."""
 
 # No `from __future__ import annotations`: the `approve` tool's resolvers are local to `build`, and the MCP
 # library reads tool annotations at registration, where string annotations could not find them.
@@ -29,7 +28,7 @@ from pydantic import BaseModel, Field
 from .. import __version__
 from ..config.settings import Settings, default_home, load
 from ..domain.states import State
-from ..frontend.approval_page import ApprovalPages
+from ..frontend.approval_page import ApprovalPages, Question
 from ..frontend.calls import (
     add_video,
     cancel_target,
@@ -40,7 +39,9 @@ from ..frontend.calls import (
     review_screen,
     status_text,
     target_text,
+    tick_text,
 )
+from ..frontend.found import post_id
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
@@ -48,6 +49,9 @@ from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
 from ..services.context import Context
+from ..services.publish import resolve as resolve_service
+from ..services.verify import accept as accept_service
+from .background import Jobs
 
 INSTRUCTIONS = """\
 video-chain publishes one finished video to the person's own accounts on YouTube, Instagram and TikTok.
@@ -68,9 +72,12 @@ its cause is fixed. Unless the person picks a visibility, each network gets its 
 Instagram has no private posts, so tell the person before publishing that a Reel will be public.
 Ask the person before you `publish`: it puts a post on their real account. If they change their mind
 before it goes out, `cancel` stops it for good.
-If a target is `uncertain`, something may already be live: tell the person to check the network and run
-`videochain resolve` themselves. Never ask for, read or repeat API keys, client secrets, tokens or
-passwords: the person types them into the extension's settings or `videochain connect`, never into the chat."""
+At the start of a chat, and after a scheduled time, call `tick`: it sends scheduled posts whose time came,
+continues paused uploads, reads published posts back, and looks for posts whose upload was interrupted. If a
+target is still `uncertain` after that, `resolve` asks the person in their browser whether the post is on
+the network; if one is `mismatch`, `accept` asks them whether to keep it as it is.
+Never ask for, read or repeat API keys, client secrets, tokens or passwords: the person types them into
+the extension's settings or `videochain connect`, never into the chat."""
 
 TOOLS = frozenset(
     {
@@ -84,11 +91,16 @@ TOOLS = frozenset(
         "edit",
         "approve",
         "approval_page",
+        "tick",
+        "resolve",
+        "accept",
         "retry",
         "cancel",
         "publish",
     }
 )
+JOB_WAIT = 40.0  # seconds a long tool call waits before answering "still running" (chat apps stop near 60)
+JOBS = Jobs(lambda: JOB_WAIT)  # one per process: a second server for the same home sees the same jobs
 CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
 ARGUMENT = {"draft": "post"}  # every other tool takes a target
 
@@ -172,13 +184,22 @@ def build(home: Path) -> MCPServer:
     def connect(
         network: Annotated[Network, Field(description="The network to sign in to")],
     ) -> str:
-        """Open the network's sign-in page in the person's browser and wait until they finish. Their client ID
-        and secret come from the extension's settings, never from the chat. Tell the person a browser tab will
-        open."""
-        try:
-            return connect_network(home, network)
-        except KNOWN as err:
-            raise ToolError(str(err)) from None
+        """Open the network's sign-in page in the person's browser. Their client ID and secret come from the
+        extension's settings, never from the chat. Tell the person a browser tab will open. If they are still
+        signing in when this answers, call it again once they say they are done."""
+
+        def sign_in() -> str:
+            try:
+                return connect_network(home, network)
+            except KNOWN as err:
+                raise ToolError(str(err)) from None
+
+        return jobs.run(
+            f"{home}|connect:{network}",
+            sign_in,
+            running=f"The {network} sign-in page is open in the person's browser (it waits 5 minutes). When they "
+            f"say they are done, call {as_tool('connect')} with {network} again to see the result.",
+        )
 
     def decide(target: int, digest: str) -> str:
         """The page's Approve button: approve exactly the digest the page showed, from the page's own thread."""
@@ -187,6 +208,7 @@ def build(home: Path) -> MCPServer:
         return f"Target {target} is approved. Go back to the chat and ask to publish it."
 
     pages = ApprovalPages(decide)
+    jobs = JOBS
 
     def review(target: int) -> Review:
         """What the person will see, and the digest of exactly that. Worked out once per round, for the card
@@ -246,6 +268,74 @@ def build(home: Path) -> MCPServer:
         """Open the approval page in the person's browser: the video and exactly what will be published, with
         Approve and Not now. For when the chat app shows no approval card. Only the person can approve."""
         return open_page(review(target))
+
+    def open_question(target: int, question: Question, needs: State) -> str:
+        with opened(home) as (settings, ctx):
+            record = ctx.targets.get(target)
+            if record.state is not needs:
+                raise ToolError(f"target {target} is {record.state.value}, not {needs.value}: nothing to settle")
+            _, lines, _ = review_screen(ctx, record, settings.timezone)
+            video = ctx.request_for(record).file
+        url = pages.ask(target, lines, video, question)
+        if not webbrowser.open(url):
+            raise ToolError(f"could not open a browser on this computer, so target {target} stays as it is")
+        return (
+            f"A page about target {target} opened in the person's browser. Ask them to answer it there (it works "
+            f"for 15 minutes), then call {as_tool('status')}. Do not open or read the page yourself."
+        )
+
+    @server.tool(annotations=OUTWARD)
+    def tick() -> str:
+        """Do everything that is due: send approved posts whose scheduled time came, continue paused uploads,
+        read published posts back to check them, and look for posts whose upload was interrupted. Call it at the
+        start of a chat and after a scheduled time. It only sends posts the person already approved."""
+        with opened(home) as (settings, ctx):
+            return tick_text(settings, ctx)
+
+    @server.tool(annotations=LOCAL)
+    def resolve(target: TargetId) -> str:
+        """For an `uncertain` target that `tick` could not settle: a page opens in the person's browser and asks
+        whether the post is on the network. Only the person answers."""
+        with opened(home) as (_, ctx):
+            network = ctx.targets.get(target).platform
+
+        def answer(choice: str, text: str) -> str:
+            found_id, link = post_id(network, text) if choice == "found" else (None, None)
+            with opened(home) as (_, ctx):
+                after = resolve_service(ctx, target, remote_id=found_id, url=link)
+            if after.state is State.PUBLISHED:
+                return f"Target {target} is marked as published. Go back to the chat."
+            return f"Target {target} can be approved and published again. Go back to the chat."
+
+        question = Question(
+            title="Is this post on the network?",
+            lead=f"An upload to {network} was interrupted, and video-chain cannot tell whether it went out. "
+            f"Look on your {network} profile, then answer here.",
+            choices=(("found", "It is there"), ("not-posted", "It is not there")),
+            answer=answer,
+            field="If it is there: paste its link",
+            note='Answer "It is not there" only if you checked: video-chain may then post it again.',
+        )
+        return open_question(target, question, State.UNCERTAIN)
+
+    @server.tool(annotations=LOCAL)
+    def accept(target: TargetId) -> str:
+        """For a `mismatch` target, whose live post differs from what was approved: a page opens in the person's
+        browser and asks whether to keep it as it is. Only the person answers."""
+
+        def answer(choice: str, text: str) -> str:
+            with opened(home) as (_, ctx):
+                accept_service(ctx, target)
+            return f"Target {target} is kept as it is on the network. Go back to the chat."
+
+        question = Question(
+            title="Keep this post as it is?",
+            lead="The post on the network differs from what you approved (the network may have changed it). "
+            "Check it there. If it is fine, keep it; otherwise edit or delete it on the network yourself.",
+            choices=(("accept", "Keep it as it is"),),
+            answer=answer,
+        )
+        return open_question(target, question, State.MISMATCH)
 
     @server.tool(annotations=READ)
     def status() -> str:
@@ -371,9 +461,19 @@ def build(home: Path) -> MCPServer:
     @server.tool(annotations=OUTWARD)
     def publish(target: TargetId) -> str:
         """Publish a target the person approved, or continue one in progress. It never uploads the same target
-        twice. Ask the person first: this posts on their real account."""
-        with opened(home) as (settings, ctx):
-            return publish_target(settings, ctx, target, say=as_tool)
+        twice. Ask the person first: this posts on their real account. A large upload goes on after this
+        answers; call it again in a minute to see how it ended."""
+
+        def send() -> str:
+            with opened(home) as (settings, ctx):
+                return publish_target(settings, ctx, target, say=as_tool)
+
+        return jobs.run(
+            f"{home}|publish:{target}",
+            send,
+            running=f"Target {target} is still uploading. Call {as_tool('publish', str(target))} again in a "
+            "minute to see how it ended; it never uploads it twice.",
+        )
 
     return server
 

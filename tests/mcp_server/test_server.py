@@ -34,6 +34,9 @@ TOOLS = {
     "edit",
     "approve",
     "approval_page",
+    "tick",
+    "resolve",
+    "accept",
     "retry",
     "cancel",
     "publish",
@@ -93,7 +96,7 @@ def test_answers_name_the_agents_tools_and_leave_commands_to_the_person() -> Non
     assert as_tool("draft", "2") == "the `draft` tool on post 2"
     assert as_tool("show", "3") == "the `show` tool on target 3"
     assert as_tool("show", "TARGET") == "the `show` tool"
-    assert as_tool("resolve", "3") == "`videochain resolve 3` (the person runs it in their own terminal)"
+    assert as_tool("catalog", "3") == "`videochain catalog 3` (the person runs it in their own terminal)"
 
 
 def test_a_title_that_names_a_command_is_shown_as_written(home: Path, clip: Path) -> None:
@@ -336,3 +339,99 @@ def test_an_agent_that_cannot_see_files_adds_a_video_by_name(
     assert not call(home, "add", file="bread.mp4", networks=["local"], notes="Bread").is_error
     escape = call(home, "add", file="../secret.mp4", networks=["local"])
     assert escape.is_error and "file name from the videos folder" in text(escape)
+
+
+def _settle_page(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+    return opened
+
+
+def _answer(url: str, decision: str, text: str = "") -> str:
+    page = httpx.get(url)
+    digest = page.text.split('name="digest" value="', 1)[1].split('"', 1)[0]
+    origin = url.split("/approve/", 1)[0]
+    data = {"decision": decision, "digest": digest, "text": text}
+    return httpx.post(url, data=data, headers={"Origin": origin}).text
+
+
+def _uncertain(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An upload that broke in a way the chain cannot explain, and a network that cannot say what happened."""
+    from videochain.domain.models import CannotTell
+    from videochain.platforms.local import LocalPlatform
+
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(LocalPlatform, "publish", broken)
+    monkeypatch.setattr(LocalPlatform, "reconcile", lambda self, request, checkpoint: CannotTell("cannot tell"))
+    call(home, "publish", target=1)
+    assert "uncertain" in text(call(home, "status"))
+
+
+def test_the_person_settles_an_uncertain_post_from_a_page(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _uncertain(home, clip, monkeypatch)
+    opened = _settle_page(monkeypatch)
+    assert "uncertain" in text(call(home, "tick"))  # tick looked, and could not tell
+    result = call(home, "resolve", target=1)
+    assert not result.is_error and "opened in the person's browser" in text(result)
+    assert "so video-chain can check it" in _answer(opened[0], "found", "")  # an empty link changes nothing
+    result = call(home, "resolve", target=1)
+    assert "can be approved and published again" in _answer(opened[1], "not-posted")
+    assert "drafted" in text(call(home, "status"))
+
+
+def test_settling_needs_the_right_state(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    _settle_page(monkeypatch)
+    assert "nothing to settle" in text(call(home, "resolve", target=1))
+    assert "nothing to settle" in text(call(home, "accept", target=1))
+
+
+def test_tick_runs_from_the_chat(home: Path) -> None:
+    assert "Nothing to do." in text(call(home, "tick"))
+
+
+def test_a_long_upload_answers_before_the_chat_app_gives_up(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    from videochain.platforms.local import LocalPlatform
+
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
+    release = threading.Event()
+    real = LocalPlatform.publish
+
+    def slow(self: LocalPlatform, *args: object, **kwargs: object) -> object:
+        release.wait(10)
+        return real(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(LocalPlatform, "publish", slow)
+    monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 0.2)
+    assert "still uploading" in text(call(home, "publish", target=1))
+    assert "still uploading" in text(call(home, "publish", target=1))  # no second upload, no lock error
+    release.set()
+    monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 10.0)
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_jobs_hand_an_error_over_once() -> None:
+    from videochain.mcp.background import Jobs
+
+    jobs = Jobs(lambda: 5.0)
+
+    def broken() -> str:
+        raise ValueError("no")
+
+    with pytest.raises(ValueError, match="no"):
+        jobs.run("k", broken, running="running")
+    assert jobs.run("k", lambda: "fresh", running="running") == "fresh"

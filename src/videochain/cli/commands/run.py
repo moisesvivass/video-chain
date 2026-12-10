@@ -4,12 +4,8 @@ from __future__ import annotations
 
 import argparse
 
-from ...domain.states import State
-from ...frontend.calls import publish_target, state_label
-from ...frontend.show import table
-from ...services.context import Context
+from ...frontend.calls import publish_target, tick_text
 from ...services.publish import resolve
-from ...services.tick import tick
 from ...services.verify import accept
 from ._common import chain_of
 
@@ -40,19 +36,8 @@ def publish_cmd(args: argparse.Namespace) -> int:
 
 def tick_cmd(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
-    lines = tick(ctx, settings.lock_path)
-    if not lines:
-        print("Nothing to do.")
-        return 0
-    rows = [(ln.target_id, ln.before.value, _now(ctx, ln.target_id, ln.after), ln.note) for ln in lines]
-    print(table(("target", "was", "now", "note"), rows))
+    print(tick_text(settings, ctx))
     return 0
-
-
-def _now(ctx: Context, target_id: int, after: State | None) -> str:
-    if after is None:
-        return "-"
-    return state_label(ctx, ctx.targets.get(target_id)) if after is State.VERIFIED else after.value
 
 
 def resolve_cmd(args: argparse.Namespace) -> int:
