@@ -14,10 +14,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, get_args
 
-from ..config.settings import ConfigError, Settings, from_text, load, write_template
+from ..config.settings import CONFIG_NAME, ConfigError, Settings, from_text, load, set_value, write_template, zone
 from ..platforms.registry import KITS
 from ..services.context import Refused
 from .doctor import checks
+from .show import shown
 from .wiring import sign_in
 
 Network = Literal["youtube", "instagram", "tiktok"]
@@ -42,12 +43,43 @@ def env_name(network: str, what: str) -> str:
 
 
 def ensure_settings(home: Path, env: Mapping[str, str]) -> bool:
-    """Write the starting settings file if there is none. True when it was just written."""
+    """Write the starting settings file if there is none, and keep its timezone usable. True when the file
+    was just written.
+
+    The form's timezone is free text, so it is checked before it goes anywhere near the file: a name nobody
+    knows (`Toronto`, `GMT-5`) is left out and UTC is used. A known one wins over the file's, so changing it
+    in the form later works."""
+    typed = setting(env, TIMEZONE_ENV)
+    wanted = typed if zone(typed) else ""
+    if not (home / CONFIG_NAME).exists():
+        write_template(home, wanted or "UTC")
+        return True
+    _keep_timezone_usable(home, wanted)
+    return False
+
+
+def _keep_timezone_usable(home: Path, wanted: str) -> None:
+    """Put the form's timezone in the settings file when it differs. A file whose own timezone nobody knows
+    (older versions wrote the form's value unchecked) is set to UTC, since nothing loads until it is fixed.
+    A file that cannot be changed safely is left alone: `load` then says what is wrong with it."""
     try:
-        write_template(home, setting(env, TIMEZONE_ENV) or "UTC")
-    except ConfigError:
-        return False  # already there
-    return True
+        current = tomllib.loads((home / CONFIG_NAME).read_text(encoding="utf-8")).get("timezone")
+        usable = current is None or (isinstance(current, str) and zone(current) is not None)
+        if target := wanted or ("" if usable else "UTC"):
+            set_value(home, (), "timezone", target)
+    except (tomllib.TOMLDecodeError, ConfigError):
+        return
+
+
+def timezone_note(settings: Settings, env: Mapping[str, str]) -> str | None:
+    """What to tell the person when the timezone they typed in the form is not one anybody knows."""
+    typed = setting(env, TIMEZONE_ENV)
+    if not typed or zone(typed):
+        return None
+    return (
+        f'the timezone "{shown(typed[:60])}" is not one I know, so I am using {settings.timezone}. '
+        "Use a name like America/Toronto in the extension's settings."
+    )
 
 
 def client_id_for(settings: Settings, network: str, env: Mapping[str, str]) -> str:
@@ -68,6 +100,8 @@ def setup_text(home: Path, env: Mapping[str, str] = os.environ) -> str:
     found = checks(home)
     connected = {c.name for c in found if c.ok}
     lines += [f"  {'ok' if c.ok else 'missing'}  {c.name}: {c.detail}" for c in found if c.name not in KITS]
+    if note := timezone_note(settings, env):
+        lines.append(f"  note  timezone: {note}")
     for network in NETWORKS:
         if network in connected:
             lines.append(f"  ok  {network}: connected")

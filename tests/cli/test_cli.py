@@ -249,3 +249,12 @@ def test_tables_write_out_what_a_platform_sends_back_instead_of_obeying_it() -> 
 
     shown = table(("note",), [("bad\x1b[2Aline",)])
     assert "\x1b" not in shown and "bad\\x1b[2Aline" in shown
+
+
+def test_init_refuses_a_timezone_nobody_knows(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`init --timezone Toronto` must not write a file that nothing can load afterwards."""
+    home = tmp_path / "fresh"
+    assert run(home, "init", "--timezone", "Toronto") != 0
+    assert "unknown timezone 'Toronto': use a name like America/Toronto" in capsys.readouterr().err
+    assert not (home / "config.toml").exists()
+    assert run(home, "init", "--timezone", "America/Toronto") == 0
