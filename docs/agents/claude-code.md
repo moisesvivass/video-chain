@@ -1,0 +1,102 @@
+# Claude Code
+
+Claude Code uses the video-chain plugin. The plugin starts video-chain for you and adds a skill that teaches
+Claude the steps to publish a video.
+
+## What you need
+
+- Claude Code 2.1.323 or later. Check with `claude --version`.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/). The plugin runs video-chain with it.
+- [ffmpeg](../setup/ffmpeg.md).
+- A developer app for each network you post to: [YouTube](../setup/youtube.md),
+  [Instagram](../setup/meta.md), [TikTok](../setup/tiktok.md).
+
+## Install
+
+In a Claude Code session, type:
+
+```
+/plugin install video-chain --marketplace moisesvivass/video-chain
+```
+
+Or in two steps:
+
+```
+/plugin marketplace add moisesvivass/video-chain
+/plugin install video-chain@video-chain
+```
+
+From a terminal, without opening a session:
+
+```
+claude plugin install video-chain --marketplace moisesvivass/video-chain
+```
+
+The plugin works in the terminal, in the desktop app's Code tab and in the VS Code extension. They share
+the same settings.
+
+## Enter your settings
+
+In a session, type:
+
+```
+/plugin configure video-chain@video-chain
+```
+
+Fill in the form:
+
+| Field | What to enter |
+| --- | --- |
+| video-chain folder | Keep `~/video-chain`. It is the same folder the desktop extension uses, so both see the same posts. |
+| Your timezone | Like `America/Toronto`. |
+| Client ID and secret, per network | From the developer app of each network you use. Leave the others empty. |
+
+Claude Code keeps the secrets in your system's secure storage, not in a settings file. They go straight to
+video-chain and never into the chat.
+
+Then type `/reload-plugins`.
+
+## How approval works here
+
+Claude Code shows an approval card in the chat with the exact post. Only you can answer it. If the card
+does not appear, an approval page opens in your browser on this computer.
+
+## Check it works
+
+Say: "set up video-chain". Claude lists what is ready and what is missing.
+
+You can also type `/mcp`. The list shows `plugin:video-chain:video-chain` as connected.
+
+## Where things are kept
+
+| What | Where |
+| --- | --- |
+| Your settings and the list of your posts | `~/video-chain` |
+| Sign-in tokens and secrets | Your system's keychain |
+| video-chain's installed dependencies | `~/.claude/plugins/data/video-chain-video-chain/` |
+
+Uninstalling the plugin removes the dependencies. It keeps `~/video-chain`.
+
+## Without the plugin
+
+You can add the server by hand. You then have no skill and no settings form.
+
+```
+claude mcp add --scope user --transport stdio --env VIDEOCHAIN_HOME=~/video-chain --env VIDEOCHAIN_TIMEZONE=America/Toronto video-chain -- uvx --from git+https://github.com/moisesvivass/video-chain videochain-mcp
+```
+
+This form also needs [Git](https://git-scm.com/downloads). For each network, add its client ID and secret
+the same way: `--env VIDEOCHAIN_YOUTUBE_CLIENT_ID=...` and `--env VIDEOCHAIN_YOUTUBE_CLIENT_SECRET=...`
+(`META` for Instagram, `TIKTOK` for TikTok). Claude Code then keeps them in plain text in `~/.claude.json`.
+After you connect the network, remove the secret: see
+[Your client IDs and secrets](README.md#your-client-ids-and-secrets). The plugin avoids this.
+
+## Troubleshooting
+
+- **`/mcp` shows the server as failed right after install.** The first start downloads the dependencies
+  and can take longer than Claude Code waits. Open `/mcp`, select the server and reconnect.
+- **"uv" is not found.** Install uv, then open a new terminal so it is on your PATH.
+- **The form never appeared.** Type `/plugin configure video-chain@video-chain`.
+- **`setup` says a client ID is missing.** Enter it in the form, then type `/reload-plugins`.
+- **The plugin does not load.** Type `/plugin` and open the Errors tab.
+- **To remove it:** `/plugin uninstall video-chain@video-chain`.
