@@ -12,6 +12,7 @@ from ..auth import oauth
 from ..auth.secrets import SecretStore, open_store, secret_name
 from ..auth.tokens import Refresher, StoredTokens, TokenSet
 from ..config.settings import Settings
+from ..domain.errors import ErrorKind, PlatformError
 from ..domain.ports import Platform
 from ..platforms.local import LocalPlatform
 from ..platforms.registry import KITS, Kit
@@ -20,7 +21,7 @@ from ..recipe.manual import ManualWriter
 from ..services.context import Context
 from ..store.db import Database
 from ..store.events import EventLog
-from ..store.lock import wait_lock
+from ..store.lock import Busy, wait_lock
 from ..store.posts import PostRepo
 from ..store.targets import TargetRepo
 
@@ -49,6 +50,17 @@ def _refresher(kit: Kit, client_id: str, store: SecretStore, http: httpx.Client,
     return refresh
 
 
+@contextmanager
+def _refresh_lock(settings: Settings) -> Iterator[None]:
+    """Another videochain process is renewing a token: wait, and if it takes too long, try again later
+    (nothing was sent), instead of leaving the post unsure."""
+    try:
+        with wait_lock(settings.refresh_lock_path):
+            yield
+    except Busy as err:
+        raise PlatformError(ErrorKind.TRANSIENT, str(err)) from None
+
+
 def open_chain(settings: Settings) -> Context:
     """The chain for one command: the process ends with it, and so do its connections."""
     return _build(settings, Database(settings.db_path), http_client())
@@ -72,7 +84,7 @@ def _build(settings: Settings, db: Database, http: httpx.Client) -> Context:
         for name, p in settings.platforms.items()
         if name in KITS
     }
-    tokens = StoredTokens(store, clock, refreshers, guard=lambda: wait_lock(settings.refresh_lock_path))
+    tokens = StoredTokens(store, clock, refreshers, guard=lambda: _refresh_lock(settings))
     platforms: dict[str, Platform] = {}
     for name, p in settings.platforms.items():
         if name == "local":

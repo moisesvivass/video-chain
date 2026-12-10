@@ -18,6 +18,7 @@ from .verify import verify
 
 STEPS: tuple[tuple[State, Callable[[Context, int], TargetRecord]], ...] = (
     (State.PUBLISHING, resume),  # only after a crash: this run holds the lock, so no upload is live
+    (State.APPROVED, publish),  # starts now, or queues for its time
     (State.PAUSED, resume),
     (State.PROCESSING, resume),
     (State.QUEUED, publish),

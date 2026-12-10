@@ -185,11 +185,20 @@ def post_token(
 ) -> dict[str, Any]:
     """POST to the token endpoint, with the client credentials where the platform wants them."""
     headers = {"Accept": "application/json"}
-    if spec.client_auth == "basic" and client_secret:
-        response = http.post(spec.token_url, data=form, headers=headers, auth=httpx.BasicAuth(client_id, client_secret))
-    else:
-        form = {**form, "client_secret": client_secret} if client_secret else form
-        response = http.post(spec.token_url, data=form, headers=headers)
+    try:
+        if spec.client_auth == "basic" and client_secret:
+            auth = httpx.BasicAuth(client_id, client_secret)
+            response = http.post(spec.token_url, data=form, headers=headers, auth=auth)
+        else:
+            form = {**form, "client_secret": client_secret} if client_secret else form
+            response = http.post(spec.token_url, data=form, headers=headers)
+    except httpx.ConnectError as exc:  # nothing reached the platform: try again later
+        host = httpx.URL(spec.token_url).host
+        raise PlatformError(ErrorKind.TRANSIENT, f"cannot reach {host}: {type(exc).__name__}") from None
+    except httpx.TransportError as exc:  # the platform may have renewed the token and the answer got lost
+        host = httpx.URL(spec.token_url).host
+        reason = f"the token request to {host} broke off ({type(exc).__name__}): if this repeats, connect again"
+        raise PlatformError(ErrorKind.AUTH, reason) from None
     try:
         body = response.json()
     except ValueError:

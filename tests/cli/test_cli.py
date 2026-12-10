@@ -166,7 +166,8 @@ def test_every_state_publish_can_stop_in_has_a_next_step() -> None:
     from videochain.frontend.calls import NEXT
     from videochain.services.tick import STEPS
 
-    waiting = {state for state, _ in STEPS} - {State.PUBLISHING}  # publishing only exists during a run
+    # publishing only exists during a run, and publish never leaves a target approved
+    waiting = {state for state, _ in STEPS} - {State.PUBLISHING, State.APPROVED}
     assert waiting | {State.MISMATCH} <= set(NEXT)
 
 
