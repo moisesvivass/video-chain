@@ -178,7 +178,12 @@ def load(home: Path) -> Settings:
     path = home / CONFIG_NAME
     if not path.exists():
         raise ConfigError(f"no settings at {path}: run `videochain init`")
-    text = path.read_text(encoding="utf-8")
+    return from_text(home, path, path.read_text(encoding="utf-8"))
+
+
+def from_text(home: Path, path: Path, text: str) -> Settings:
+    """The settings a file's text would give, with every check `load` makes. Refuses before anything is
+    written when a program is about to change the file."""
     check_no_secrets(path, text)
     try:
         data = tomllib.loads(text)
