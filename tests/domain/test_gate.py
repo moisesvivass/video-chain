@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+import pytest
+
 from tests.factories import NOW
 from videochain.domain.gate import APPROVAL_LIFETIME, Allow, Expired, Refuse, Wait, decide
 from videochain.domain.states import State
@@ -65,3 +67,17 @@ def test_a_post_scheduled_far_ahead_keeps_its_approval_until_its_time() -> None:
     assert run(state=State.QUEUED, approved_at=NOW - timedelta(days=10), publish_at=at, due_at=at) == Wait(at)
     late = run(state=State.QUEUED, approved_at=NOW - timedelta(days=30), publish_at=NOW - timedelta(days=2))
     assert isinstance(late, Expired)  # the computer was off for days: ask before posting it late
+
+
+@pytest.mark.parametrize(
+    ("state", "says"),
+    [
+        (State.DRAFTED, "not approved yet"),
+        (State.VERIFIED, "already published"),
+        (State.FAILED, "retry it"),
+        (State.CANCELLED, "never be published"),
+    ],
+)
+def test_each_refusal_says_what_would_change_it(state: State, says: str) -> None:
+    decision = run(state=state)
+    assert isinstance(decision, Refuse) and says in decision.reason

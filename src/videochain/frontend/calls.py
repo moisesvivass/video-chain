@@ -144,6 +144,15 @@ def retry_target(ctx: Context, target_id: int) -> str:
 
 
 def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = as_command) -> str:
+    """Publishing a target that is already out is not an error: it is answered with where it is, and nothing
+    is uploaded again."""
+    before = ctx.targets.get(target_id)
+    if before.state in (State.VERIFIED, State.MISMATCH):  # a published one still has its read-back to do
+        where = before.remote_url or "see it in the platform's app"
+        return _text(
+            f"Target {before.id} is already published ({state_label(ctx, before)}): {where}",
+            "Nothing was uploaded again: each target goes out once.",
+        )
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
     head = f"Target {after.id} is {state_label(ctx, after)}. {after.remote_url or after.last_error or ''}".rstrip()

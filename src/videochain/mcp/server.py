@@ -43,7 +43,8 @@ The flow for each video: `add` it with the networks it goes to, `draft` the text
 `show`, and `edit` what the person wants changed. Then the person approves each target themselves by
 running `videochain approve TARGET` in their own terminal: there is no tool for that, and you must never
 try to approve for them. Once a target is approved, `publish` sends it; on a target already in progress
-it continues the upload and then reads the post back. `retry` sends a failed target back to drafted once
+it continues the upload and then reads the post back. Each target goes out once: publishing it again
+uploads nothing, and adding the same file again makes no second copy. `retry` sends a failed target back to drafted once
 its cause is fixed. Unless the person picks a visibility, each network gets its most private one;
 Instagram has no private posts, so tell the person before publishing that a Reel will be public.
 Ask the person before you `publish`: it puts a post on their real account. If they change their mind

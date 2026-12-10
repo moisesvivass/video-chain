@@ -32,7 +32,7 @@ def test_publishes_an_approved_target(ctx: Context, fake: FakePlatform, video: P
 def test_never_publishes_twice(ctx: Context, fake: FakePlatform, video: Path) -> None:
     target_id = approved_target(ctx, video)
     publish(ctx, target_id)
-    with pytest.raises(Refused, match="not approved"):
+    with pytest.raises(Refused, match="already published, and a target is never uploaded twice"):
         publish(ctx, target_id)
     assert fake.sessions == 1
 
