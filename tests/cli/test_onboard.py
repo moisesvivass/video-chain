@@ -61,3 +61,14 @@ def test_a_field_left_empty_in_the_desktop_app_counts_as_empty(tmp_path: Path) -
     with pytest.raises(Refused, match="no client ID"):
         connect_network(tmp_path / "home", "youtube", unset)
     assert str(load(tmp_path / "home").timezone) == "UTC"
+
+
+def test_a_table_turned_off_by_hand_is_not_written_twice(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    ensure_settings(home, {})
+    file = home / "config.toml"
+    file.write_text(file.read_text(encoding="utf-8") + '\n[platforms.youtube]\nenabled = false\naccount = "me"\n')
+    before = file.read_text(encoding="utf-8")
+    with pytest.raises(ConfigError, match="turned off"):
+        enable_platform(load(home), "youtube", "123-abc", "youtube")
+    assert file.read_text(encoding="utf-8") == before

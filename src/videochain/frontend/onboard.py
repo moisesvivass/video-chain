@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, get_args
@@ -115,11 +116,17 @@ def enable_platform(settings: Settings, network: str, client_id: str, account: s
     written. True when the table was added."""
     if network in settings.platforms:
         return False
+    text = settings.file.read_text(encoding="utf-8")
+    if network in tomllib.loads(text).get("platforms", {}):
+        raise ConfigError(
+            f"you are signed in, but [platforms.{network}] in {settings.file} is turned off: "
+            "set `enabled = true` there to publish to it"
+        )
     for value in (client_id, account):
         if not _PLAIN.match(value):
             raise ConfigError(f"{value!r} cannot go in the settings file as is: add [platforms.{network}] by hand")
-    text = settings.file.read_text(encoding="utf-8").rstrip("\n")
-    text += f'\n\n[platforms.{network}]\nenabled = true\naccount = "{account}"\nclient_id = "{client_id}"\n'
+    text = text.rstrip("\n")
+    text +=f'\n\n[platforms.{network}]\nenabled = true\naccount = "{account}"\nclient_id = "{client_id}"\n'
     from_text(settings.home, settings.file, text)
     settings.file.write_text(text, encoding="utf-8")
     return True
