@@ -33,6 +33,7 @@ SIDECAR = "post.json"
 class LocalPlatform:
     name = "local"
     capabilities = Capabilities(
+        sends=frozenset({"title", "text", "tags"}),
         visibilities=frozenset(Visibility),
         native_schedule=ScheduleWindow(min_ahead=timedelta(0), max_ahead=timedelta(days=365)),
         readback_fields=frozenset({"title", "text", "visibility", "publish_at", "duration_s"}),

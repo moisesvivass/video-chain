@@ -138,7 +138,9 @@ class TargetRepo:
     def write_draft(
         self, target_id: int, *, text: str, title: str, tags: tuple[str, ...], author: str, now: datetime
     ) -> Draft:
-        """A new draft version. On an approved target this voids the approval."""
+        """A new draft version. On an approved target this voids the approval. Windows line ends become plain
+        ones: a lone carriage return could overwrite a line on the review screen, so the checks refuse it."""
+        text = text.replace("\r\n", "\n")
         with self.db.tx() as conn:
             target = self._row(conn, target_id)
             event = Event.DRAFT if target.state is State.NEW else self._edit_event(target)

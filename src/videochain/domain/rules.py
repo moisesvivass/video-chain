@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import unicodedata
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 
 from .models import Capabilities, Problem, PublishRequest, Visibility
@@ -25,6 +26,34 @@ def unavailable_visibility(visibility: Visibility, caps: Capabilities) -> list[P
     return [Problem("visibility", f"{visibility.value} is not available here (only: {allowed})")]
 
 
+# Control and format characters, and line or paragraph separators, can move the cursor, start a line, reorder
+# text or hide a character: on the review screen they could fake or hide what goes out. The joiners stay, as
+# emoji sequences need them.
+HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+JOINERS = frozenset("\u200c\u200d")
+
+
+def hidden(value: str, allow: str = "") -> bool:
+    """Whether the value holds a character the person cannot see, other than those allowed."""
+    return any(unicodedata.category(c) in HIDDEN_CATEGORIES and c not in JOINERS and c not in allow for c in value)
+
+
+def hidden_characters(title: str, text: str, tags: Iterable[str], options: Mapping[str, str]) -> list[Problem]:
+    """What the person reads before approving must be exactly what goes out: the text keeps its line breaks
+    and tabs, and nothing else may hide a character or start a new line."""
+    fields = (
+        ("title", [title], ""),
+        ("text", [text], "\n\t"),
+        ("tags", list(tags), ""),
+        ("options", [*options, *options.values()], ""),
+    )
+    return [
+        Problem(name, "it has a line break or a hidden character")
+        for name, values, allow in fields
+        if any(hidden(v, allow) for v in values)
+    ]
+
+
 def most_private(caps: Capabilities) -> Visibility:
     """The most private visibility the platform offers: what a post gets when the person does not choose.
     Relies on `Visibility` being declared from most to least public."""
@@ -37,6 +66,7 @@ def check(request: PublishRequest, caps: Capabilities, now: datetime) -> list[Pr
     limits, media, draft = caps.limits, request.media, request.draft
 
     out.extend(unknown_options(request.options, caps))
+    out.extend(hidden_characters(draft.title, draft.text, draft.tags, request.options))
     out.extend(unavailable_visibility(request.visibility, caps))
     if limits.min_duration_s is not None and media.duration_s < limits.min_duration_s:
         out.append(Problem("duration", f"{media.duration_s:.1f} s is shorter than {limits.min_duration_s:g} s"))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,9 @@ from mcp_types import CallToolResult, TextContent
 
 from tests.cli.test_cli import as_person, run
 from videochain.mcp.server import build
+from videochain.platforms.instagram import InstagramPlatform
+from videochain.platforms.local import LocalPlatform
+from videochain.platforms.tiktok import TikTokPlatform
 
 TOOLS = {"status", "show", "add", "draft", "edit", "retry", "publish"}
 
@@ -88,3 +92,40 @@ def test_the_command_an_agent_starts_speaks_mcp(home: Path) -> None:
     params = StdioServerParameters(command=sys.executable, args=["-m", "videochain.mcp.server", "--home", str(home)])
     tools = session(params, lambda client: client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS
+
+
+def test_an_agent_cannot_fake_a_line_on_the_approval_screen(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, title="Nice\n  visibility: private\x1b[2A")
+    shown = text(call(home, "show", target=1))
+    assert "Nice\\n  visibility: private\\x1b[2A" in shown  # written out, not obeyed
+    assert "problem with title: it has a line break or a hidden character" in shown
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 1
+
+
+def test_the_approval_screen_shows_only_what_the_network_receives(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Instagram and TikTok take only the text: a title or tags shown there would be approved and never seen.
+    The text is shown as it goes out, tabs included."""
+    assert InstagramPlatform.capabilities.sends == TikTokPlatform.capabilities.sends == {"text"}
+    monkeypatch.setattr(LocalPlatform, "capabilities", replace(LocalPlatform.capabilities, sends=frozenset({"text"})))
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, title="Sourdough", tags=["bread"], text="Bake\tit")
+    preview = text(call(home, "show", target=1)).split("What would be published")[1]
+    assert "title:" not in preview and "tags:" not in preview
+    assert "not sent:   title and tags (local takes only what is shown)" in preview
+    assert "    Bake\tit" in preview
+
+
+def test_text_pasted_with_windows_line_ends_is_not_refused(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, text="Line one\r\nLine two")
+    shown = text(call(home, "show", target=1))
+    assert "problem" not in shown and "    Line one\n    Line two" in shown

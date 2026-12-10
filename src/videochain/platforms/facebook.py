@@ -72,6 +72,7 @@ class FacebookPlatform(GraphPlatform):
 
     name = "facebook"
     capabilities = Capabilities(
+        sends=frozenset({"title", "text"}),
         visibilities=frozenset({Visibility.PUBLIC}),
         # Meta wants more than 10 minutes ahead: one more minute leaves room between approval and the call.
         native_schedule=ScheduleWindow(min_ahead=timedelta(minutes=11), max_ahead=timedelta(days=29)),

@@ -97,6 +97,7 @@ def _post(pin: dict[str, Any]) -> RemotePost:
 class PinterestPlatform:
     name = "pinterest"
     capabilities = Capabilities(
+        sends=frozenset({"title", "text"}),
         visibilities=frozenset({Visibility.PUBLIC}),
         native_schedule=None,
         readback_fields=frozenset({"title", "text", "duration_s"}),

@@ -39,6 +39,11 @@ intercepted answer useless to anyone else.
 Nothing is published without a person's approval of that exact version. The approval is tied to a
 fingerprint of the file, the text, the account, the visibility and the time, so any change cancels it.
 
+The review screen shows only the fields the network receives: Instagram and TikTok take the text alone, so
+a title or tags are listed as not sent. A title, tag or option with a line break or an invisible character
+is refused, so whoever writes the draft cannot fake a line on the screen. Anything shown that came from a
+network, such as an error, has its control characters written out instead of obeyed.
+
 `approve` needs an interactive terminal and a code typed by hand. That stops scripts and coding agents from
 approving by accident, or because some text they read told them to. It is a strong speed bump, not a lock: a
 program that controls your terminal could still type the code. Keep that in mind if you let an agent run
