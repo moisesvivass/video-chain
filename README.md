@@ -48,7 +48,8 @@ two of them.
    posted twice. When the chain cannot tell whether a post went out, it stops and asks you to look, rather
    than guessing.
 5. **Verify.** A little later the chain reads the post back from the platform and compares it with what you
-   approved. If someone changed it in the meantime, the chain tells you.
+   approved. If someone changed it in the meantime, the chain tells you. A post the platform will not show
+   back, such as a private TikTok post, is marked *live, not checked* instead of verified.
 
 It is a command-line tool. You can run it yourself, or let a coding agent such as Claude Code, Codex or
 Gemini CLI run it for you through its MCP server. Through it, the agent can do everything except approve,
