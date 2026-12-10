@@ -18,6 +18,8 @@ shows, or the one you pass with `--home`.
 | `work/` | Working files made from your videos: a muted copy when you ask for one, four small still frames per video when Claude writes the drafts, and any old post you download with `videochain fetch`. |
 | `exports/` | What the `local` network writes: a copy of the video and its text, for testing. |
 | `secret-names.json` | The names of the secrets kept in the keyring (a keyring cannot list them). Names only, never values. |
+| `agent-keys.json` | Only if you use HTTP mode: each agent's name, when its key was made, and a SHA-256 fingerprint of the key. Never the key itself. |
+| `agent-audit.log` | Only if you use HTTP mode: one line per request (time, agent name, path, result). No keys, no post text, no content. |
 | `run.lock`, `refresh.lock`, `.gitignore` | Housekeeping. The `.gitignore` keeps the folder out of git. |
 
 **2. Your operating system's keyring** (Windows Credential Manager, macOS Keychain, or the Secret Service on
@@ -63,6 +65,16 @@ Two things are outside video-chain's control:
   sees your tokens or secrets.
 - **The first start of the desktop extension.** Claude Desktop downloads Python and the libraries video-chain
   needs from their public sources. That download carries none of your data.
+
+### Agents you connect
+
+The agent you use (Claude, Muse, Grok or another) sees what video-chain's tools return: your posts' titles,
+texts, states and links, and the names of the videos in your videos folder. It never sees your keys,
+secrets or tokens, and it never sees the approval page. That agent's own privacy policy covers what it does
+with what it sees; some agents use conversations for training unless you opt out.
+
+The approval page is served only on this computer (`127.0.0.1`). In HTTP mode, video-chain is reachable
+from the internet only through a tunnel you open yourself, and only with an agent key you made.
 
 ## How to delete everything
 
