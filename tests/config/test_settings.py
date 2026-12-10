@@ -35,6 +35,8 @@ def test_missing_settings_say_what_to_run(tmp_path: Path) -> None:
         ('writer = "gpt"', "writer must be"),
         ("[platforms.myspace]\nenabled = true", "unknown platform"),
         ("[platforms.youtube]\nenabled = true", "needs an `account`"),
+        ('timezon = "America/Toronto"', "unknown setting timezon"),  # a typo must not silently mean UTC
+        ('[platforms.youtube]\nenable = true\naccount = "a"', "unknown setting enable"),
         ('[platforms.youtube]\nenabled = true\naccount = "a b; rm"', "needs an `account`"),
     ],
 )

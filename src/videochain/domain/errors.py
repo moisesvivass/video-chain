@@ -15,6 +15,9 @@ class ErrorKind(StrEnum):
     UNCERTAIN = "uncertain"  # something may have been posted: reconcile, then a person
 
 
+PARTIAL_MIN = 4  # a shorter tail could be ordinary text
+
+
 class PlatformError(Exception):
     """An error raised by an adapter, already classified."""
 
@@ -26,6 +29,11 @@ class PlatformError(Exception):
         """Remove these values from the reason, in place: a platform may quote a credential back."""
         for secret in secrets:
             self.reason = self.reason.replace(secret, "[redacted]")
+            # a reason cut to length may end in the first part of a credential
+            for size in range(min(len(secret), len(self.reason)) - 1, PARTIAL_MIN - 1, -1):
+                if self.reason.endswith(secret[:size]):
+                    self.reason = self.reason[:-size] + "[redacted]"
+                    break
         self.args = (f"{self.kind.value}: {self.reason}",)
         return self
 

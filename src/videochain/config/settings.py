@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -201,7 +202,18 @@ def _options(name: str, table: object) -> dict[str, str]:
     return out
 
 
+TOP_KEYS = frozenset({"timezone", "export_dir", "masters_dir", "writer", "platforms"})
+PLATFORM_KEYS = frozenset({"enabled", "account", "client_id", "options"})
+
+
+def _refuse_unknown(where: str, keys: Iterable[str], known: frozenset[str]) -> None:
+    unknown = sorted(set(keys) - known)
+    if unknown:
+        raise ConfigError(f"{where}: unknown setting {', '.join(unknown)} (known: {', '.join(sorted(known))})")
+
+
 def parse(home: Path, data: dict[str, Any]) -> Settings:
+    _refuse_unknown("settings.toml", data, TOP_KEYS)
     try:
         timezone = ZoneInfo(str(data.get("timezone", "UTC")))
     except (ZoneInfoNotFoundError, ValueError):
@@ -214,6 +226,8 @@ def parse(home: Path, data: dict[str, Any]) -> Settings:
     for name, table in dict(data.get("platforms", {})).items():
         if name not in KNOWN_PLATFORMS:
             raise ConfigError(f"unknown platform {name!r}: known are {', '.join(KNOWN_PLATFORMS)}")
+        if isinstance(table, dict):
+            _refuse_unknown(f"[platforms.{name}]", table, PLATFORM_KEYS)
         if not isinstance(table, dict) or not table.get("enabled", False):
             continue
         account = str(table.get("account", "")).strip()
