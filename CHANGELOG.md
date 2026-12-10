@@ -5,6 +5,15 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-10
+
+### Fixed
+
+- **The approval page accepts its own button.** In 0.2.0 a browser's Approve and Not now were both refused with
+  "This approval must come from its own page", so nothing could be approved there.
+- **The Claude Desktop extension turns on after you install it.** In 0.2.0 it stayed off until its settings
+  form was saved, even with nothing to fill in.
+
 ## [0.2.0] - 2026-12-10
 
 The first version a creator can install and use from a chat, with no terminal.

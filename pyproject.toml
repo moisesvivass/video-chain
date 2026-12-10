@@ -1,6 +1,6 @@
 [project]
 name = "video-chain"
-version = "0.2.0"
+version = "0.2.1"
 description = "Publish one finished video to the platforms you choose, through their official APIs, with your own keys."
 readme = "README.md"
 license = "MIT"
