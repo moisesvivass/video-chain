@@ -216,7 +216,8 @@ music, so treat it as a last resort.
 
 **Nothing is published without your approval of that exact version.** The approval is tied to a fingerprint
 of the file, the text, the account, the visibility and the time. Change any of them and the chain asks you
-to approve again.
+to approve again. An approval also runs out: after a week, or a day after the post's scheduled time if that
+is later, the chain sends the post back for you to look at again, so a forgotten yes never publishes.
 
 **A video is never uploaded twice by accident.** Before an upload starts, the chain records that it is
 about to try. If something fails at a moment where it cannot tell whether the post went out, the target

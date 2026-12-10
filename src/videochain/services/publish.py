@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
-from ..domain.gate import Allow, Refuse, Wait, decide
+from ..domain.gate import Allow, Expired, Refuse, Wait, decide
 from ..domain.models import Checkpoint, Found, Processing, Published, PublishRequest
 from ..domain.states import Event, State
 from ..media.probe import sha256_file
@@ -31,13 +31,18 @@ def publish(ctx: Context, target_id: int) -> TargetRecord:
     decision = decide(
         state=target.state,
         approved_digest=ctx.targets.approved_digest(target_id),
+        approved_at=ctx.targets.approved_at(target_id),
         current_digest=digest,
         intent_open=ctx.targets.open_intent(target_id) is not None,
         due_at=ctx.due_at(request),
+        publish_at=request.publish_at,
         now=now,
     )
     match decision:
         case Refuse(reason):
+            raise Refused(reason)
+        case Expired(reason):  # back to drafted, so the person can approve it again
+            ctx.targets.apply(target_id, Event.EDIT, now, detail={"approval_expired": True})
             raise Refused(reason)
         case Wait():
             return target if target.state is State.QUEUED else ctx.targets.apply(target_id, Event.QUEUE, now)
