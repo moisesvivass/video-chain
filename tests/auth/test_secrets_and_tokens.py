@@ -54,7 +54,7 @@ def test_a_missing_token_is_an_auth_error_that_says_what_to_run() -> None:
     with pytest.raises(PlatformError) as err:
         tokens.access_token("tiktok", "me")
     assert err.value.kind is ErrorKind.AUTH
-    assert "videochain connect tiktok" in err.value.reason
+    assert err.value.reason == "tiktok is not connected: connect tiktok first"  # no command: it reaches a chat
 
 
 def test_a_fresh_token_is_returned_as_is() -> None:
@@ -86,6 +86,7 @@ def test_an_expired_token_without_refresh_is_an_auth_error() -> None:
     with pytest.raises(PlatformError) as err:
         tokens.access_token("tiktok", "me")
     assert err.value.kind is ErrorKind.AUTH
+    assert err.value.reason == "the tiktok sign-in expired: connect tiktok again"
 
 
 def test_a_refresh_done_by_another_process_while_waiting_is_used_not_repeated() -> None:

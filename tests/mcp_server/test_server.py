@@ -311,7 +311,7 @@ def test_setup_starts_the_settings_and_says_what_is_missing(tmp_path: Path) -> N
     shown = text(call(fresh, "setup"))
     assert (fresh / "config.toml").exists()
     assert "started a new settings folder" in shown
-    assert "youtube: enter the youtube app's client ID and secret in the extension's settings" in shown
+    assert 'youtube: fill in "YouTube: client ID" and "YouTube: client secret" in the extension\'s settings' in shown
 
 
 def test_approve_asks_the_agent_only_for_the_target(home: Path) -> None:

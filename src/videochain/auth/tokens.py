@@ -76,7 +76,7 @@ class StoredTokens:
             return tokens.access_token
         refresher = self.refreshers.get(platform)
         if tokens.refresh_token is None or refresher is None:
-            raise PlatformError(ErrorKind.AUTH, f"the {platform} token expired: run `videochain connect {platform}`")
+            raise PlatformError(ErrorKind.AUTH, f"the {platform} sign-in expired: connect {platform} again")
         with self.guard():
             tokens = self._current(platform, account_id)  # another process may have refreshed while we waited
             if not tokens.expired(self.clock.now()):
@@ -88,5 +88,5 @@ class StoredTokens:
     def _current(self, platform: str, account_id: str) -> TokenSet:
         tokens = self.load(platform, account_id)
         if tokens is None:
-            raise PlatformError(ErrorKind.AUTH, f"{platform} is not connected: run `videochain connect {platform}`")
+            raise PlatformError(ErrorKind.AUTH, f"{platform} is not connected: connect {platform} first")
         return tokens

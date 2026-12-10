@@ -95,6 +95,7 @@ def test_api_errors_never_show_the_key(tmp_path: Path, status: int, match: str) 
     with pytest.raises(RecipeError, match=match) as err:
         writer(status, body, []).write(brief(tmp_path))
     assert "SENTINEL" not in str(err.value)
+    assert "videochain" not in str(err.value)  # it can reach a chat: no terminal command in it
     assert err.value.__cause__ is None and err.value.__suppress_context__
 
 

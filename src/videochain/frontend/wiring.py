@@ -138,7 +138,7 @@ def writer(settings: Settings) -> Writer:
         return ManualWriter()
     key = open_store(settings.home).get(CLAUDE_KEY)
     if not key:
-        raise RecipeError('no Anthropic key yet: run `videochain connect claude`, or set writer = "manual"')
+        raise RecipeError('no Anthropic key yet: connect claude first, or set writer = "manual" in your settings')
     import anthropic  # only commands that draft with Claude pay for this import
 
     from ..recipe.claude import ClaudeWriter
