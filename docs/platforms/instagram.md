@@ -1,55 +1,79 @@
 # Instagram
 
-Instagram API with Instagram Login (Business Login for Instagram), with no Facebook Page. Researched Dec 2026 from developers.facebook.com only. Latest Graph version seen in the docs: `v27.0`.
+Instagram API with Facebook Login for Business: the Instagram professional account is linked to a Facebook Page, and the app logs in through Facebook. This is the setup the adapter uses (`src/videochain/platforms/instagram.py`, shared pieces in `platforms/meta.py`; [decision 0003](../decisions/0003-instagram-facebook-login.md)). Researched Dec 2026 from developers.facebook.com only. Graph version in the docs and in the code: `v27.0`. "UNVERIFIED" means it could not be confirmed in official docs.
 
-**Which setup to use:** Meta now lists three setups. The **Instagram API with Unified Login** is "recommended for new integrations". It needs no Facebook Page, but it does need a business portfolio. It runs on `graph.facebook.com` with a Business Integration System User token through Facebook Login for Business. It also supports `rupload` resumable uploads. Instagram Login (`graph.instagram.com`, `instagram_business_*` scopes) is described as the option for existing Instagram Login integrations. This doc covers Instagram Login, as asked. If the adapter needs local-file upload, consider Unified Login (see Publish).
-Source: https://developers.facebook.com/documentation/instagram-platform/overview
+**Proven on Dec 9 2026 with this chain:** a test Page and a test Instagram professional account, a Meta app in development mode, connected over `http://localhost:8765/callback`; a Reel was uploaded from a local file through `rupload`, published, and read back.
+
+**Which setup, and why this one.** Meta lists three setups:
+
+| Setup | Meta describes it as | Facebook Page | Local file upload (`rupload`) | Host |
+|---|---|---|---|---|
+| Instagram API with Unified Login | "recommended for new integrations" | Not needed (needs a business portfolio) | Yes | `graph.facebook.com` |
+| Instagram API with Instagram Login | for existing Instagram Login integrations | Not needed | **No**: `video_url` only, which must be a public URL | `graph.instagram.com` |
+| Instagram API with Facebook Login | for existing Page-linked integrations | **Required** | Yes | `graph.facebook.com` |
+
+The chain publishes a file that sits on the person's computer, so it needs the resumable upload. `upload_type=resumable` is "Only for apps that have implemented Facebook Login for Business". Instagram Login would force the chain to host the video at a public URL first. Unified Login also supports `rupload`; moving to it is parked in the roadmap. An app can hold only one setup of the Instagram use case.
+Sources: https://developers.facebook.com/documentation/instagram-platform/overview · https://developers.facebook.com/documentation/instagram-platform/content-publishing.md · https://developers.facebook.com/documentation/development/create-an-app/instagram-use-case.md
 
 ## Developer setup (step by step, for a semi-technical person)
-1. Instagram account must be **professional** (Business or Creator; `account_type` = `Business` / `Media_Creator`). The tester account "must be public".
-2. Create a Meta developer account, then go to App Dashboard → **Create App**. Use case: **Other**. App type: **Business** (this is required to add Instagram).
-3. Add the **Instagram** product and click **Set up**. "API setup with Instagram login" is added automatically.
-4. In **Generate access tokens**, click **Add account** and log into your IG account. Manage testers under **App Roles → Roles** or **Instagram → API setup with Instagram login**. **Generate token** gives a 60-day long-lived token directly (good for a single-owner tool).
-5. Go to **Set up Instagram business login → Business login settings**. Add the OAuth redirect URIs, a Deauthorize callback URL and a Data deletion request URL.
-6. **Access levels:** Standard Access is the default, for people with roles on the app. Advanced Access is "required if your app serves Instagram professional accounts that you don't own or manage". It needs App Review plus Business Verification. For an app "only for a business I own or manage" with Standard Access, App Review is "Not required". **Publishing to your own account therefore needs no App Review.**
-7. **App mode** (development vs live) is not described on the Instagram pages. The create-app page says live data requires App Review. Whether Standard Access publishing works with the app left in Development mode is **UNVERIFIED** (expected yes for role holders).
+1. The Instagram account must be **professional** (Business or Creator) and **connected to a Facebook Page**. The Facebook user must be able to perform tasks on that Page.
+2. Register as a Meta developer, then create an app with two use cases: **Manage everything on your Page** and **Manage messaging and content on Instagram**.
+3. In the Page use case, add `pages_manage_posts` and `pages_read_engagement`.
+4. In the Instagram use case, choose **API setup with Facebook login** and press **Add all required permissions** (Meta's guide name; the dashboard showed "Add required content permissions" on Dec 9 2026). Meta's guide lists the defaults for content management as `business_management`, `instagram_basic`, the content publishing permission, `pages_read_engagement` and `pages_show_list`.
+5. Add a **Website** platform with Site URL `http://localhost:8765/` under App settings > Basic. Confirmed live on Dec 9 2026: in development mode Meta then accepts the `http://localhost:8765/callback` redirect without registering it. A Live app is **UNVERIFIED** (it may require `https`).
+6. **Access levels:** Standard Access is the default, for people with a role on the app. Advanced Access is "required if your app serves Instagram professional accounts that you don't own or manage" and needs App Review plus Business Verification. **Publishing to your own account needs no App Review.**
+7. **App mode:** the app stays in development mode. Meta says that what a development-mode app publishes is shown only to people with a role on the app. Whether that hides a Reel from other people is **UNVERIFIED** (not checked on the Dec 9 2026 test Reel).
 
-Sources: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/create-a-meta-app-with-instagram · https://developers.facebook.com/docs/instagram-platform/overview · https://developers.facebook.com/docs/instagram-platform/app-review · https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started
+The click-by-click version is [docs/setup/meta.md](../setup/meta.md).
+Sources: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/get-started · https://developers.facebook.com/documentation/development/create-an-app/instagram-use-case.md · https://developers.facebook.com/docs/development/register · https://developers.facebook.com/docs/instagram-platform/overview · https://developers.facebook.com/docs/instagram-platform/app-review
 
 ## Auth
-- **Authorize:** `GET https://www.instagram.com/oauth/authorize?client_id=&redirect_uri=&response_type=code&scope=&state=`
-  - Optional: `force_reauth=true` forces IG credentials. `enable_fb_login` defaults to true. The changelog deprecated it Jun 14 2025 and re-added it Feb 6 2026.
-- **Code:** valid 1 hour, single use. Strip the trailing `#_` from the code.
-- **Short-lived token:** `POST https://api.instagram.com/oauth/access_token`, form body `client_id, client_secret, grant_type=authorization_code, redirect_uri, code`. Response: `access_token`, `user_id`, `permissions`. It is valid 1 hour.
-- **Long-lived token (60 days):** `GET https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=&access_token=`. Response: `access_token`, `token_type`, `expires_in` (~5183944 s). Server-side only.
-- **Refresh:** `GET https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=`. The token must be at least 24 h old, unexpired, and have `instagram_business_basic`. It returns a new 60-day token. Tokens not refreshed within 60 days expire and cannot be refreshed.
-- **Scopes:** `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_comments`, `instagram_business_manage_messages` (`instagram_business_manage_insights` also exists). The old `business_*` values were deprecated Jan 27 2025. Deleting media needs `instagram_manage_contents` (added Dec 3 2025).
-- **Revocation:** no revoke endpoint is documented for Instagram Login. The user removes the app in Instagram, and Meta calls your Deauthorize callback. **UNVERIFIED** beyond that.
-- **Redirect URI:** must "exactly match" a URI saved in Business login settings (the dashboard may add a trailing slash), and the same URI must be sent on the token exchange. Docs show only HTTPS examples. **Whether `http://localhost` is accepted is UNVERIFIED.** Plan for an HTTPS redirect, or use the dashboard's **Generate token** for local dev.
-- **Get IG user id:** `GET https://graph.instagram.com/v27.0/me?fields=user_id,username`
+One Facebook login serves Instagram and the Facebook Page (`meta.OAUTH`). The details of the dialog and the token exchange are in [facebook.md](facebook.md#auth).
 
-Sources: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login · https://developers.facebook.com/documentation/instagram-platform/changelog/
+- **Dialog:** `https://www.facebook.com/v27.0/dialog/oauth` with `client_id`, `redirect_uri`, `state`, `response_type=code`, `scope` (comma-separated) and `auth_type=rerequest`, which asks again for a permission the person declined before.
+- **Scopes the chain asks for:**
+
+| Scope | Why |
+|---|---|
+| `pages_show_list` | Find the Page and its token (`GET /me/accounts`) |
+| `pages_read_engagement` | Read the Page's videos back |
+| `pages_manage_posts` | Publish Reels to the Page |
+| `instagram_basic` | Read the linked Instagram account and its media |
+| `instagram_content_publish` | Publish Instagram Reels |
+| `business_management` | Added by Meta to every Page app; needed for Pages held in a business portfolio |
+
+- **PKCE:** not used. It is not documented for the manual flow (**UNVERIFIED**); the code exchange uses the app secret.
+- **Code to token:** `GET https://graph.facebook.com/v27.0/oauth/access_token` with `client_id`, `redirect_uri`, `client_secret`, `code`. Returns a short-lived user token.
+- **Long-lived user token:** the same endpoint with `grant_type=fb_exchange_token`. About 60 days.
+- **Page token and Instagram id:** `GET /me/accounts?fields=id,name,access_token,instagram_business_account`. Each Page comes back with its own `access_token` and, when an Instagram professional account is linked, `instagram_business_account.id`. The chain stores the Page token under that Instagram id, and uses it for every Instagram call. A Page with no linked Instagram account has no `instagram_business_account`: that is the "no Instagram account came back" case.
+- **What was granted:** `GET /me/permissions`. The login dialog lets the person untick any permission.
+- **Lifetime:** a Page token obtained from a long-lived user token has no expiration date. It is invalidated by a password change, a lost Page role or revoked permissions. Meta's access to the person's data lapses 90 days after they connect, and they connect again.
+- **Revocation:** `DELETE /{user-id}/permissions` de-authorizes the app.
+- **Redirect URI:** `http://localhost:8765/callback`; see step 5 above.
+
+Sources: https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow · https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived · https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/get-started
 
 ## Publish a Reel
-Host `https://graph.instagram.com/v27.0`. Permissions: `instagram_business_basic` and `instagram_business_content_publish`.
-1. **Create container:** `POST /{ig-user-id}/media`
-   - Required: `media_type=REELS`, `video_url`.
-   - Optional: `caption`, `share_to_feed` (true means Feed and Reels tabs, false means Reels tab only), `cover_url` (public JPEG; overrides `thumb_offset`), `thumb_offset` (ms, default 0), `audio_name` (renamable once), `collaborators` (≤3 usernames), `location_id`, `user_tags`, `is_ai_generated=true`, `trial_params={"graduation_strategy":"MANUAL"|"SS_PERFORMANCE"}`.
-   - Returns `{"id":"<IG_CONTAINER_ID>"}`.
-2. **Poll:** `GET /{container-id}?fields=status_code,status`
+Host `https://graph.facebook.com/v27.0`. Token: the linked Page's access token, sent as `Authorization: Bearer`. `{ig-user-id}` is the Page's `instagram_business_account.id`.
+
+0. **Check the quota first:** `GET /{ig-user-id}/content_publishing_limit?fields=quota_usage,config`. A full quota is a limit, raised before anything exists.
+1. **Create a resumable container:** `POST /{ig-user-id}/media`
+   - Sent by the chain: `media_type=REELS`, `upload_type=resumable`, `caption`.
+   - Optional, from the target's options: `share_to_feed` (true means Feed and Reels tabs, false means Reels tab only), `thumb_offset` (ms, default 0), `is_ai_generated=true`.
+   - Other optional fields the API accepts and the chain does not send: `cover_url` (public JPEG; overrides `thumb_offset`), `audio_name`, `collaborators` (≤3 usernames), `location_id`, `user_tags`, `trial_params`.
+   - Returns `{"id":"<IG_CONTAINER_ID>"}`. The chain saves it in the checkpoint at once (`phase: created`).
+2. **Upload the file:** `POST https://rupload.facebook.com/ig-api-upload/v27.0/<IG_CONTAINER_ID>`
+   - Headers: `Authorization: OAuth <TOKEN>`, `offset: 0`, `file_size: <bytes>`, with the binary as the body.
+   - For a hosted file the API also accepts a `file_url: <url>` header in place of the body. The chain does not use it.
+   - Whether `ig-api-upload` resumes at an offset is **UNVERIFIED**; a resumed upload starts again from 0. The upload creates nothing, so sending it again changes nothing durable. Checkpoint `phase: uploaded`.
+3. **Poll:** `GET /{container-id}?fields=status_code,status`
    - `status_code` values: `IN_PROGRESS`, `FINISHED` (ready), `ERROR`, `EXPIRED` (not published within 24 h), `PUBLISHED`.
    - On `ERROR`, `status` holds an error subcode.
    - Meta recommends polling "once per minute, for no more than 5 minutes".
    - Container field `copyright_check_status` {`status`, `matches_found`} is also available.
-3. **Publish:** `POST /{ig-user-id}/media_publish?creation_id=<IG_CONTAINER_ID>` returns `{"id":"<IG_MEDIA_ID>"}`.
+4. **Publish:** `POST /{ig-user-id}/media_publish` with `creation_id=<IG_CONTAINER_ID>` returns `{"id":"<IG_MEDIA_ID>"}`. This call runs once and is never retried: a timeout on it is uncertain. The chain saves the media id right after (`phase: published`).
 
-**Hosting:** `video_url` "must be hosted on a publicly accessible server at the time of the attempt". Meta fetches it with cURL, so use a public HTTPS URL that stays up until `FINISHED`.
-
-**Resumable upload is NOT available with Instagram Login.** `upload_type=resumable` is "Only for apps that have implemented Facebook Login for Business" (Facebook Login or Unified Login). For reference, the flow there is: create the container with `upload_type=resumable`, then `POST https://rupload.facebook.com/ig-api-upload/<API_VERSION>/<IG_CONTAINER_ID>`.
-- For a local file, send headers `Authorization: OAuth <TOKEN>`, `offset: 0`, `file_size: <bytes>`, with the binary body.
-- For a hosted file, send `file_url: <url>` in place of the body.
-
-The adapter must therefore stage the file at a public URL (for example a pre-signed object-storage URL).
+A Reel is always public: the API has no visibility field.
 
 Sources: https://developers.facebook.com/documentation/instagram-platform/content-publishing.md · https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media · https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container
 
@@ -58,9 +82,11 @@ Sources: https://developers.facebook.com/documentation/instagram-platform/conten
 Source: https://developers.facebook.com/documentation/instagram-platform/content-publishing.md
 
 ## Read-back
-`GET /{ig-media-id}?fields=id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,timestamp,shortcode,username,like_count,comments_count,is_shared_to_feed,media_audio_type,copyright_check_information`
-- `media_type` is `VIDEO` for a published Reel (`CAROUSEL_ALBUM`/`IMAGE`/`VIDEO`). Use `media_product_type`=`REELS` (values `AD`, `FEED`, `STORY`, `REELS`) to identify it.
-- **Caveat:** the IG Media reference marks `caption` and `media_product_type` as "Available for Instagram API with Facebook Login only". This conflicts with the publishing guide's advice to check `media_product_type`. **UNVERIFIED on graph.instagram.com — test and treat both as optional.**
+The chain reads `GET /{ig-media-id}?fields=id,caption,permalink,timestamp,media_type` and compares the caption with what was approved. Visibility is always public.
+
+Other fields the API offers: `media_product_type`, `media_url`, `thumbnail_url`, `shortcode`, `username`, `like_count`, `comments_count`, `is_shared_to_feed`, `media_audio_type`, `copyright_check_information`.
+- `media_type` is `VIDEO` for a published Reel (`CAROUSEL_ALBUM`/`IMAGE`/`VIDEO`). `media_product_type`=`REELS` (values `AD`, `FEED`, `STORY`, `REELS`) identifies a Reel.
+- The IG Media reference marks `caption` and `media_product_type` as "Available for Instagram API with Facebook Login only", which is the setup the chain uses.
 - `timestamp`: ISO 8601 UTC.
 - `thumbnail_url`: VIDEO only.
 
@@ -68,7 +94,8 @@ Source: https://developers.facebook.com/documentation/instagram-platform/referen
 
 ## List and download own media (back catalog)
 - `GET /{ig-user-id}/media?fields=...&limit=` returns a maximum of "10K of the most recently created media". Stories are excluded (use `/{ig-user-id}/stories`).
-- **Pagination:** the Instagram Login get-started example returns `paging.cursors.before/after`. The reference page also documents time-based `since`/`until` (Unix timestamps). Follow `paging.next` when present (**UNVERIFIED** for IG Login).
+- **Pagination:** `paging.cursors.before/after`. The reference page also documents time-based `since`/`until` (Unix timestamps). The chain follows `paging.cursors.after` and never `paging.next`, whose URL carries the token. Standard cursor paging on this edge is **UNVERIFIED**.
+- The chain keeps the items whose `media_type` is `VIDEO`, and downloads a Reel from its `media_url` (a CDN link: no token goes with it).
 - **`media_url` omitted** (changelog Jul 30 2026; still HTTP 200):
   - "The video contains copyrighted or licensed audio, including audio added from the Instagram audio library, or it has been flagged for a copyright violation." This applies to all video media "even when the app user owns the media".
   - A Reel whose owner turned off downloads: applies "only on endpoints that read other users' media … Reading your own media through `GET /<IG_USER_ID>/media` or `GET /<IG_MEDIA_ID>` is not affected".
@@ -77,10 +104,10 @@ Source: https://developers.facebook.com/documentation/instagram-platform/referen
 - **`copyright_check_information`:** has `status` (`completed`/`error`/`in_progress`/`not_started`) and `matches_found`. When violating, it returns `copyright_matches[]` with mitigation actions (`BLOCK`/`MUTE`).
 - **Resolution of the `media_url` video:** not documented (**UNVERIFIED**). The download URL is a CDN link. Download promptly; expiry is **UNVERIFIED**.
 
-Sources: https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md · https://developers.facebook.com/documentation/instagram-platform/changelog/ · https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started
+Sources: https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md · https://developers.facebook.com/documentation/instagram-platform/changelog/
 
 ## Limits
-- **Publishing:** the content-publishing guide says "100 API-published posts within a 24-hour moving period", enforced on `media_publish`. The same page, the `media_publish` reference and the `content_publishing_limit` sample all say **50**. **Read the live value instead of hardcoding it:** `GET /{ig-user-id}/content_publishing_limit?fields=quota_usage,config&since=<unix ≤24h ago>` returns `{"data":[{"quota_usage":2,"config":{"quota_total":50,"quota_duration":86400}}]}`.
+- **Publishing:** the content-publishing guide says "100 API-published posts within a 24-hour moving period", enforced on `media_publish`. The same page, the `media_publish` reference and the `content_publishing_limit` sample all say **50**. **Read the live value instead of hardcoding it** (the chain does, before each post): `GET /{ig-user-id}/content_publishing_limit?fields=quota_usage,config&since=<unix ≤24h ago>` returns `{"data":[{"quota_usage":2,"config":{"quota_total":50,"quota_duration":86400}}]}`.
 - **Reel video specs:**
   - Container and codecs: MOV or MP4 (no edit lists, moov atom at front). HEVC or H.264, progressive, closed GOP, 4:2:0. 23–60 fps.
   - Size, aspect and bitrate: max 1920 px wide. Aspect 0.01:1–10:1 (9:16 recommended). VBR ≤25 Mbps.
@@ -123,7 +150,7 @@ Format: code/subcode, meaning, then class.
 - 100/2207023: unknown media type.
 - 100/2207040: more than 20 @ tags.
 - 36004/2207010: caption too long.
-- 9004/2207052: `video_url` not fetchable. Fix hosting.
+- 9004/2207052: `video_url` not fetchable. Only for a hosted file, which the chain does not use.
 - -2/2207020: container expired. Create a new one.
 - Graph 506: duplicate post.
 

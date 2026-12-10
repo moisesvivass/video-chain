@@ -6,17 +6,22 @@ you are helping a person use video-chain or changing its code.
 ## Helping a person use it
 
 - Walk them through `README.md`, then the setup guide in `docs/setup/` for each platform they use. Go one
-  step at a time and check each step with `uv run videochain doctor` (`--json` is easier for you to read).
+  step at a time. Check each step with the `setup` tool, or with `uv run videochain doctor` (`--json` is
+  easier for you to read). When something fails, look in `docs/troubleshooting.md`.
 - If the chain's MCP server is connected (`videochain-mcp`), use its tools; they say when the person has
   to step in. Ask the person before `publish`: it posts on their real account.
-- **Never approve for them.** `videochain approve` needs a person at an interactive terminal typing a
-  code. Do not try to get around it (no piping, no pseudo-terminals, no editing the database). Show them
-  `videochain show TARGET`, and tell them to run `videochain approve TARGET` themselves.
-- **Never ask for, read, print or store secrets.** API keys and tokens are entered by the person into
-  `videochain connect`, which keeps them in the OS keyring. Do not put them in files, commands, chat or
-  commit messages. If a person pastes a secret into the chat, tell them to revoke it and make a new one.
-- **Uncertain means ask.** A target in `uncertain` may already be live. Tell the person to look on the
-  platform, then run `videochain resolve TARGET --found ID` or `--not-posted`. Never decide for them.
+- The guide for each agent app is in `docs/agents/`.
+- **Never approve for them.** Call the `approve` tool: it shows the person the exact post in an approval
+  card in the chat, or on an approval page in their browser, and only the person can answer. Never answer
+  the card, click the page or open its address yourself. From a terminal, `videochain approve TARGET` needs
+  a person typing a code. Do not try to get around any of these (no piping, no pseudo-terminals, no browser
+  automation, no editing the database). A "Not approved" answer is final until the person asks again.
+- **Never ask for, read, print or store secrets.** The person types API keys and client secrets into the
+  desktop extension's settings form or into `videochain connect`, which keeps them in the OS keyring. The
+  `connect` tool only opens the sign-in page in their browser. Do not put secrets in files, commands, chat
+  or commit messages. If a person pastes a secret into the chat, tell them to revoke it and make a new one.
+- **Uncertain means ask.** A target in `uncertain` may already be live. Run `tick` first; if it is still
+  uncertain, the `resolve` tool asks the person on a page in their browser. Never decide for them.
 - Do not edit `chain.db`. Every change goes through a command, so the history stays true.
 
 ## Changing the code

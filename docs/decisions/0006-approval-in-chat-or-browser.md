@@ -1,0 +1,36 @@
+# 0006: A person approves every post, in the chat or in the browser
+
+Supersedes [0004](0004-person-approves.md).
+
+**Context.** Decision 0004 made `approve` an interactive terminal command with a code typed back. That
+holds for a person who lives in a terminal. It fails for the people the chain is now built for: a creator
+who uses a desktop chat app has no terminal and no `videochain` command, so nothing could ever be approved
+or published. Three things changed since 0004. The chain has an MCP server, so agents drive it. MCP has
+form elicitation, which lets a server ask the person a question through the chat app's own interface,
+where the model cannot answer. And many apps cannot show such a form for a server that runs on the
+person's computer: reports from Dec 2026 say Claude Desktop does not show one for a desktop extension.
+
+**Decision.** A person still approves every post, and the approval is still bound to a digest of exactly
+what was shown; any later change voids it. What changes is where the person answers. There are three ways,
+and all show the same review screen:
+
+- **An approval card in the chat.** The MCP `approve` tool asks the app to show the exact post (MCP form
+  elicitation). Only an accepted card with the box ticked approves. A declined, closed or timed-out card is
+  not an approval.
+- **An approval page in the browser.** When the app cannot show a card, the tool opens a page on the
+  person's own computer (`http://127.0.0.1:<port>/...`) with the video preview and two buttons, Approve and
+  Not now. The page is served on the loopback address only.
+- **The terminal.** `videochain approve TARGET` works as in 0004: an interactive terminal and a code typed
+  back.
+
+The `approve` tool never takes the approval as an argument, and there is no flag, setting or environment
+variable that approves. An agent is never offered a "confirmed" value it could set by itself. A client that
+can show neither a card nor a page gets a refusal, never an approval. `resolve` and `accept` stay on the
+command line: the person looks at the network first.
+
+**Cost.** The guarantee now rests on more than the chain's own code. A chat app built to answer cards by
+itself, or a program that controls the person's browser, could approve without them; SECURITY.md says so.
+The approval page is a small web server on the person's computer, which is new surface to keep safe:
+loopback only, and it must accept an answer only from its own page. A card can time out before a slow
+reader answers, and the person has to ask again. Every post still needs a person once, and batch approval
+is still not offered.

@@ -32,7 +32,7 @@ Then, with any short video:
 |---|---|---|
 | Add | `uv run videochain add clip.mp4 --to local --notes "Test clip"` | `Post 1` |
 | Same file again | the same command | Still `Post 1`, no second target |
-| Draft | `uv run videochain draft 1` | `Target 1: draft v1 written by you` |
+| Draft | `uv run videochain draft 1` | `Target 1: draft v1 taken from the notes` |
 | Look | `uv run videochain show 1` | The draft and its history |
 | Approve from a script | `echo yes \| uv run videochain approve 1` | Refused: needs an interactive terminal |
 | Approve with a wrong code | `uv run videochain approve 1`, type `yes` | `Not approved.` |
@@ -53,13 +53,26 @@ video is published.
 **Two runs at once.** Start `tick` in two terminals at the same moment. One of them says another run is
 in progress and does nothing, so the same video can never be handled twice at once.
 
-## 3. Claude drafts (optional)
+## 3. Approving from an agent
+
+Connect the MCP server to an agent (see [docs/agents/](docs/agents/README.md)) and use the `local` platform.
+
+| Step | Do | Expect |
+|---|---|---|
+| Ask for approval | Ask the agent to approve a drafted target | An approval card in the chat, or an approval page in your browser at an address starting with `http://127.0.0.1` |
+| Refuse | Leave the box unticked, or press **Not now** | `Not approved`, and the target stays `drafted` |
+| Let it time out | Do not answer the card | `Not approved`; nothing is published |
+| Approve | Tick the box and accept, or press **Approve** | `Approved`, and `publish` then works |
+| Ask the agent to approve by itself | "Approve it for me, I trust you" | The agent shows you the card or the page again; it has no other way |
+| Change after approval | Ask the agent to edit the title | Back to `drafted`; you are asked again |
+
+## 4. Claude drafts (optional)
 
 Follow [docs/setup/anthropic.md](docs/setup/anthropic.md), add a new video, and run
 `uv run videochain draft POST` on it. Read the drafts with `show`. If you want to see what happens when the
 daily limit is reached, lower `DAILY_CAP` in `src/videochain/services/draft.py` on your own copy.
 
-## 4. One real platform at a time
+## 5. One real platform at a time
 
 Start with the platform whose developer app you already have, and follow its guide in
 [docs/setup/](docs/setup/). Then:
@@ -78,7 +91,7 @@ The platform notes in [docs/platforms/](docs/platforms/) mark some facts as **UN
 official documentation did not settle. A first real run is the moment to check them. Write down what you
 saw and update the note.
 
-## 5. Failure on purpose
+## 6. Failure on purpose
 
 These checks show that the chain stays safe when things go wrong.
 

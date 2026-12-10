@@ -44,20 +44,46 @@ a title or tags are listed as not sent. A title, tag or option with a line break
 is refused, so whoever writes the draft cannot fake a line on the screen. Anything shown that came from a
 network, such as an error, has its control characters written out instead of obeyed.
 
-`approve` needs an interactive terminal and a code typed by hand. That stops scripts and coding agents from
-approving by accident, or because some text they read told them to. It is a strong speed bump, not a lock: a
-program that controls your terminal could still type the code. Keep that in mind if you let an agent run
-commands on your computer unattended.
+There are three ways to approve, and each one takes the answer from a person
+([decision 0006](docs/decisions/0006-approval-in-chat-or-browser.md)).
 
-Through the MCP server (`videochain-mcp`), the `approve` tool does not approve anything by itself. It asks
-the chat app to show the person an approval card (MCP form elicitation) with exactly what the review screen
-shows, plus the start of the approval fingerprint. The answer comes from the person, through the app's own
-interface, and the AI model cannot give it. Only an accepted card with the box ticked approves, and only for
-the exact post on that card: if the target changes before the answer, the card changes and the person is
-asked again. A chat app that cannot show cards gets a refusal, never an approval.
+**In a terminal.** `videochain approve` needs an interactive terminal and a code typed by hand. That stops
+scripts and coding agents from approving by accident, or because some text they read told them to. It is a
+strong speed bump, not a lock: a program that controls your terminal could still type the code. Keep that in
+mind if you let an agent run commands on your computer unattended.
 
-This rests on the chat app keeping that promise. A client built to answer cards on its own could approve
-without you. Use the extension in chat apps you trust, as you would with any app that can post for you.
+**On an approval card in the chat.** Through the MCP server (`videochain-mcp`), the `approve` tool does not
+approve anything by itself. It asks the chat app to show the person an approval card (MCP form elicitation)
+with exactly what the review screen shows, plus the start of the approval fingerprint. The answer comes from
+the person, through the app's own interface, and the AI model cannot give it. Only an accepted card with the
+box ticked approves, and only for the exact post on that card: if the target changes before the answer, the
+card changes and the person is asked again. A card that closes unanswered is not an approval.
+
+**On an approval page in the browser.** When the chat app cannot show a card, the `approve` tool opens a
+page in the person's browser on this computer (`http://127.0.0.1:<port>/...`). It shows the video and the
+same review screen, with two buttons: Approve and Not now. The page is served only on the loopback address,
+so it cannot be reached from the network. Rules 1 and 2 under "Where it is going" apply to it. The tool
+never accepts an approval as an argument, so the model has no value it could send in place of the person's
+click.
+
+All three rest on the person being the one who answers. A chat app built to answer cards on its own, or a
+program that controls your browser or your terminal, could approve without you. Use video-chain with chat
+apps and agents you trust, as you would with any app that can post for you, and do not let an agent drive
+your browser while an approval is open.
+
+## Agents that connect over the network (HTTP mode)
+
+By default the MCP server talks only to the app that started it, on this computer. `videochain-mcp --http`
+also serves it over HTTP on `127.0.0.1`, for agents that cannot start a local program. Every request must
+carry an agent key that you make with `videochain agents add NAME`: one key per agent, each revocable alone
+with `videochain agents revoke NAME`, and stored only as a SHA-256 fingerprint. Treat a key like a password:
+anyone who holds it can add, draft and publish what you have approved. Each key is rate limited, and every
+request is written to `agent-audit.log` without keys or content.
+
+A cloud agent can reach it only if you open a tunnel from the internet to that port yourself. That is your
+decision, and it widens who can reach the server. Close the tunnel when you are done. The approval still
+happens on your own computer, and no key can approve a post. The guide is
+[docs/agents/http-mode.md](docs/agents/http-mode.md).
 
 Client IDs and secrets entered in a desktop app's extension settings reach the server as environment
 variables. They never pass through the chat. A secret is moved into the OS keyring the first time the
@@ -92,13 +118,16 @@ repository itself is guarded:
    a specific commit, and Dependabot proposes updates as pull requests that go through the same checks.
 3. The chain never updates itself and never sends usage data anywhere.
 
-Tagged releases with a changelog are planned. Once they exist, installing a release is safer than
-installing whatever is on `main` that day.
+Changes reach people as tagged releases with a [changelog](CHANGELOG.md). The desktop extension is the
+file `video-chain.mcpb` attached to each release. Install a release instead of whatever is on `main` that
+day, and download the extension only from this repository's
+[releases page](https://github.com/moisesvivass/video-chain/releases).
 
 ## Where it is going
 
 The roadmap keeps open a small app with screens, served from your own computer on top of the same engine,
-if people ask for it. If it is built, it will follow these rules before it ships:
+if people ask for it. The approval page is the first such screen. Anything served to your browser follows
+these rules before it ships:
 
 1. It will be reachable only from your own computer (`127.0.0.1`), never from your network.
 2. It will check that each request really comes from its own page, not from another website open in your
@@ -116,7 +145,14 @@ per person and per address, and a way to delete your data.
 
 ## Reporting a problem
 
-If you find a security problem, report it privately to the author through GitHub, and do not open a public
-issue for it. Once the repository is public, GitHub's private reporting will be turned on: the
-**Security** tab, then **Report a vulnerability**. Never include tokens, keys or links to private videos in
-a report.
+If you find a security problem, report it privately, and do not open a public issue or pull request for it.
+This repository is public, so anything written in an issue is visible to everyone.
+
+Use GitHub's private vulnerability reporting: on the
+[repository page](https://github.com/moisesvivass/video-chain), open the **Security** tab, then press
+**Report a vulnerability**. Only the maintainer sees the report. If that button is not shown, contact the
+author through [their GitHub profile](https://github.com/moisesvivass) and say only that you have a security
+report, with no details, until a private channel is agreed.
+
+Say what you found, how to reproduce it, and which version or commit you used. Never include tokens, keys or
+links to private videos in a report.

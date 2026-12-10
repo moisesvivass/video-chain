@@ -12,7 +12,8 @@ A video goes through five steps:
 1. **Add.** The chain reads the file with ffprobe and creates one target for each platform the person chose.
 2. **Draft.** Each target gets a draft, written by an AI writer or taken from the person's notes. Every edit
    is stored as a new version, never written over the old one.
-3. **Approve.** A person, at an interactive terminal, approves each target.
+3. **Approve.** A person approves each target: on an approval card in the chat, on the approval page in
+   their browser, or at an interactive terminal. Nothing else can approve (rule 4).
 4. **Publish.** The gate checks that the approval is still current and that no upload is already open,
    then hands the target to the platform's adapter.
 5. **Verify.** The chain reads the post back from the platform and compares it with what was approved.
@@ -32,11 +33,11 @@ Each layer imports only from the layers above it in this list. A test checks thi
 | `videochain.auth` | Secret storage (OS keyring) and the OAuth loopback flow; implements `TokenProvider` | Keyring, network |
 | `videochain.platforms` | One adapter per platform implementing `Platform`; shared HTTP helpers in `_http.py`. Adapters get tokens, the clock and the HTTP client injected; they never import `auth` or `store` | Network |
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |
-| `videochain.services` | One module per use case: add, draft, approve, publish, verify, tick, catalog, doctor, resolve. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
+| `videochain.services` | One module per use case: add, draft, edit, approve, publish, verify, tick, catalog, connect, plus the shared `context`. `resolve` is a function in `services.publish`, and `doctor` lives in `frontend`. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
 | `videochain.config` | The settings file: parsing, validation, the template. Refuses a settings file that holds a secret, and a settings folder git would track | Disk |
-| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on | Via the layers above |
+| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on, the `doctor` checks, and setting up from a chat (`onboard`) | Via the layers above |
 | `videochain.cli` | Argument parsing and printing only; each command calls one function of `frontend` | Terminal |
-| `videochain.mcp` | The MCP server (`videochain-mcp`): tools for an agent over the same `frontend` calls. It never imports `cli`. Approving, `resolve` and `accept` are not tools | stdio |
+| `videochain.mcp` | The MCP server (`videochain-mcp`): tools for an agent over the same `frontend` calls. It never imports `cli`. `approve` is a tool that puts the post in front of the person and takes only the person's answer. `resolve` and `accept` are not tools | stdio, or HTTP on `127.0.0.1` with `--http` |
 
 ## Target states
 
@@ -104,9 +105,18 @@ These live in code and are tested. They are not instructions to a model.
    sound decision. The gate recomputes it before publishing and refuses if it changed. Publish and resume
    also re-hash the file on disk: a file changed or missing is refused before an upload, and is uncertain
    during one.
-4. **Approving needs a person.** `approve` refuses without an interactive terminal and asks for a short
-   code typed back. There is no flag or environment variable that bypasses it. Coding agents are told
-   never to approve (AGENTS.md); the code makes it hard, not impossible, and SECURITY.md says so.
+4. **Approving needs a person.** There are three ways to approve, and each takes its answer from a person,
+   never from the model or from a tool argument (decision 0006):
+   - The command `videochain approve` refuses without an interactive terminal and asks for a short code
+     typed back.
+   - The MCP `approve` tool asks the chat app to show an approval card (MCP form elicitation). The answer
+     comes back through the app's own interface.
+   - When the app cannot show a card, the tool opens an approval page in the person's browser, served on
+     `127.0.0.1`, with Approve and Not now buttons.
+
+   Every way shows the same review screen and approves the digest of exactly what was shown (rule 3).
+   There is no flag or environment variable that bypasses it. Coding agents are told never to approve
+   (AGENTS.md); the code makes it hard, not impossible, and SECURITY.md says so.
 5. **Five error kinds, each with one handling.**
    - `transient`: retry with backoff, only on calls marked idempotent.
    - `limit`: pause until the reset time.
@@ -156,6 +166,10 @@ is a reference (titles, dates) and the file comes from the masters folder.
 
 ## What the AI does
 
-One Claude call per video writes a draft for each target from a few frames, the file name, an optional
-transcript and the person's notes. The output is validated against a schema; anything that fails
-validation is an error, never guessed at. The AI returns data only. It has no access to the publisher.
+The built-in Claude writer is optional. One Claude call per video writes a draft for each target from the
+person's notes, the video's length and shape, and four still frames. Nothing else is sent: no file name and
+no transcript. The output is validated against a schema; anything that fails validation is an error, never
+guessed at. The AI returns data only. It has no access to the publisher.
+
+An agent that drives the chain over MCP can write the drafts itself with the `edit` tool. Its text goes
+through the same limits and the same review screen, and a person still approves it.
