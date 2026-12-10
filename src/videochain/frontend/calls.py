@@ -16,7 +16,7 @@ from ..services.add import add
 from ..services.context import Context
 from ..services.draft import draft
 from ..services.edit import cancel, edit, retry
-from ..services.tick import publish_step
+from ..services.tick import publish_step, tick
 from ..store.lock import runner_lock
 from ..store.records import TargetRecord
 from .show import InputError, draft_lines, options_line, parse_option, parse_when, shown, table, when
@@ -33,12 +33,18 @@ def as_command(name: str, arg: str = "") -> str:
 
 # What to do next, by the state `publish` left the target in.
 NEXT: dict[State, Callable[[Say, str], str]] = {
-    State.PUBLISHED: lambda say, t: f"It is live; {say('tick', '')} will read it back to check it matches.",
+    State.PUBLISHED: lambda say, t: f"It is live; {say('tick', '')} reads it back to check it matches.",
     State.PROCESSING: lambda say, t: f"The platform is still processing it: {say('publish', t)} again in a minute.",
     State.QUEUED: lambda say, t: f"It goes out at its time when {say('tick', '')} runs.",
     State.PAUSED: lambda say, t: f"It continues on its own when {say('tick', '')} runs after the pause.",
-    State.UNCERTAIN: lambda say, t: f"Check the platform, then settle it with {say('resolve', t)}.",
-    State.MISMATCH: lambda say, t: f"The post differs from what was approved: see {say('show', t)}.",
+    State.UNCERTAIN: lambda say, t: (
+        f"It may or may not be live: {say('tick', '')} looks for it, and if it still cannot tell, "
+        f"{say('resolve', t)} asks the person."
+    ),
+    State.MISMATCH: lambda say, t: (
+        f"The post differs from what was approved: see {say('show', t)}; the person can keep it with "
+        f"{say('accept', t)}."
+    ),
     State.FAILED: lambda say, t: f"Fix what the message says, then {say('retry', t)} and approve it again.",
 }
 
@@ -258,3 +264,19 @@ def event_note(detail: Mapping[str, Any]) -> str:
             f"checked {', '.join(checked)}" if checked else "checked nothing: the platform does not show this post back"
         )
     return ""
+
+
+def tick_text(settings: Settings, ctx: Context) -> str:
+    """Do everything that is due (scheduled posts whose time came, pauses that ended, read-backs, uncertain
+    posts to look for), and say what changed."""
+    lines = tick(ctx, settings.lock_path)
+    if not lines:
+        return "Nothing to do."
+    rows = [(ln.target_id, ln.before.value, _now(ctx, ln.target_id, ln.after), ln.note) for ln in lines]
+    return table(("target", "was", "now", "note"), rows)
+
+
+def _now(ctx: Context, target_id: int, after: State | None) -> str:
+    if after is None:
+        return "-"
+    return state_label(ctx, ctx.targets.get(target_id)) if after is State.VERIFIED else after.value

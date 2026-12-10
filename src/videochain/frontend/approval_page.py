@@ -1,4 +1,6 @@
 """The approval page: the person approves a target in their own browser, with the video in front of them.
+The same pages ask the person the other questions only they can answer (is the post on the network? keep a
+post that came out different?), so nothing needs a terminal.
 
 For chat apps and agents that cannot show an approval card. The page is served on this computer only
 (127.0.0.1), at an address with a random one-time code that the agent never sees: the server opens the
@@ -31,12 +33,29 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 EXPIRES_AFTER = 15 * 60  # seconds an unanswered page stays valid
-MAX_FORM = 1024  # bytes: the form holds two short fields
+MAX_FORM = 2048  # bytes: the form holds a choice, the digest and at most one short line of text
+MAX_TEXT = 300
 _CHUNK = 1 << 16
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)$")
 
 Decide = Callable[[int, str], str]
 """Approve target N for digest D, and return a sentence for the person. Raises on a refusal."""
+
+DECLINE = "decline"  # the choice every question has: change nothing
+
+
+@dataclass(frozen=True)
+class Question:
+    """One question for the person. `answer(choice, text)` acts on any choice but DECLINE and returns a
+    sentence for them; it raises on a refusal."""
+
+    title: str
+    lead: str
+    choices: tuple[tuple[str, str], ...]  # (value, button label); the first is the main one
+    answer: Callable[[str, str], str]
+    done_title: str = "Done"
+    field: str | None = None  # the label of an optional one-line text box
+    note: str = ""
 
 
 @dataclass
@@ -46,7 +65,8 @@ class Pending:
     lines: list[str]
     video: Path
     expires: float
-    outcome: str | None = None  # "approved", "declined", or the refusal shown to the person
+    question: Question
+    outcome: str | None = None  # the choice made, "declined", or the refusal shown to the person
     done: threading.Event = field(default_factory=threading.Event)
 
 
@@ -66,9 +86,23 @@ class ApprovalPages:
         return f"http://127.0.0.1:{self._server.server_address[1]}"
 
     def open(self, target: int, digest: str, lines: list[str], video: Path) -> str:
-        """Register a page for exactly this review and return its address. Any earlier page for the same
-        target is withdrawn, so only the newest review can be approved."""
+        """Register an approval page for exactly this review and return its address. Any earlier page for
+        the same target is withdrawn, so only the newest review can be approved."""
+        question = Question(
+            title="Approve this post?",
+            lead="This is exactly what will be published. Nothing goes out until you approve it here.",
+            choices=(("approve", "Approve and allow publishing"), (DECLINE, "Not now")),
+            answer=lambda choice, text: self._decide(target, digest),
+            done_title="Approved",
+            note=f"Approval code {digest[:12]}. If anything changes before it goes out, this approval is "
+            "cancelled and you are asked again.",
+        )
+        return self.ask(target, lines, video, question, digest)
+
+    def ask(self, target: int, lines: list[str], video: Path, question: Question, digest: str = "") -> str:
+        """Register a page that asks the person `question` about a target, and return its address."""
         self._start()
+        digest = digest or secrets.token_hex(16)
         code = secrets.token_urlsafe(32)
         with self._lock:
             self._drop_expired()
@@ -77,7 +111,7 @@ class ApprovalPages:
                     pending.outcome = "replaced by a newer page"
                     pending.done.set()
                     del self._pending[old]
-            self._pending[code] = Pending(target, digest, lines, video, self._clock() + EXPIRES_AFTER)
+            self._pending[code] = Pending(target, digest, lines, video, self._clock() + EXPIRES_AFTER, question)
         return f"{self.origin}/approve/{code}"
 
     def wait(self, url: str, timeout: float) -> str | None:
@@ -124,30 +158,31 @@ class ApprovalPages:
             pending = self._pending.get(code)
             return pending if pending is not None and pending.outcome is None else None
 
-    def _settle(self, code: str, digest: str, approve: bool) -> tuple[bool, str]:
-        """Decide the page once. Returns (approved, sentence for the person)."""
+    def _settle(self, code: str, digest: str, choice: str, text: str = "") -> tuple[str, str]:
+        """Decide the page once. Returns (page title, sentence for the person)."""
         with self._lock:
             self._drop_expired()
             pending = self._pending.pop(code, None)
+        no = "Not approved" if pending is None or pending.question.done_title == "Approved" else "Nothing changed"
         if pending is None or pending.outcome is not None:
-            return False, "This page was already used or has expired. Nothing changed."
+            return no, "This page was already used or has expired. Nothing changed."
         if not secrets.compare_digest(digest, pending.digest):
             pending.outcome = "the page did not match the review"
             pending.done.set()
-            return False, "This page does not match the current review. Nothing was approved."
-        if not approve:
+            return no, "This page does not match the current review. Nothing was approved."
+        if choice == DECLINE:
             pending.outcome = "declined"
             pending.done.set()
-            return False, "Not approved. Nothing was published. You can close this tab."
+            return no, "Nothing changed, and nothing was published. You can close this tab."
         try:
-            said = self._decide(pending.target, pending.digest)
+            said = pending.question.answer(choice, text)
         except Exception as err:  # a refusal from the chain, shown to the person in plain words
             pending.outcome = f"refused: {err}"
             pending.done.set()
-            return False, f"Not approved: {err}"
-        pending.outcome = "approved"
+            return no, f"{no}: {err}"
+        pending.outcome = choice
         pending.done.set()
-        return True, said
+        return pending.question.done_title, said
 
 
 def _security_headers(nonce: str) -> dict[str, str]:
@@ -211,14 +246,16 @@ class _Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != self.owner.origin:
             self._page(HTTPStatus.FORBIDDEN, "This approval must come from its own page.", [])
             return
-        form = parse_qs(body.decode("ascii", "replace"))
+        form = parse_qs(body.decode("utf-8", "replace"))
         decision = form.get("decision", [""])[0]
         digest = form.get("digest", [""])[0]
-        if decision not in ("approve", "decline"):
+        text = form.get("text", [""])[0].strip()[:MAX_TEXT]
+        pending = self.owner._take(parts[1])
+        allowed = {value for value, _ in pending.question.choices} if pending is not None else {"approve", DECLINE}
+        if decision not in allowed:
             self._page(HTTPStatus.BAD_REQUEST, "That request was not an approval.", [])
             return
-        approved, said = self.owner._settle(parts[1], digest, decision == "approve")
-        title = "Approved" if approved else "Not approved"
+        title, said = self.owner._settle(parts[1], digest, decision, text)
         self._page(HTTPStatus.OK, title, [said, "You can close this tab and go back to the chat."])
 
     def _host_ok(self) -> bool:
@@ -253,19 +290,28 @@ class _Handler(BaseHTTPRequestHandler):
             video = f'<video src="/approve/{html.escape(code)}/video" controls playsinline preload="metadata"></video>'
         facts = "\n".join(html.escape(line) for line in pending.lines)
         digest = html.escape(pending.digest)
+        question = pending.question
+        box = ""
+        if question.field:
+            box = (
+                f"<label class=field>{html.escape(question.field)}"
+                f'<input type="text" name="text" maxlength="{MAX_TEXT}" autocomplete="off"></label>'
+            )
+        buttons = "".join(
+            f'<button name="decision" value="{html.escape(value)}" class={"yes" if i == 0 else "no"}>'
+            f"{html.escape(label)}</button>"
+            for i, (value, label) in enumerate(question.choices)
+        )
+        note = f"<p class=small>{html.escape(question.note)}</p>" if question.note else ""
         body = (
-            "<h1>Approve this post?</h1>"
-            "<p class=lead>This is exactly what will be published. Nothing goes out until you approve it here.</p>"
+            f"<h1>{html.escape(question.title)}</h1>"
+            f"<p class=lead>{html.escape(question.lead)}</p>"
             f"{video}<pre>{facts}</pre>"
             f'<form method="post" action="/approve/{html.escape(code)}">'
-            f'<input type="hidden" name="digest" value="{digest}">'
-            '<button name="decision" value="approve" class=yes>Approve and allow publishing</button>'
-            '<button name="decision" value="decline" class=no>Not now</button>'
-            "</form>"
-            f"<p class=small>Approval code {html.escape(pending.digest[:12])}. If anything changes before it goes "
-            "out, this approval is cancelled and you are asked again.</p>"
+            f'<input type="hidden" name="digest" value="{digest}">{box}{buttons}'
+            f"</form>{note}"
         )
-        document = _DOCUMENT.format(nonce=nonce, title="Approve this post?", body=body)
+        document = _DOCUMENT.format(nonce=nonce, title=html.escape(question.title), body=body)
         self._send(HTTPStatus.OK, document.encode("utf-8"), "text/html; charset=utf-8", nonce, {})
 
     def _video(self, path: Path) -> None:
@@ -333,6 +379,9 @@ button {{ font: inherit; font-weight: 600; padding: 12px 20px; border-radius: 10
 button.yes {{ background: var(--go); border-color: var(--go); color: var(--go-ink); }}
 button:focus-visible {{ outline: 3px solid var(--go); outline-offset: 2px; }}
 .small {{ color: var(--muted); font-size: 14px; }}
+label.field {{ display: flex; flex-direction: column; gap: 6px; width: 100%; font-weight: 600; }}
+input[type=text] {{ font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--paper); color: var(--ink); }}
 </style></head>
 <body><main>{body}</main></body></html>
 """
