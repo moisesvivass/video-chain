@@ -46,6 +46,22 @@ def approval_expires(approved_at: datetime, publish_at: datetime | None) -> date
     return max(end, publish_at + LATE_GRACE) if publish_at is not None else end
 
 
+ALREADY_OUT = frozenset({State.PUBLISHED, State.VERIFIED, State.MISMATCH})
+
+
+def _why_not(state: State) -> str:
+    """Why a target in this state cannot start an upload, and what would change that."""
+    if state in ALREADY_OUT:
+        return "it is already published, and a target is never uploaded twice"
+    if state is State.CANCELLED:
+        return "it was cancelled, so it will never be published"
+    if state is State.FAILED:
+        return "it failed: fix the cause, retry it, and approve it again"
+    if state in (State.NEW, State.DRAFTED):
+        return f"it is {state.value} and not approved yet: the person approves it first"
+    return f"it is {state.value}: an upload is already under way"
+
+
 def decide(
     *,
     state: State,
@@ -62,7 +78,7 @@ def decide(
     `due_at` is when the chain itself must start the upload: the scheduled time on a platform that cannot
     schedule, None otherwise (publish now, or let the platform hold it)."""
     if state not in (State.APPROVED, State.QUEUED):
-        return Refuse(f"the target is {state.value}, not approved")
+        return Refuse(_why_not(state))
     if approved_digest is None:
         return Refuse("nobody approved this target")
     if approved_digest != current_digest:

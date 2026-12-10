@@ -93,7 +93,7 @@ def test_advance_takes_one_target_through_the_same_steps_as_tick(ctx: Context, f
 def test_advance_refuses_a_target_that_is_not_approved(ctx: Context, video: Path) -> None:
     target_id = new_target(ctx, video)
     ctx.targets.write_draft(target_id, text="A caption", title="A title", tags=(), author="person", now=ctx.clock.now())
-    with pytest.raises(Refused, match="not approved"):
+    with pytest.raises(Refused, match="not approved yet"):
         advance(ctx, target_id)
 
 

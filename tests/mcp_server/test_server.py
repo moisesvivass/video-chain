@@ -173,3 +173,16 @@ def test_an_agent_cancels_when_the_person_changes_their_mind(home: Path, clip: P
     assert not cancelled.is_error and "will not be published" in text(cancelled)
     refused = call(home, "cancel", target=1)
     assert refused.is_error and "only a target not yet sent" in text(refused)
+
+
+def test_publishing_again_says_where_the_post_is_and_uploads_nothing(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 0
+    assert not call(home, "publish", target=1).is_error
+    again = call(home, "publish", target=1)
+    assert not again.is_error  # asking twice is safe, not a failure
+    assert "already published" in text(again) and "Nothing was uploaded again" in text(again)

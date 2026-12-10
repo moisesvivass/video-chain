@@ -78,7 +78,7 @@ def test_an_edit_after_approval_needs_a_new_approval(
     assert run(home, "edit", "1", "--title", "Another title") == 0
     capsys.readouterr()
     assert run(home, "publish", "1") == 1
-    assert "not approved" in capsys.readouterr().err
+    assert "not approved yet" in capsys.readouterr().err
 
 
 def test_options_are_shown_on_show_and_on_the_review_screen(
