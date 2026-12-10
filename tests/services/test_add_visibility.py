@@ -11,7 +11,7 @@ from tests.fake_platform import FakePlatform
 from videochain.domain.models import Sound, Visibility
 from videochain.services.add import add
 from videochain.services.context import Context, Refused
-from videochain.services.edit import edit
+from videochain.services.edit import cancel, edit
 
 
 def added(ctx: Context, clip: Path, tmp_path: Path, visibility: Visibility | None) -> Visibility:
@@ -64,3 +64,27 @@ def test_edit_refuses_a_visibility_the_platform_lacks_before_writing(
     with pytest.raises(Refused, match="fake: private is not available here"):
         edit(ctx, target.id, visibility=Visibility.PRIVATE)
     assert ctx.targets.get(target.id).visibility is Visibility.PUBLIC
+
+
+def test_the_same_file_added_again_with_the_same_settings_changes_nothing(
+    ctx: Context, clip: Path, tmp_path: Path
+) -> None:
+    first = add(ctx, clip, {"fake": "acct"}, notes="", visibility=None, sound=Sound.KEEP, work_dir=tmp_path)
+    again = add(ctx, clip, {"fake": "acct"}, notes="", visibility=None, sound=Sound.KEEP, work_dir=tmp_path)
+    assert again.id == first.id and len(ctx.targets.for_post(first.id)) == 1
+
+
+def test_the_same_file_added_again_with_another_visibility_is_refused_not_ignored(
+    ctx: Context, clip: Path, tmp_path: Path
+) -> None:
+    add(ctx, clip, {"fake": "acct"}, notes="", visibility=Visibility.PRIVATE, sound=Sound.KEEP, work_dir=tmp_path)
+    with pytest.raises(Refused, match="already goes to fake as target 1, with a different visibility"):
+        add(ctx, clip, {"fake": "acct"}, notes="", visibility=Visibility.PUBLIC, sound=Sound.KEEP, work_dir=tmp_path)
+    assert ctx.targets.get(1).visibility is Visibility.PRIVATE
+
+
+def test_a_finished_target_is_not_sent_to_edit(ctx: Context, clip: Path, tmp_path: Path) -> None:
+    add(ctx, clip, {"fake": "acct"}, notes="", visibility=Visibility.PRIVATE, sound=Sound.KEEP, work_dir=tmp_path)
+    cancel(ctx, 1)
+    with pytest.raises(Refused, match="it is cancelled, so it can no longer change"):
+        add(ctx, clip, {"fake": "acct"}, notes="", visibility=Visibility.PUBLIC, sound=Sound.KEEP, work_dir=tmp_path)
