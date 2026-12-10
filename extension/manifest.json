@@ -60,8 +60,7 @@
       "type": "directory",
       "title": "video-chain folder",
       "description": "Where video-chain keeps its settings and the list of your posts. Not inside a git repository.",
-      "default": "${HOME}/video-chain",
-      "required": true
+      "default": "${HOME}/video-chain"
     },
     "timezone": {
       "type": "string",

@@ -54,6 +54,22 @@ def test_the_manifest_starts_the_server_without_developer_tools() -> None:
     ]
 
 
+def test_the_extension_turns_on_without_filling_in_the_form() -> None:
+    """Claude Desktop leaves an extension off after installing it while a required field was never saved, even
+    one with a default (seen live on Dec 10 2026)."""
+    assert [key for key, field in MANIFEST["user_config"].items() if field.get("required")] == []
+
+
+@pytest.mark.parametrize("given", ["", " ", "${user_config.home}", "${HOME}/video-chain"])
+def test_an_unsaved_folder_is_the_forms_default(given: str, tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("extension_server", ROOT / "extension" / "server.py")
+    assert spec is not None and spec.loader is not None
+    entry = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(entry)
+    assert entry.arguments(["--home", given], tmp_path) == ["--home", str(tmp_path / "video-chain")]
+    assert entry.arguments(["--home", "D:/posts"], tmp_path) == ["--home", "D:/posts"]
+
+
 def test_the_settings_form_keeps_the_names_the_code_reads() -> None:
     """The form's keys and the environment names are a contract with `frontend/onboard.py` and with installs
     that already hold values under these keys."""
