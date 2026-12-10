@@ -54,6 +54,18 @@ def hidden_characters(title: str, text: str, tags: Iterable[str], options: Mappi
     ]
 
 
+YES_NO = {"true": True, "false": False}
+
+
+def not_yes_no(options: Mapping[str, str], keys: Iterable[str]) -> list[Problem]:
+    """Options that must be `true` or `false` and are something else."""
+    return [
+        Problem(key, f"must be true or false, not {options[key]!r}")
+        for key in keys
+        if key in options and options[key] not in YES_NO
+    ]
+
+
 def most_private(caps: Capabilities) -> Visibility:
     """The most private visibility the platform offers: what a post gets when the person does not choose.
     Relies on `Visibility` being declared from most to least public."""

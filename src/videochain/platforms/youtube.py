@@ -35,6 +35,7 @@ from ..domain.models import (
 )
 from ..domain.oauth import OAuthSpec
 from ..domain.ports import TokenProvider
+from ..domain.rules import YES_NO, not_yes_no
 from ._http import Api, bearer, json_body, read_range, reason_of, retry_after, video_content_type
 
 OAUTH = OAuthSpec(
@@ -58,7 +59,6 @@ SESSION_EXPIRED = "the upload session expired"
 
 _LIMIT_REASONS = {"quotaExceeded", "uploadLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 _INVALID_REASONS = {"forbiddenPrivacySetting", "forbiddenLicenseSetting", "notImplemented"}
-_BOOL = {"true": True, "false": False}
 _BOOL_OPTIONS = ("made_for_kids", "synthetic_media", "paid_placement", "notify_subscribers")
 _DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
 
@@ -196,9 +196,7 @@ class YouTubePlatform:
             out.append(Problem("publish_at", "a scheduled YouTube video goes public at its time: choose public"))
         if not options.get("category_id", "22").isdigit():
             out.append(Problem("category_id", "must be a YouTube category id (digits)"))
-        for key in _BOOL_OPTIONS:
-            if key in options and options[key] not in _BOOL:
-                out.append(Problem(key, "must be true or false"))
+        out.extend(not_yes_no(options, _BOOL_OPTIONS))
         return out
 
     # publish
@@ -377,7 +375,7 @@ class YouTubePlatform:
 
 
 def _flag(options: Mapping[str, str], key: str, *, default: bool) -> bool:
-    return _BOOL.get(options.get(key, ""), default)
+    return YES_NO.get(options.get(key, ""), default)
 
 
 def _finished(response: httpx.Response) -> dict[str, Any] | None:

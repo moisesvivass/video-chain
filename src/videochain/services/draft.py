@@ -9,7 +9,7 @@ from ..domain.models import Draft
 from ..domain.states import EDITABLE, State
 from ..media.frames import frames
 from ..recipe.brief import Brief, RecipeError, Writer
-from .context import Context, NotReady, post_folder
+from .context import Context, NotReady, post_folder, refuse_oversized
 
 DAILY_CAP = 40
 """Drafts an AI writer may write per day (UTC): about eight videos on five platforms."""
@@ -38,6 +38,7 @@ def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap:
     written = {}
     for t in targets:
         d = proposed[t.platform]
+        refuse_oversized(d.title, d.text, d.tags)
         written[t.id] = ctx.targets.write_draft(
             t.id, text=d.text, title=d.title, tags=d.tags, author=writer.author, now=now
         )

@@ -129,3 +129,11 @@ def test_text_pasted_with_windows_line_ends_is_not_refused(home: Path, clip: Pat
     call(home, "edit", target=1, text="Line one\r\nLine two")
     shown = text(call(home, "show", target=1))
     assert "problem" not in shown and "    Line one\n    Line two" in shown
+
+
+def test_a_runaway_draft_is_refused_before_it_is_stored(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    refused = call(home, "edit", target=1, text="x" * 5_000_000)
+    assert refused.is_error and "the longest a platform takes is 5,000" in text(refused)
+    assert "Draft v1" in text(call(home, "show", target=1))  # nothing was written
