@@ -106,3 +106,17 @@ class Context:
     def problems(self, request: PublishRequest, now: datetime) -> list[Problem]:
         platform = self.platform(request.platform)
         return check(request, platform.capabilities, now) + platform.validate(request)
+
+
+# Well above every platform's own limit (the longest caption is 5,000 characters), so they never stand in for
+# the platform's checks: they only stop a runaway draft from filling the database.
+MAX_TITLE, MAX_TEXT, MAX_TAGS = 1_000, 20_000, 100
+
+
+def refuse_oversized(title: str | None, text: str | None, tags: tuple[str, ...] | None) -> None:
+    if title is not None and len(title) > MAX_TITLE:
+        raise Refused(f"the title is {len(title)} characters; no platform takes more than a few hundred")
+    if text is not None and len(text) > MAX_TEXT:
+        raise Refused(f"the text is {len(text)} characters; the longest a platform takes is 5,000")
+    if tags is not None and (len(tags) > MAX_TAGS or any(len(t) > MAX_TITLE for t in tags)):
+        raise Refused(f"{len(tags)} tags, or a tag that long, is more than any platform takes")

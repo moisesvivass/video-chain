@@ -10,7 +10,8 @@ DURATION_TOLERANCE_S = 1.0
 TIME_TOLERANCE = timedelta(minutes=1)
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
+    """Text with its whitespace collapsed: platforms trim and re-space captions."""
     return " ".join(text.split())
 
 
@@ -28,9 +29,9 @@ def _scheduled_ahead(request: PublishRequest, now: datetime) -> bool:
 def differences(request: PublishRequest, post: RemotePost, fields: frozenset[str], now: datetime) -> list[str]:
     """What differs, in words. Only the fields the platform reads back, and only those it actually returned."""
     out: list[str] = []
-    if "title" in fields and post.title is not None and _plain(post.title) != _plain(request.draft.title):
+    if "title" in fields and post.title is not None and plain(post.title) != plain(request.draft.title):
         out.append(f"title is {post.title!r}, approved {request.draft.title!r}")
-    if "text" in fields and post.text is not None and _plain(post.text) != _plain(request.draft.text):
+    if "text" in fields and post.text is not None and plain(post.text) != plain(request.draft.text):
         out.append("text differs from the approved text")
     scheduled_ahead = _scheduled_ahead(request, now)
     if (

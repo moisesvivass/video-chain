@@ -9,7 +9,7 @@ from typing import Any
 from ..domain.models import Draft, Visibility
 from ..domain.states import Event, State
 from ..store.records import TargetRecord
-from .context import Context, Refused, refuse_unknown_options, visibility_on
+from .context import Context, Refused, refuse_oversized, refuse_unknown_options, visibility_on
 
 
 def edit(
@@ -43,6 +43,7 @@ def edit(
         if options != target.options:  # an edit that changes nothing leaves the approval in place
             changes["options"] = options
     if title is not None or text is not None or tags is not None:
+        refuse_oversized(title, text, tags)
         current = ctx.targets.draft(target_id) or Draft(version=0, text="")
         ctx.targets.write_draft(
             target_id,

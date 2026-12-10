@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from ..domain.compare import plain
 from ..domain.errors import ErrorKind, PlatformError
 from ..domain.models import (
     CannotTell,
@@ -27,19 +28,15 @@ from ..domain.models import (
     RemotePost,
     Visibility,
 )
+from ..domain.rules import not_yes_no
 from ._http import REASON_MAX, bearer, by_status, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
 
-BOOLEAN = ("true", "false")
 BOOL_OPTIONS = ("share_to_feed", "is_ai_generated")
 THUMB_OPTION = "thumb_offset"
 MEDIA_FIELDS = "id,caption,permalink,timestamp,media_type"
 HASHTAGS_MAX, MENTIONS_MAX = 30, 20
 RECENT = "10"  # how many recent posts reconcile looks through
-
-
-def _plain(text: str) -> str:
-    return " ".join(text.split())
 
 
 def _post(item: dict[str, Any]) -> RemotePost:
@@ -93,9 +90,7 @@ class InstagramPlatform(GraphPlatform):
             out.append(Problem("text", f"more than {HASHTAGS_MAX} hashtags"))
         if len(re.findall(r"@\w", text)) > MENTIONS_MAX:
             out.append(Problem("text", f"more than {MENTIONS_MAX} @ mentions"))
-        for key in BOOL_OPTIONS:
-            if options.get(key, "false") not in BOOLEAN:
-                out.append(Problem("options", f"{key} must be true or false"))
+        out.extend(not_yes_no(options, BOOL_OPTIONS))
         offset = options.get(THUMB_OPTION, "0")
         if not offset.isdigit() or int(offset) > media.duration_s * 1000:
             out.append(Problem("options", "thumb_offset must be milliseconds within the video"))
@@ -207,7 +202,7 @@ class InstagramPlatform(GraphPlatform):
         except PlatformError as err:
             return CannotTell(err.reason)
         for item in recent.get("data", []):
-            if _plain(item.get("caption") or "") == _plain(request.draft.text):
+            if plain(item.get("caption") or "") == plain(request.draft.text):
                 return Found(str(item["id"]), item.get("permalink"))
         return CannotTell("the container is published but no recent post has the approved caption")
 

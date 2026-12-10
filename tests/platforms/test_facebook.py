@@ -247,7 +247,7 @@ def test_list_own(facebook: FacebookPlatform) -> None:
         ({"media": media(width=2000, height=800)}, "media"),
         ({"media": media(width=540, height=900)}, "media"),
         ({"media": media(fps=20.0)}, "media"),
-        ({"options": {"is_ai_generated": "yes"}}, "options"),
+        ({"options": {"is_ai_generated": "yes"}}, "is_ai_generated"),
     ],
 )
 def test_validate(facebook: FacebookPlatform, changes: dict[str, Any], field: str) -> None:

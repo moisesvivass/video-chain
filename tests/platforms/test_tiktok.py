@@ -357,7 +357,7 @@ def test_list_own_pages_through_the_cursor(platform: TikTokPlatform, fake: FakeT
         ({"media": media(fps=15.0)}, "file"),
         ({"media": media(width=200)}, "file"),
         ({"draft": Draft(version=1, text="😀" * 1500)}, "text"),
-        ({"options": {"is_aigc": "yes"}}, "options"),
+        ({"options": {"is_aigc": "yes"}}, "is_aigc"),
         ({"options": {"video_cover_timestamp_ms": "soon"}}, "options"),
     ],
 )

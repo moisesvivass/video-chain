@@ -16,6 +16,9 @@ htmlcov/
 .env.*
 !.env.example
 *.db
+*.db-wal
+*.db-shm
+secrets.json
 *.sqlite3
 *.csv
 token.json

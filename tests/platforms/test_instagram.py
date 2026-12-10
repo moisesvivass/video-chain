@@ -281,7 +281,7 @@ def test_download_without_media_url_returns_none(instagram: InstagramPlatform, g
     [
         ({"media": media(width=2160, height=3840)}, "media"),
         ({"media": media(fps=15.0)}, "media"),
-        ({"options": {"share_to_feed": "maybe"}}, "options"),
+        ({"options": {"share_to_feed": "maybe"}}, "share_to_feed"),
         ({"options": {"thumb_offset": "99999"}}, "options"),
     ],
 )

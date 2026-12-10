@@ -35,6 +35,7 @@ from ..domain.models import (
 )
 from ..domain.oauth import OAuthSpec
 from ..domain.ports import TokenProvider
+from ..domain.rules import not_yes_no
 from ._http import Api, Unmapped, bearer, json_body, read_range, reason_of, retry_after, video_content_type
 
 OAUTH = OAuthSpec(
@@ -217,9 +218,7 @@ class TikTokPlatform:
         if len(request.draft.text) <= CAPTION_MAX < _utf16_len(request.draft.text):
             out.append(Problem("text", f"the caption is over {CAPTION_MAX} UTF-16 units (emoji count twice)"))
         options = request.options
-        for key in BOOL_OPTIONS:
-            if key in options and options[key] not in ("true", "false"):
-                out.append(Problem("options", f"{key} must be true or false, not {options[key]!r}"))
+        out.extend(not_yes_no(options, BOOL_OPTIONS))
         if COVER_OPTION in options and not options[COVER_OPTION].isdigit():
             out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out

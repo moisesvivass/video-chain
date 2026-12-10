@@ -6,9 +6,7 @@ started twice for the same approval."""
 
 from __future__ import annotations
 
-import functools
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
@@ -110,17 +108,9 @@ def resolve(ctx: Context, target_id: int, *, remote_id: str | None = None, url: 
 def _file_changed(request: PublishRequest) -> bool:
     """Whether the file on disk is no longer the approved one, or cannot be read."""
     try:
-        stat = request.file.stat()
-        return _hash_of(str(request.file), stat.st_size, stat.st_mtime_ns) != request.file_sha256
+        return sha256_file(request.file) != request.file_sha256
     except OSError:
         return True
-
-
-@functools.lru_cache(maxsize=32)
-def _hash_of(path: str, size: int, mtime_ns: int) -> str:
-    """A file's hash, once per version of the file (its size and modification time), so a target retried on
-    every run, or several targets of one video, do not read the whole file each time."""
-    return sha256_file(Path(path))
 
 
 def _run(ctx: Context, request: PublishRequest, checkpoint: Checkpoint | None) -> TargetRecord:

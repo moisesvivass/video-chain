@@ -25,11 +25,11 @@ from ..domain.models import (
     ScheduleWindow,
     Visibility,
 )
+from ..domain.rules import not_yes_no
 from ._http import bearer, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, pages, rupload
 
 FACEBOOK = "https://www.facebook.com"
-BOOLEAN = ("true", "false")
 FAILED_UPLOAD = ("upload_failed", "expired")
 LIVE = ("published", "scheduled")
 PHASES = ("processing_phase", "publishing_phase")
@@ -94,8 +94,7 @@ class FacebookPlatform(GraphPlatform):
             out.append(Problem("media", f"{media.width}x{media.height} is under the 540x960 minimum"))
         if media.fps and not 24 <= media.fps <= 60:
             out.append(Problem("media", f"{media.fps:g} fps is outside 24 to 60 fps"))
-        if request.options.get("is_ai_generated", "false") not in BOOLEAN:
-            out.append(Problem("options", "is_ai_generated must be true or false"))
+        out.extend(not_yes_no(request.options, ("is_ai_generated",)))
         return out
 
     def publish(
