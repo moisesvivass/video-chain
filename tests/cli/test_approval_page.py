@@ -77,6 +77,14 @@ def test_another_site_cannot_approve(pages: ApprovalPages, decided: list[tuple[i
     assert decided == []
 
 
+def test_a_browser_names_the_page_as_the_origin_of_its_own_form(pages: ApprovalPages, tmp_path: Path) -> None:
+    """Under `no-referrer` a browser sends `Origin: null` on the page's own form, so its Approve button was
+    refused (seen live on Dec 10 2026). httpx cannot show that: it sends whatever origin a test gives it."""
+    page = httpx.get(pages.open(3, "abc", LINES, tmp_path / "none.mp4"))
+    assert page.headers["Referrer-Policy"] == "same-origin"
+    assert '<meta name="referrer" content="same-origin">' in page.text and "no-referrer" not in page.text
+
+
 def test_a_rebound_host_name_is_refused(pages: ApprovalPages, tmp_path: Path) -> None:
     url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
     rebound = httpx.get(url, headers={"Host": "evil.example"})
