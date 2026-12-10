@@ -39,7 +39,7 @@ def connect(
     http: httpx.Client,
     now: Callable[[], datetime],
     keep_secret: Callable[[str], None] | None = None,
-    open_browser: Callable[[str], object] = webbrowser.open,
+    open_browser: Callable[[str], object] = lambda url: webbrowser.open(url),  # looked up at call time
     wait: Callable[[str], str] = oauth.wait_for_code,
 ) -> list[Connected]:
     """Sign in and store the tokens. `keep_secret` is given for a client secret the person just pasted:
