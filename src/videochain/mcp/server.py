@@ -51,6 +51,7 @@ from ..services.approve import approve as approve_service
 from ..services.context import Context
 from ..services.publish import resolve as resolve_service
 from ..services.verify import accept as accept_service
+from .background import Jobs
 
 INSTRUCTIONS = """\
 video-chain publishes one finished video to the person's own accounts on YouTube, Instagram and TikTok.
@@ -98,6 +99,8 @@ TOOLS = frozenset(
         "publish",
     }
 )
+JOB_WAIT = 40.0  # seconds a long tool call waits before answering "still running" (chat apps stop near 60)
+JOBS = Jobs(lambda: JOB_WAIT)  # one per process: a second server for the same home sees the same jobs
 CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
 ARGUMENT = {"draft": "post"}  # every other tool takes a target
 
@@ -181,13 +184,22 @@ def build(home: Path) -> MCPServer:
     def connect(
         network: Annotated[Network, Field(description="The network to sign in to")],
     ) -> str:
-        """Open the network's sign-in page in the person's browser and wait until they finish. Their client ID
-        and secret come from the extension's settings, never from the chat. Tell the person a browser tab will
-        open."""
-        try:
-            return connect_network(home, network)
-        except KNOWN as err:
-            raise ToolError(str(err)) from None
+        """Open the network's sign-in page in the person's browser. Their client ID and secret come from the
+        extension's settings, never from the chat. Tell the person a browser tab will open. If they are still
+        signing in when this answers, call it again once they say they are done."""
+
+        def sign_in() -> str:
+            try:
+                return connect_network(home, network)
+            except KNOWN as err:
+                raise ToolError(str(err)) from None
+
+        return jobs.run(
+            f"{home}|connect:{network}",
+            sign_in,
+            running=f"The {network} sign-in page is open in the person's browser (it waits 5 minutes). When they "
+            f"say they are done, call {as_tool('connect')} with {network} again to see the result.",
+        )
 
     def decide(target: int, digest: str) -> str:
         """The page's Approve button: approve exactly the digest the page showed, from the page's own thread."""
@@ -196,6 +208,7 @@ def build(home: Path) -> MCPServer:
         return f"Target {target} is approved. Go back to the chat and ask to publish it."
 
     pages = ApprovalPages(decide)
+    jobs = JOBS
 
     def review(target: int) -> Review:
         """What the person will see, and the digest of exactly that. Worked out once per round, for the card
@@ -448,9 +461,19 @@ def build(home: Path) -> MCPServer:
     @server.tool(annotations=OUTWARD)
     def publish(target: TargetId) -> str:
         """Publish a target the person approved, or continue one in progress. It never uploads the same target
-        twice. Ask the person first: this posts on their real account."""
-        with opened(home) as (settings, ctx):
-            return publish_target(settings, ctx, target, say=as_tool)
+        twice. Ask the person first: this posts on their real account. A large upload goes on after this
+        answers; call it again in a minute to see how it ended."""
+
+        def send() -> str:
+            with opened(home) as (settings, ctx):
+                return publish_target(settings, ctx, target, say=as_tool)
+
+        return jobs.run(
+            f"{home}|publish:{target}",
+            send,
+            running=f"Target {target} is still uploading. Call {as_tool('publish', str(target))} again in a "
+            "minute to see how it ended; it never uploads it twice.",
+        )
 
     return server
 

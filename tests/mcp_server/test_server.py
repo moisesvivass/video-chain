@@ -396,3 +396,42 @@ def test_settling_needs_the_right_state(home: Path, clip: Path, monkeypatch: pyt
 
 def test_tick_runs_from_the_chat(home: Path) -> None:
     assert "Nothing to do." in text(call(home, "tick"))
+
+
+def test_a_long_upload_answers_before_the_chat_app_gives_up(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    from videochain.platforms.local import LocalPlatform
+
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
+    release = threading.Event()
+    real = LocalPlatform.publish
+
+    def slow(self: LocalPlatform, *args: object, **kwargs: object) -> object:
+        release.wait(10)
+        return real(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(LocalPlatform, "publish", slow)
+    monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 0.2)
+    assert "still uploading" in text(call(home, "publish", target=1))
+    assert "still uploading" in text(call(home, "publish", target=1))  # no second upload, no lock error
+    release.set()
+    monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 10.0)
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_jobs_hand_an_error_over_once() -> None:
+    from videochain.mcp.background import Jobs
+
+    jobs = Jobs(lambda: 5.0)
+
+    def broken() -> str:
+        raise ValueError("no")
+
+    with pytest.raises(ValueError, match="no"):
+        jobs.run("k", broken, running="running")
+    assert jobs.run("k", lambda: "fresh", running="running") == "fresh"
