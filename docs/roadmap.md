@@ -69,18 +69,27 @@ security problem.
    TikTok. The Pinterest code stays, tested against a simulated API; see Parked.
 5. **The MCP server.** One more thin layer over the services, like the command line, with no logic of its
    own: tools to add, draft, edit, show, publish and check status. MCP is an open standard, so one server
-   serves Claude Code, Codex, Gemini CLI and others. Approving is not a tool: a person still approves. Done
+   serves Claude Code, Codex, Gemini CLI and others. A person still approves. Done
    when: an agent takes one video onto the three test accounts, and a person approves each target.
-   Built Dec 9 2026 (`videochain-mcp`, on the official MCP Python SDK 2.x): seven tools over the same calls
-   as the command line. Tried with Claude Code on the `local` platform: asked only to "publish this
-   video", it added, drafted and showed the post, then stopped and told the person to run `videochain
-   approve` themselves; once the person had approved, it published and the post was verified. The run on
-   the three test accounts is still to do.
+   Built Dec 9 2026 (`videochain-mcp`, on the official MCP Python SDK 2.x): at first seven tools over the
+   same calls as the command line, with no `approve` tool. Tried with Claude Code on the `local` platform:
+   asked only to "publish this video", it added, drafted and showed the post, then stopped and told the
+   person to run `videochain approve` themselves; once the person had approved, it published and the post
+   was verified. The run on the three test accounts is still to do.
+   Changed Dec 10 2026: the server now has sixteen tools (`setup`, `connect`, `status`, `show`, `videos`,
+   `add`, `draft`, `edit`, `approve`, `approval_page`, `publish`, `tick`, `resolve`, `accept`, `retry`,
+   `cancel`). `approve` shows the person the exact post in an approval card in the chat or on an approval
+   page in their browser, and only the person can answer
+   ([decision 0006](decisions/0006-approval-in-chat-or-browser.md)). `resolve` and `accept` ask the person on
+   the same kind of page. Agents in the cloud reach the tools over HTTP mode, with one key per agent.
 6. **Seeing it inside the agent.** A preview of each network's post (title, text, visibility, time) and the
    approval, shown in the conversation. First check which agents support MCP's interactive interfaces (MCP
    Apps) today; if none does well enough, the preview is plain text and the approval stays in the
    terminal. Done when: the owner reviews and approves the three targets of one video without reading a
    settings file.
+   Dec 10 2026: the approval no longer needs the terminal. It is an approval card in the chat where the
+   app can show one (MCP elicitation), and otherwise an approval page in the browser with the video
+   preview. A preview inside the chat (MCP Apps) is still open.
 7. **The end-to-end test and the demo.** One video, three networks, from the agent, everything verified and
    nothing uploaded twice. It is recorded as a short demo video. Done when: the run passes and the demo
    exists.
@@ -98,8 +107,9 @@ security problem.
 In this order unless the owner decides otherwise.
 
 1. **Agent mode: the person chooses who approves.** Decision 0004 makes a person approve every post, and
-   that stays the default. The owner decided that each person should be able to choose. First a decision
-   record, 0006, which the owner approves; then the code. Off by default and turned on only by hand in
+   that stays the default. The owner decided that each person should be able to choose. First a new
+   decision record, which the owner approves; then the code. (Number 0006 went to the approval card and
+   page on Dec 10 2026, which keeps a person approving every post.) Off by default and turned on only by hand in
    the settings file, for named platforms and accounts; scoped (for example private uploads only, or a
    daily count); recorded as the agent's approval; and revocable at once. The digest, the single upload and
    the read-back stay exactly as they are. An agent can tighten its rules but never loosen them.
@@ -126,7 +136,8 @@ In this order unless the owner decides otherwise.
    - A configurable OAuth redirect port for when `8765` is taken.
    - Tagged releases with a changelog, and GitHub security advisories enabled.
 5. **A Claude Code plugin** that bundles the MCP server and walks a person through creating their developer
-   apps, for creators other than the owner.
+   apps, for creators other than the owner. Started Dec 10 2026, together with a Claude Desktop extension
+   (`video-chain.mcpb`) for people who do not use a terminal, and an HTTP mode for cloud agents.
 6. **More AI writers:** OpenAI, Gemini, and a local model through Ollama. The writer is its own layer
    (`recipe/`), so they plug in without touching the engine, under the same rules as the Claude writer.
 
@@ -141,18 +152,19 @@ dropped. Nothing here is worked on while it is parked.
   statistics, which is another permission.
 - Dec 9 2026, decide before step 8: does each person keep using their own developer apps, or does
   video-chain get shared, audited apps so a newcomer only connects their accounts? Today someone who finds
-  the project can try it only by creating a developer app per network (an hour or two, and comfort with a
-  terminal), which loses anyone who is not technical. Shared apps are far easier to start with but make
-  the chain a hosted product: a server, platform reviews, and holding other people's tokens. Either way
-  needs a decision record replacing 0005. Making the repository public is the owner's call, when it is
-  ready.
+  the project can try it only by creating a developer app per network (two to three hours for three
+  networks), which loses many people who are not technical. Since Dec 10 2026 the desktop extension removes
+  the terminal from everything except installing ffmpeg, but not the developer apps. Shared apps are far
+  easier to start with but make the chain a hosted product: a server, platform reviews, and holding other
+  people's tokens. Either way needs a decision record replacing 0005. The repository is public now.
 - Dec 9 2026: Pinterest, live. Needs a test-account app with Trial access (Pinterest's approval is slow),
   then Standard access (a recorded OAuth demo and a manual review) before any video Pin can be tested. With
   it: show the person's Pinterest boards and their ids, so nobody has to look an id up.
 - Dec 9 2026: adding a video that is already there keeps its targets as they were, so new `--option`,
   `--visibility` or `--at` values for those platforms are silently ignored. Say so and point to `edit`.
-- Dec 9 2026: Meta now calls the Instagram setup with Facebook Login "legacy" and recommends Unified Login,
-  the only one that gets new features. It still works. Look again before asking Meta for App Review.
+- Dec 9 2026: Meta recommends Unified Login for new Instagram integrations and lists the setup with
+  Facebook Login, the one the chain uses, for existing Page-linked integrations. It still works. Look
+  again before asking Meta for App Review.
 - Dec 9 2026: Claude's new Explore page lists artifacts people share. A video-chain dashboard as an
   artifact could be the visual part (step 6) and a way for others to find it. Check first whether an
   artifact can talk to the local MCP server.
