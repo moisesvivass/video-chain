@@ -18,7 +18,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.add_argument(
         "--visibility",
         choices=[v.value for v in Visibility],
-        help="who can see it (default: the most private each platform offers)",
+        help="who can see it (default: the most private each platform offers; on Instagram that is public)",
     )
     p.add_argument("--at", help="when to publish, YYYY-MM-DD HH:MM in your timezone (default: when approved)")
     p.add_argument("--mute", action="store_true", help="remove the video's own sound before uploading")

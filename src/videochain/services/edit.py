@@ -24,6 +24,7 @@ def edit(
     clear_time: bool = False,
     set_options: Mapping[str, str] | None = None,
     remove_options: tuple[str, ...] = (),
+    author: str = "person",
 ) -> TargetRecord:
     """Fields left as None keep their value. `clear_time` makes the target publish when approved.
 
@@ -50,7 +51,7 @@ def edit(
             title=current.title if title is None else title,
             text=current.text if text is None else text,
             tags=current.tags if tags is None else tags,
-            author="person",
+            author=author,
             now=now,
         )
     if changes:  # one transaction and one event, however many settings change

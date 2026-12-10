@@ -22,6 +22,18 @@ class EventLog:
     def __init__(self, db: Database) -> None:
         self.db = db
 
+    def record(self, kind: str, at: datetime, detail: dict[str, Any]) -> None:
+        """Write one event that belongs to no target, in its own transaction."""
+        with self.db.tx() as conn:
+            append(conn, None, at, kind, detail)
+
+    def count(self, kind: str, since: datetime) -> int:
+        """How many events of this kind happened since a time."""
+        row = self.db.conn.execute(
+            "SELECT COUNT(*) AS n FROM events WHERE kind = ? AND at >= ?", (kind, iso(since))
+        ).fetchone()
+        return int(row["n"])
+
     def for_target(self, target_id: int) -> list[EventRecord]:
         rows = self.db.conn.execute("SELECT * FROM events WHERE target_id = ? ORDER BY id", (target_id,))
         return [EventRecord.of(r) for r in rows]
