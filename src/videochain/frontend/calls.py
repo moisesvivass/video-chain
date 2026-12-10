@@ -146,7 +146,7 @@ def retry_target(ctx: Context, target_id: int) -> str:
 def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = as_command) -> str:
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
-    head = f"Target {after.id} is {after.state.value}. {after.remote_url or after.last_error or ''}".rstrip()
+    head = f"Target {after.id} is {state_label(ctx, after)}. {after.remote_url or after.last_error or ''}".rstrip()
     nxt = NEXT.get(after.state)
     return _text(head, note, nxt(say, str(after.id)) if nxt else "")
 
@@ -158,7 +158,9 @@ def status_text(settings: Settings, ctx: Context, say: Say = as_command) -> str:
             draft_ = ctx.targets.draft(t.id)
             note = t.last_error or t.remote_url or ""
             title = (draft_.title or draft_.text)[:30] if draft_ else ""
-            rows.append((t.id, post.id, t.platform, t.state.value, when(t.publish_at, settings.timezone), title, note))
+            rows.append(
+                (t.id, post.id, t.platform, state_label(ctx, t), when(t.publish_at, settings.timezone), title, note)
+            )
     if not rows:
         return f"Nothing yet. Add a video: {say('add', 'FILE --to local')}"
     return table(("target", "post", "platform", "state", "when", "title", "note"), rows)
@@ -168,7 +170,7 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
     t = ctx.targets.get(target_id)
     draft_ = ctx.targets.draft(t.id)
     lines = [
-        f"Target {t.id}: post {t.post_id} on {t.platform} ({t.account_id}), {t.state.value}",
+        f"Target {t.id}: post {t.post_id} on {t.platform} ({t.account_id}), {state_label(ctx, t)}",
         f"  visibility {t.visibility.value}, sound {t.sound.value}, publish {when(t.publish_at, settings.timezone)}",
         f"  options {options_line(t.options)}",
         *([f"  {t.remote_url}"] if t.remote_url else []),
@@ -182,6 +184,19 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
         for e in ctx.events.for_target(t.id)
     ]
     return _text(*lines)
+
+
+NOT_CHECKED = "live, not checked"
+
+
+def state_label(ctx: Context, target: TargetRecord) -> str:
+    """The state as a person should read it. A post the network will not show back (a private TikTok post,
+    for one) is live but was compared with nothing, so it is not called verified."""
+    if target.state is State.VERIFIED:
+        last = next((e for e in reversed(ctx.events.for_target(target.id)) if e.kind == "verified"), None)
+        if last is not None and last.detail.get("checked") == []:
+            return NOT_CHECKED
+    return target.state.value
 
 
 def _approve_again(after: TargetRecord) -> str:
