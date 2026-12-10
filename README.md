@@ -128,7 +128,7 @@ there.
 The chain has one AI writer built in today, which uses Claude, Anthropic's model. Run
 `uv run videochain connect claude` to store your Anthropic API key, then set `writer = "claude"` in your
 settings file. Each video costs one small request, and the chain limits both the size of each request and
-the number of drafts per day. The guide is [docs/setup/anthropic.md](docs/setup/anthropic.md).
+the number of AI calls per day. The guide is [docs/setup/anthropic.md](docs/setup/anthropic.md).
 
 The writer is a separate piece of the code, so other models can be added without touching the rest.
 Writers for OpenAI and Gemini, and one for a model running on your own computer through Ollama (free, and

@@ -221,7 +221,7 @@ def test_a_target_that_cannot_be_approved_is_refused_before_the_code(
 def test_draft_says_who_wrote_it(home: Path, clip: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(home, "add", str(clip), "--to", "local", "--notes", "Bread")
     assert run(home, "draft", "1") == 0
-    assert "written by you" in capsys.readouterr().out
+    assert "taken from the notes" in capsys.readouterr().out
 
 
 def test_show_skips_empty_tags(home: Path, clip: Path, capsys: pytest.CaptureFixture[str]) -> None:

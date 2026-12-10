@@ -11,8 +11,11 @@ from ..media.frames import frames
 from ..recipe.brief import Brief, RecipeError, Writer
 from .context import Context, NotReady, post_folder, refuse_oversized
 
-DAILY_CAP = 40
-"""Drafts an AI writer may write per day (UTC): about eight videos on five platforms."""
+DAILY_CAP = 10
+"""Calls an AI writer may make per day (UTC). Each call drafts every platform of one video, so this is ten
+videos a day. A call is counted before it is made, so a refused or failed answer counts too: it was paid."""
+
+PAID_CALL = "paid_call"  # the event that records one call to a paid writer
 
 
 def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap: int = DAILY_CAP) -> dict[int, Draft]:
@@ -23,9 +26,9 @@ def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap:
     now = ctx.clock.now()
     if writer.metered:
         midnight = datetime.combine(now.date(), time(), tzinfo=now.tzinfo)
-        used = ctx.targets.drafts_written(writer.author, midnight)
-        if used + len(targets) > daily_cap:
-            raise RecipeError(f"the daily cap of {daily_cap} AI drafts is reached ({used} today): write these by hand")
+        used = ctx.events.count(PAID_CALL, midnight)
+        if used >= daily_cap:
+            raise RecipeError(f"the daily cap of {daily_cap} AI calls is reached: write these drafts by hand")
 
     stills = frames(post.source_path, post.media.duration_s, writer.frames, post_folder(work_dir, post_id))
     brief = Brief(
@@ -34,6 +37,9 @@ def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap:
         frames=tuple(stills),
         platforms={t.platform: ctx.platform(t.platform).capabilities.limits for t in targets},
     )
+    if writer.metered:
+        # recorded before the call: a call that fails was still paid for
+        ctx.events.record(PAID_CALL, now, {"author": writer.author, "post": post_id})
     proposed = writer.write(brief)
     written = {}
     for t in targets:

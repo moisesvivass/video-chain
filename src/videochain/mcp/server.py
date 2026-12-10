@@ -37,21 +37,41 @@ from ..services.context import Context
 
 INSTRUCTIONS = """\
 video-chain publishes one finished video to the person's own accounts on YouTube, Instagram and TikTok.
+Start with `status`: it lists every post and target and what each is waiting for.
 The flow for each video: `add` it with the networks it goes to, `draft` the text, check each target with
 `show`, and `edit` what the person wants changed. Then the person approves each target themselves by
 running `videochain approve TARGET` in their own terminal: there is no tool for that, and you must never
-try to approve for them. Once a target is approved, `publish` sends it.
+try to approve for them. Once a target is approved, `publish` sends it; on a target already in progress
+it continues the upload and then reads the post back. `retry` sends a failed target back to drafted once
+its cause is fixed. Unless the person picks a visibility, each network gets its most private one;
+Instagram has no private posts, so tell the person before publishing that a Reel will be public.
 Ask the person before you `publish`: it puts a post on their real account.
 If a target is `uncertain`, something may already be live: tell the person to check the network and run
 `videochain resolve` themselves. Never ask for, read or repeat API keys, tokens or passwords; the person
 enters them with `videochain connect`."""
+
+TOOLS = frozenset({"status", "show", "add", "draft", "edit", "retry", "publish"})
+ARGUMENT = {"draft": "post"}  # every other tool takes a target
+
+
+def as_tool(name: str, arg: str = "") -> str:
+    """A hint for an agent: a tool it has, by its name; any other step is a command the person runs."""
+    if name not in TOOLS:
+        return f"`videochain {name}{' ' + arg if arg else ''}` (the person runs it in their own terminal)"
+    if arg.isdigit():
+        return f"the `{name}` tool on {ARGUMENT.get(name, 'target')} {arg}"
+    return f"the `{name}` tool"
+
 
 Visibility = Literal["public", "unlisted", "private"]
 TargetId = Annotated[int, Field(description="The target's number, as `status` lists it")]
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
-OUTWARD = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
+# Posting on a person's real account cannot be taken back by the chain: marked destructive so a client that
+# approves tools on its own still asks first. It never uploads a target twice, so calling it again is safe.
+OUTWARD = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True)
+WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)  # may call a paid AI
 
 
 @contextmanager
@@ -74,7 +94,7 @@ def build(home: Path) -> MCPServer:
         """Every post and every target: its network, state, time and title."""
         with opened(home) as (settings, ctx):
             networks = ", ".join(sorted(settings.platforms)) or "none"
-            return f"{status_text(settings, ctx)}\n\nNetworks enabled: {networks}"
+            return f"{status_text(settings, ctx, say=as_tool)}\n\nNetworks enabled: {networks}"
 
     @server.tool(annotations=READ)
     def show(target: TargetId) -> str:
@@ -89,9 +109,9 @@ def build(home: Path) -> MCPServer:
             step = (
                 "Fix the problems with `edit` first."
                 if problems
-                else f"To publish it, the person runs `videochain approve {target}` in their own terminal."
+                else f"To publish it, the person approves it with {as_tool('approve', str(target))}."
             )
-            return "\n".join([shown, "\nWhat would be published", *preview, step])
+            return "\n".join([shown, "\nWhat would be published", *preview, step])  # the draft as is
 
     @server.tool(annotations=LOCAL)
     def add(
@@ -99,7 +119,11 @@ def build(home: Path) -> MCPServer:
         networks: Annotated[list[str], Field(description="The networks it goes to, e.g. youtube, instagram, tiktok")],
         notes: Annotated[str, Field(description="What the video is about, in the person's words")] = "",
         visibility: Annotated[
-            Visibility | None, Field(description="Who can see it; by default the most private each network offers")
+            Visibility | None,
+            Field(
+                description="Who can see it; by default the most private each network offers "
+                "(Instagram has no private posts, so it is public there)"
+            ),
         ] = None,
         at: Annotated[
             str | None, Field(description="When to publish, YYYY-MM-DD HH:MM in the person's timezone")
@@ -123,13 +147,14 @@ def build(home: Path) -> MCPServer:
                 at=at,
                 mute=mute,
                 options=options or (),
+                say=as_tool,
             )
 
-    @server.tool(annotations=LOCAL)
+    @server.tool(annotations=WRITES)
     def draft(post: Annotated[int, Field(description="The post's number, as `add` or `status` gives it")]) -> str:
         """Write the first draft of each target's title and text, with the writer in the person's settings."""
         with opened(home) as (settings, ctx):
-            return draft_post(settings, ctx, post)
+            return draft_post(settings, ctx, post, say=as_tool)
 
     @server.tool(annotations=LOCAL)
     def edit(
@@ -158,6 +183,7 @@ def build(home: Path) -> MCPServer:
                 now=now,
                 options=options or (),
                 remove_options=remove_options or (),
+                author="agent",
             )
 
     @server.tool(annotations=LOCAL)
@@ -172,7 +198,7 @@ def build(home: Path) -> MCPServer:
         """Publish a target the person approved, or continue one in progress. It never uploads the same target
         twice. Ask the person first: this posts on their real account."""
         with opened(home) as (settings, ctx):
-            return publish_target(settings, ctx, target)
+            return publish_target(settings, ctx, target, say=as_tool)
 
     return server
 

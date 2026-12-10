@@ -47,6 +47,24 @@ def test_the_daily_cap_stops_the_ai_writer_before_it_is_called(ctx: Context, tmp
     assert writer.calls == 1
 
 
+def test_a_failed_paid_call_still_counts(ctx: Context, tmp_path: Path) -> None:
+    """Claude declining, or an answer cut short, was still paid for: retrying must not be free."""
+
+    class Failing(CountingWriter):
+        def write(self, brief: Brief) -> dict[str, Draft]:
+            super().write(brief)
+            raise RecipeError("the answer was cut short")
+
+    writer = Failing()
+    post_id = post_with_target(ctx, tmp_path)
+    for _ in range(2):
+        with pytest.raises(RecipeError, match="cut short"):
+            draft(ctx, post_id, writer, tmp_path / "work", daily_cap=2)
+    with pytest.raises(RecipeError, match="daily cap"):
+        draft(ctx, post_id, writer, tmp_path / "work", daily_cap=2)
+    assert writer.calls == 2
+
+
 def test_a_cancelled_target_gets_no_new_draft(ctx: Context, tmp_path: Path) -> None:
     post_id = post_with_target(ctx, tmp_path)
     (target,) = ctx.targets.for_post(post_id)

@@ -3,7 +3,7 @@ call these, so a person and an agent get the same checks and the same words."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -22,15 +22,24 @@ from ..store.records import TargetRecord
 from .show import InputError, draft_lines, options_line, parse_option, parse_when, shown, table, when
 from .wiring import writer
 
+Say = Callable[[str, str], str]
+"""How a hint names a step, from the command's name and its argument: the command line says the command,
+the MCP server says its tool. Hints are built with it, so nothing rewrites text that came from a person."""
+
+
+def as_command(name: str, arg: str = "") -> str:
+    return f"`videochain {name}{' ' + arg if arg else ''}`"
+
+
 # What to do next, by the state `publish` left the target in.
-NEXT = {
-    State.PUBLISHED: "It is live; `videochain tick` will read it back to check it matches what you approved.",
-    State.PROCESSING: "The platform is still processing it: run `videochain publish {target}` again in a minute.",
-    State.QUEUED: "It goes out at its time when `videochain tick` runs.",
-    State.PAUSED: "It continues on its own when `videochain tick` runs after the pause.",
-    State.UNCERTAIN: "Check the platform, then settle it with `videochain resolve {target}`.",
-    State.MISMATCH: "The post differs from what you approved: see `videochain show {target}`.",
-    State.FAILED: "Fix what the message says, then `videochain retry {target}` and approve it again.",
+NEXT: dict[State, Callable[[Say, str], str]] = {
+    State.PUBLISHED: lambda say, t: f"It is live; {say('tick', '')} will read it back to check it matches.",
+    State.PROCESSING: lambda say, t: f"The platform is still processing it: {say('publish', t)} again in a minute.",
+    State.QUEUED: lambda say, t: f"It goes out at its time when {say('tick', '')} runs.",
+    State.PAUSED: lambda say, t: f"It continues on its own when {say('tick', '')} runs after the pause.",
+    State.UNCERTAIN: lambda say, t: f"Check the platform, then settle it with {say('resolve', t)}.",
+    State.MISMATCH: lambda say, t: f"The post differs from what was approved: see {say('show', t)}.",
+    State.FAILED: lambda say, t: f"Fix what the message says, then {say('retry', t)} and approve it again.",
 }
 
 
@@ -45,6 +54,7 @@ def add_video(
     at: str | None = None,
     mute: bool = False,
     options: Sequence[str] = (),
+    say: Say = as_command,
 ) -> str:
     """`options` as typed: `platform.name=value`."""
     names = [n.strip() for n in platforms if n.strip()]
@@ -75,17 +85,17 @@ def add_video(
     return _text(
         f"Post {post.id}: {post.source_path.name} ({post.media.duration_s:.0f} s)",
         *(f"  target {t.id}: {t.platform}, {t.visibility.value}" for t in ctx.targets.for_post(post.id)),
-        f"Next: `videochain draft {post.id}`",
+        f"Next: {say('draft', str(post.id))}",
     )
 
 
-def draft_post(settings: Settings, ctx: Context, post_id: int) -> str:
+def draft_post(settings: Settings, ctx: Context, post_id: int, say: Say = as_command) -> str:
     chosen = writer(settings)
     written = draft(ctx, post_id, chosen, settings.work_dir)
-    who = "you" if chosen.author == "person" else chosen.author.capitalize()
+    how = "taken from the notes" if chosen.author == "person" else f"written by {chosen.author.capitalize()}"
     return _text(
-        *(f"Target {target_id}: draft v{d.version} written by {who}" for target_id, d in written.items()),
-        "Review each with `videochain show TARGET`, then `videochain approve TARGET`.",
+        *(f"Target {target_id}: draft v{d.version} {how}" for target_id, d in written.items()),
+        f"Review each with {say('show', 'TARGET')}, then {say('approve', 'TARGET')}.",
     )
 
 
@@ -102,6 +112,7 @@ def edit_target(
     now: bool = False,
     options: Sequence[str] = (),
     remove_options: Sequence[str] = (),
+    author: str = "person",
 ) -> str:
     """`options` as typed: `name=value`, with or without the platform in front."""
     prefix = f"{ctx.targets.get(target_id).platform}."  # `add` names options with their platform; accept it here
@@ -116,6 +127,7 @@ def edit_target(
         clear_time=now,
         set_options={k.removeprefix(prefix): v for k, v in map(parse_option, options)},
         remove_options=tuple(k.removeprefix(prefix) for k in remove_options),
+        author=author,
     )
     if after.state is State.APPROVED:
         return f"Target {after.id} is still approved: nothing it publishes changed."
@@ -126,14 +138,15 @@ def retry_target(ctx: Context, target_id: int) -> str:
     return _approve_again(retry(ctx, target_id))
 
 
-def publish_target(settings: Settings, ctx: Context, target_id: int) -> str:
+def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = as_command) -> str:
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
     head = f"Target {after.id} is {after.state.value}. {after.remote_url or after.last_error or ''}".rstrip()
-    return _text(head, note, NEXT.get(after.state, "").format(target=after.id))
+    nxt = NEXT.get(after.state)
+    return _text(head, note, nxt(say, str(after.id)) if nxt else "")
 
 
-def status_text(settings: Settings, ctx: Context) -> str:
+def status_text(settings: Settings, ctx: Context, say: Say = as_command) -> str:
     rows = []
     for post in ctx.posts.all():
         for t in ctx.targets.for_post(post.id):
@@ -142,7 +155,7 @@ def status_text(settings: Settings, ctx: Context) -> str:
             title = (draft_.title or draft_.text)[:30] if draft_ else ""
             rows.append((t.id, post.id, t.platform, t.state.value, when(t.publish_at, settings.timezone), title, note))
     if not rows:
-        return "Nothing yet. Add a video: `videochain add FILE --to local`"
+        return f"Nothing yet. Add a video: {say('add', 'FILE --to local')}"
     return table(("target", "post", "platform", "state", "when", "title", "note"), rows)
 
 

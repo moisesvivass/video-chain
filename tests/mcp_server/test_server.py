@@ -15,7 +15,9 @@ from mcp.client.stdio import StdioServerParameters
 from mcp_types import CallToolResult, TextContent
 
 from tests.cli.test_cli import as_person, run
-from videochain.mcp.server import build
+from videochain.config.settings import load
+from videochain.frontend.wiring import chain_for
+from videochain.mcp.server import as_tool, build
 from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
 from videochain.platforms.tiktok import TikTokPlatform
@@ -48,8 +50,23 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     assert read_only == {"status", "show"}
     (publish,) = [t for t in tools if t.name == "publish"]
     assert publish.annotations is not None and publish.annotations.open_world_hint
+    assert publish.annotations.destructive_hint  # a client that approves tools on its own still asks first
     instructions = build(home).instructions or ""
     assert "never" in instructions and "videochain approve" in instructions
+
+
+def test_answers_name_the_agents_tools_and_leave_commands_to_the_person() -> None:
+    assert as_tool("draft", "2") == "the `draft` tool on post 2"
+    assert as_tool("show", "3") == "the `show` tool on target 3"
+    assert as_tool("show", "TARGET") == "the `show` tool"
+    assert as_tool("approve", "3") == "`videochain approve 3` (the person runs it in their own terminal)"
+
+
+def test_a_title_that_names_a_command_is_shown_as_written(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, title="Try `videochain publish 1`")
+    assert "Try `videochain publish" in text(call(home, "status"))  # content is never rewritten
 
 
 def test_an_agent_takes_a_video_to_published_and_the_person_approves(
@@ -61,7 +78,8 @@ def test_an_agent_takes_a_video_to_published_and_the_person_approves(
 
     preview = text(call(home, "show", target=1))
     assert "What would be published" in preview and "title:      Bread at home" in preview
-    assert "the person runs `videochain approve 1`" in preview
+    assert "the person approves it with `videochain approve 1` (the person runs it" in preview
+    assert "the `show` tool" in text(call(home, "draft", post=1))  # not a command the agent would type
 
     refused = call(home, "publish", target=1)
     assert refused.is_error and "approv" in text(refused)  # the agent cannot publish what nobody approved
@@ -137,3 +155,12 @@ def test_a_runaway_draft_is_refused_before_it_is_stored(home: Path, clip: Path) 
     refused = call(home, "edit", target=1, text="x" * 5_000_000)
     assert refused.is_error and "the longest a platform takes is 5,000" in text(refused)
     assert "Draft v1" in text(call(home, "show", target=1))  # nothing was written
+
+
+def test_an_agents_edit_is_recorded_as_the_agents(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, title="A new title")
+    with chain_for(load(home)) as ctx:
+        authors = [e.detail.get("author") for e in ctx.events.for_target(1) if "draft_version" in e.detail]
+    assert authors == ["person", "agent"]  # the notes, then the agent's edit

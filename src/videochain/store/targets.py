@@ -82,13 +82,6 @@ class TargetRepo:
         ).fetchone()
         return draft_of(row) if row else None
 
-    def drafts_written(self, author: str, since: datetime) -> int:
-        """How many drafts this author wrote since a time: the basis of the daily cap on AI drafts."""
-        row = self.db.conn.execute(
-            "SELECT COUNT(*) AS n FROM drafts WHERE author = ? AND created_at >= ?", (author, iso(since))
-        ).fetchone()
-        return int(row["n"])
-
     def approved_digest(self, target_id: int) -> str | None:
         row = self.db.conn.execute(
             "SELECT digest FROM approvals WHERE target_id = ? AND voided_at IS NULL ORDER BY id DESC LIMIT 1",
