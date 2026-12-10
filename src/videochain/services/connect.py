@@ -40,7 +40,7 @@ def connect(
     now: Callable[[], datetime],
     keep_secret: Callable[[str], None] | None = None,
     open_browser: Callable[[str], object] = lambda url: webbrowser.open(url),  # looked up at call time
-    wait: Callable[[str], str] = oauth.wait_for_code,
+    wait: Callable[[str], str] = lambda state: oauth.wait_for_code(state),  # looked up at call time
 ) -> list[Connected]:
     """Sign in and store the tokens. `keep_secret` is given for a client secret the person just pasted:
     it is checked first and kept only once the platform has accepted it, so a wrong one is never saved."""

@@ -159,6 +159,24 @@ def test_an_answer_without_a_code_does_not_say_connected() -> None:
             break
         time.sleep(0.02)
     assert seen and "Not connected" in seen[0].text
+    assert "terminal" not in seen[0].text and "go back to the app where you started" in seen[0].text
+
+
+def test_the_pages_after_sign_in_name_no_terminal() -> None:
+    """The person may have started in a chat app: every page says to go back to the app they started in."""
+    for page in (oauth.CONNECTED_PAGE, oauth.NOT_CONNECTED_PAGE):
+        assert "terminal" not in page and page.endswith("close this tab and go back to the app where you started.")
+    port = free_port()
+    seen: list[httpx.Response] = []
+    url = f"http://127.0.0.1:{port}/callback?error=access_denied&state=S1"
+    later(lambda: seen.append(httpx.get(url, timeout=5, trust_env=False)))
+    with pytest.raises(PlatformError, match="refused"):
+        oauth.wait_for_code("S1", timeout=QUICK, port=port)
+    for _ in range(100):
+        if seen:
+            break
+        time.sleep(0.02)
+    assert seen and "access_denied" in seen[0].text and "go back to the app where you started" in seen[0].text
 
 
 def test_a_stray_request_does_not_end_the_wait() -> None:
@@ -211,6 +229,20 @@ def test_connect_exchanges_the_code_with_the_verifier() -> None:
     form = seen[0]
     assert (form["code"], form["grant_type"], form["client_secret"]) == ("CODE", "authorization_code", "csecret")
     assert len(form["code_verifier"]) >= 43
+
+
+def test_connect_never_writes_to_stdout(capsys: pytest.CaptureFixture[str]) -> None:
+    """Under the MCP server stdout carries the protocol: the sign-in address goes to stderr, or to `say`."""
+    http = token_server([], {"access_token": "A"})
+    oauth.connect(SPEC, "cid", None, http, lambda: NOW, open_browser=lambda url: None, wait=lambda state: "CODE")
+    printed = capsys.readouterr()
+    assert printed.out == "" and "https://auth.example/authorize?" in printed.err
+    said: list[str] = []
+    oauth.connect(
+        SPEC, "cid", None, http, lambda: NOW, open_browser=lambda url: None, wait=lambda s: "CODE", say=said.append
+    )
+    printed = capsys.readouterr()
+    assert (printed.out, printed.err) == ("", "") and "https://auth.example/authorize?" in said[0]
 
 
 def connect_with(body: dict[str, Any]) -> dict[str, Any]:
