@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from videochain.config.settings import ConfigError, load
+from videochain.config.settings import ConfigError, Settings, load
 from videochain.frontend.onboard import connect_network, enable_platform, ensure_settings, env_name, setup_text
+from videochain.services.connect import Connected
 from videochain.services.context import Refused
 
 
@@ -133,3 +134,69 @@ def test_a_settings_file_that_cannot_be_changed_safely_is_left_as_it_is(tmp_path
     assert file.read_text(encoding="utf-8") == before
     with pytest.raises(ConfigError, match="not valid TOML"):  # and the person is told what is wrong with it
         setup_text(home, {"VIDEOCHAIN_TIMEZONE": "Europe/Madrid"})
+
+
+def signs_in(monkeypatch: pytest.MonkeyPatch, *found: Connected) -> list[dict[str, object]]:
+    """Stand in for the browser sign-in: it answers with `found`. Returns what each sign-in was asked with."""
+    asked: list[dict[str, object]] = []
+
+    def sign_in(settings: Settings, name: str, **how: object) -> list[Connected]:
+        asked.append({"name": name, **how})
+        return list(found)
+
+    monkeypatch.setattr("videochain.frontend.onboard.sign_in", sign_in)
+    return asked
+
+
+YOUTUBE_FORM = {"VIDEOCHAIN_YOUTUBE_CLIENT_ID": "new.apps", "VIDEOCHAIN_YOUTUBE_CLIENT_SECRET": "made-up"}
+
+
+def test_new_keys_in_the_form_replace_the_settings_files_client_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sign-in used the form's client ID while renewing tokens used the file's: after a sign-in that worked,
+    the file says the same as the form."""
+    home = tmp_path / "home"
+    ensure_settings(home, {})
+    enable_platform(load(home), "youtube", "old.apps", "my-channel")
+    asked = signs_in(monkeypatch, Connected("youtube", "my-channel"))
+    said = connect_network(home, "youtube", YOUTUBE_FORM)
+    assert asked[0]["client_id"] == "new.apps" and asked[0]["account"] == "my-channel"
+    youtube = load(home).platforms["youtube"]
+    assert (youtube.client_id, youtube.account) == ("new.apps", "my-channel")
+    assert "Its client ID in your settings was updated" in said
+    assert "updated" not in connect_network(home, "youtube", YOUTUBE_FORM)  # the same again changes nothing
+
+
+def test_a_sign_in_that_fails_leaves_the_settings_files_client_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    ensure_settings(home, {})
+    enable_platform(load(home), "youtube", "old.apps", "my-channel")
+
+    def refused(*_args: object, **_how: object) -> list[Connected]:
+        raise Refused("the platform said no")
+
+    monkeypatch.setattr("videochain.frontend.onboard.sign_in", refused)
+    with pytest.raises(Refused, match="said no"):
+        connect_network(home, "youtube", YOUTUBE_FORM)
+    assert load(home).platforms["youtube"].client_id == "old.apps"
+
+
+def test_a_client_id_the_file_cannot_take_safely_still_connects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A table written as one line cannot be edited line by line: it is left alone, and the sign-in stands."""
+    home = tmp_path / "home"
+    ensure_settings(home, {})
+    file = home / "config.toml"
+    text = file.read_text(encoding="utf-8").replace(
+        "[platforms.local]",
+        '[platforms]\nyoutube = { enabled = true, account = "mine", client_id = "old.apps" }\n\n[platforms.local]',
+    )
+    file.write_text(text, encoding="utf-8")
+    signs_in(monkeypatch, Connected("youtube", "mine"))
+    said = connect_network(home, "youtube", YOUTUBE_FORM)
+    assert said.startswith("Connected youtube: mine.") and "updated" not in said
+    assert file.read_text(encoding="utf-8") == text

@@ -2,8 +2,9 @@
 
 The person types an app's client ID and secret into the desktop app's own settings form for the extension,
 which hands them to this server as environment variables. They never pass through the chat, so the agent
-never sees them. The form wins over what was kept before: a client ID there is used over the settings file's,
-and a secret there over the keyring's, which keeps it once the platform accepts it."""
+never sees them. The form wins over what was kept before: a client ID there is used over the settings file's
+(and written there once a sign-in with it works), and a secret there over the keyring's, which keeps it once
+the platform accepts it."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from ..config.settings import CONFIG_NAME, ConfigError, Settings, from_text, loa
 from ..platforms.registry import KITS
 from ..services.context import Refused
 from .doctor import checks
+from .form import TIMEZONE_ENV, client_id_for, env_name, setting
 from .show import shown
 from .wiring import sign_in
 
@@ -25,21 +27,8 @@ Network = Literal["youtube", "instagram", "tiktok"]
 NETWORKS: tuple[str, ...] = get_args(Network)
 """The networks the extension sets up. Facebook and Pinterest stay on the command line for now."""
 
-TIMEZONE_ENV = "VIDEOCHAIN_TIMEZONE"
 GUIDE = "https://github.com/moisesvivass/video-chain/blob/main/docs/setup/{}.md"
 _PLAIN = re.compile(r"^[A-Za-z0-9._@:-]{1,200}$")  # written into the settings file: no quotes, no newlines
-
-
-def setting(env: Mapping[str, str], name: str) -> str:
-    """One value from the environment. A desktop app may pass a field the person left empty as the bare
-    `${user_config.x}` placeholder: that counts as empty."""
-    value = env.get(name, "").strip()
-    return "" if value.startswith("${user_config.") else value
-
-
-def env_name(network: str, what: str) -> str:
-    """VIDEOCHAIN_YOUTUBE_CLIENT_ID and the like. Instagram's app is Meta's, so it reads META_."""
-    return f"VIDEOCHAIN_{KITS[network].app.upper()}_{what}"
 
 
 def ensure_settings(home: Path, env: Mapping[str, str]) -> bool:
@@ -82,11 +71,6 @@ def timezone_note(settings: Settings, env: Mapping[str, str]) -> str | None:
     )
 
 
-def client_id_for(settings: Settings, network: str, env: Mapping[str, str]) -> str:
-    platform = settings.platforms.get(network)
-    return setting(env, env_name(network, "CLIENT_ID")) or (platform.client_id if platform else "")
-
-
 def _missing(network: str, what: str) -> str:
     app = KITS[network].app
     return f"enter the {app} app's {what} in the extension's settings (the guide: {GUIDE.format(app)})"
@@ -114,7 +98,9 @@ def setup_text(home: Path, env: Mapping[str, str] = os.environ) -> str:
 
 def connect_network(home: Path, network: str, env: Mapping[str, str] = os.environ) -> str:
     """Open the network's sign-in page in the browser, wait for it, and store the tokens. On success the
-    network is turned on in the settings file, so `add` can use it right away."""
+    network is turned on in the settings file, so `add` can use it right away. A client ID that differs from
+    the file's (new keys typed in the form) replaces it there, so renewing the tokens uses the same app the
+    sign-in did."""
     if network not in NETWORKS:
         raise Refused(f"the extension connects {', '.join(NETWORKS)}; {network} is set up from the command line")
     ensure_settings(home, env)
@@ -140,9 +126,20 @@ def connect_network(home: Path, network: str, env: Mapping[str, str] = os.enviro
     if not mine:
         raise Refused(f"signed in, but no {network} account came back: check the app's permissions and try again")
     turned_on = platform is None and enable_platform(settings, network, client_id, mine[0].account_id)
+    updated = platform is not None and platform.client_id != client_id and _keep_client_id(home, network, client_id)
     named = ", ".join(f"{c.account_id} {c.label}".strip() for c in mine)
     after = " It is turned on in your settings." if turned_on else ""
+    after += " Its client ID in your settings was updated to the one you signed in with." if updated else ""
     return f"Connected {network}: {named}.{after}"
+
+
+def _keep_client_id(home: Path, network: str, client_id: str) -> bool:
+    """Write the client ID a sign-in just worked with over the settings file's older one. A file that cannot
+    be changed safely stays as it is: while the form holds the client ID, it is the one used anyway."""
+    try:
+        return set_value(home, ("platforms", network), "client_id", client_id)
+    except ConfigError:
+        return False
 
 
 def enable_platform(settings: Settings, network: str, client_id: str, account: str) -> bool:
