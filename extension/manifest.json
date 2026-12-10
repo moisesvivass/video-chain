@@ -107,6 +107,10 @@
       "description": "Sign in to YouTube, Instagram or TikTok in your browser."
     },
     {
+      "name": "videos",
+      "description": "List the finished videos in your videos folder, so an agent can pick one by name."
+    },
+    {
       "name": "add",
       "description": "Add a finished video and the networks it goes to."
     },
@@ -124,7 +128,11 @@
     },
     {
       "name": "approve",
-      "description": "Show you the exact post in an approval card; only you can answer."
+      "description": "Show you the exact post in an approval card, or a page in your browser; only you can answer."
+    },
+    {
+      "name": "approval_page",
+      "description": "Open the approval page in your browser, with the video, when no approval card appears."
     },
     {
       "name": "publish",
