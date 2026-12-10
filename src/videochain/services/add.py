@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..domain.models import Sound, Visibility
+from ..domain.states import EDITABLE, State
 from ..media.ffmpeg import video_path
 from ..media.prepare import prepare
 from ..media.probe import probe, sha256_file
@@ -76,7 +77,7 @@ def _refuse_changes(
     options: Mapping[str, str],
 ) -> None:
     """What this `add` asks of a target that exists, compared with what it has; what it left to the defaults
-    is not compared."""
+    is not compared. Keeping the sound is the default, so only asking to mute is compared."""
     changed = [
         name
         for name, differs in (
@@ -88,7 +89,12 @@ def _refuse_changes(
         if differs
     ]
     if changed:
+        fix = (
+            "change that target with edit"
+            if target.state is State.NEW or target.state in EDITABLE
+            else f"it is {target.state.value}, so it can no longer change"
+        )
         raise Refused(
             f"this video already goes to {target.platform} as target {target.id}, with a different "
-            f"{' and '.join(changed)}: change that target with edit; nothing was added"
+            f"{' and '.join(changed)}: {fix}; nothing was added"
         )
