@@ -1,0 +1,150 @@
+"""The approval page, through real HTTP on 127.0.0.1: only its own page can approve, once, the exact review."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+
+from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages
+
+LINES = ["Publish to local (me)", "  title:      Bread <b>at</b> home"]
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def decided() -> list[tuple[int, str]]:
+    return []
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def pages(decided: list[tuple[int, str]], clock: Clock) -> Iterator[ApprovalPages]:
+    def decide(target: int, digest: str) -> str:
+        decided.append((target, digest))
+        return f"Target {target} is approved."
+
+    pages = ApprovalPages(decide, clock=clock)
+    yield pages
+    pages.close()
+
+
+def post(pages: ApprovalPages, url: str, origin: str | None = None, **form: str) -> httpx.Response:
+    headers = {"Origin": origin if origin is not None else pages.origin}
+    return httpx.post(url, data=form, headers=headers)
+
+
+def test_the_page_shows_the_review_escaped_and_approves_once(
+    pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path
+) -> None:
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"0123456789")
+    url = pages.open(3, "abc123def456", LINES, video)
+    assert url.startswith("http://127.0.0.1:")
+    page = httpx.get(url)
+    assert page.status_code == 200
+    assert "Bread &lt;b&gt;at&lt;/b&gt; home" in page.text and "<b>at</b>" not in page.text  # never markup
+    assert "<video" in page.text and "<script" not in page.text
+    assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+    assert page.headers["Cache-Control"] == "no-store"
+
+    done = post(pages, url, decision="approve", digest="abc123def456")
+    assert "Target 3 is approved." in done.text and decided == [(3, "abc123def456")]
+    assert pages.wait(url, 0) is None  # spent: the code is gone
+    again = post(pages, url, decision="approve", digest="abc123def456")
+    assert "already used or has expired" in again.text and len(decided) == 1
+    assert httpx.get(url).status_code == 410
+
+
+def test_another_site_cannot_approve(pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path) -> None:
+    url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    for origin in ("https://evil.example", "null", ""):
+        refused = post(pages, url, origin=origin, decision="approve", digest="abc")
+        assert refused.status_code == 403
+    assert decided == []
+
+
+def test_a_rebound_host_name_is_refused(pages: ApprovalPages, tmp_path: Path) -> None:
+    url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    rebound = httpx.get(url, headers={"Host": "evil.example"})
+    assert rebound.status_code == 421 and "Bread" not in rebound.text
+
+
+def test_a_page_for_another_review_approves_nothing(
+    pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path
+) -> None:
+    url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    wrong = post(pages, url, decision="approve", digest="xyz")
+    assert "does not match" in wrong.text and decided == []
+
+
+def test_not_now_approves_nothing(pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path) -> None:
+    url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    declined = post(pages, url, decision="decline", digest="abc")
+    assert "Not approved" in declined.text and decided == []
+    assert pages.wait(url, 0) is None
+
+
+def test_an_unanswered_page_expires(
+    pages: ApprovalPages, decided: list[tuple[int, str]], clock: Clock, tmp_path: Path
+) -> None:
+    url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    clock.now += EXPIRES_AFTER + 1
+    late = post(pages, url, decision="approve", digest="abc")
+    assert "expired" in late.text and decided == []
+
+
+def test_a_newer_page_withdraws_the_older_one(
+    pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path
+) -> None:
+    old = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    new = pages.open(3, "abd", LINES, tmp_path / "none.mp4")
+    assert "already used" in post(pages, old, decision="approve", digest="abc").text
+    assert "approved" in post(pages, new, decision="approve", digest="abd").text
+    assert decided == [(3, "abd")]
+
+
+def test_a_refusal_from_the_chain_is_shown_and_nothing_is_approved(tmp_path: Path) -> None:
+    def refuse(target: int, digest: str) -> str:
+        raise ValueError("the target changed while you were reviewing it")
+
+    pages = ApprovalPages(refuse)
+    try:
+        url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+        answer = post(pages, url, decision="approve", digest="abc")
+        assert "Not approved: the target changed" in answer.text
+    finally:
+        pages.close()
+
+
+def test_the_video_plays_and_seeks(pages: ApprovalPages, tmp_path: Path) -> None:
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"0123456789")
+    url = pages.open(3, "abc", LINES, video)
+    whole = httpx.get(f"{url}/video")
+    assert whole.content == b"0123456789" and whole.headers["Content-Type"] == "video/mp4"
+    part = httpx.get(f"{url}/video", headers={"Range": "bytes=2-5"})
+    assert part.status_code == 206 and part.content == b"2345"
+    assert part.headers["Content-Range"] == "bytes 2-5/10"
+    tail = httpx.get(f"{url}/video", headers={"Range": "bytes=-3"})
+    assert tail.content == b"789"
+    assert httpx.get(f"{url}/video", headers={"Range": "bytes=20-"}).status_code == 416
+
+
+def test_an_unknown_code_shows_nothing(pages: ApprovalPages, tmp_path: Path) -> None:
+    url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+    guessed = url.rsplit("/", 1)[0] + "/not-the-code"
+    assert httpx.get(guessed).status_code == 410
