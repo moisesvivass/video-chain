@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from videochain.config.settings import CONFIG_NAME, ConfigError, load, parse, secret_lines, write_template
+from videochain.config.settings import CONFIG_NAME, ConfigError, load, parse, secret_lines, set_value, write_template
 
 
 def test_the_template_loads_as_written(tmp_path: Path) -> None:
@@ -152,3 +152,75 @@ def test_a_gitignore_that_un_ignores_a_file_does_not_count(tmp_path: Path) -> No
     (tmp_path / "data" / ".gitignore").write_text("*\n!config.toml\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="git would track it"):
         load(tmp_path / "data")
+
+
+@pytest.mark.parametrize("typed", ["Toronto", "GMT-5", "", "America", "../etc/passwd", 'UTC"\nwriter = "claude'])
+def test_a_timezone_nobody_knows_is_refused_before_anything_is_written(tmp_path: Path, typed: str) -> None:
+    """A file holding it could never be loaded again."""
+    home = tmp_path / "home"
+    with pytest.raises(ConfigError, match="unknown timezone"):
+        write_template(home, typed)
+    assert not home.exists()
+
+
+def test_an_unknown_setting_names_the_real_file(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=r"^config\.toml: unknown setting"):
+        parse(tmp_path, {"timezon": "UTC"})
+
+
+def test_one_value_is_changed_and_nothing_else(tmp_path: Path) -> None:
+    write_template(tmp_path, "UTC")
+    file = tmp_path / CONFIG_NAME
+    file.write_text(
+        file.read_text(encoding="utf-8")
+        + '\n[platforms.youtube]\nenabled = true\naccount = "me"\nclient_id = "old.apps"  # mine\n'
+        + '\n[platforms.tiktok]\nenabled = true\naccount = "me"\nclient_id = "tiktok-old"\n',
+        encoding="utf-8",
+    )
+    before = tomllib.loads(file.read_text(encoding="utf-8"))
+    assert set_value(tmp_path, (), "timezone", "America/Toronto")
+    assert set_value(tmp_path, ("platforms", "youtube"), "client_id", "new.apps")
+    after = tomllib.loads(file.read_text(encoding="utf-8"))
+    before["timezone"], before["platforms"]["youtube"]["client_id"] = "America/Toronto", "new.apps"
+    assert after == before  # tiktok's client_id, with the same name in another table, is untouched
+    assert "# Your timezone" in file.read_text(encoding="utf-8")  # the comments stay
+    assert not set_value(tmp_path, (), "timezone", "America/Toronto")  # already says so
+
+
+def test_a_value_missing_from_its_table_is_added_there(tmp_path: Path) -> None:
+    file = tmp_path / CONFIG_NAME
+    file.write_text('writer = "manual"\n\n[platforms.youtube]\nenabled = true\naccount = "me"\n', encoding="utf-8")
+    assert set_value(tmp_path, (), "timezone", "Europe/Madrid")
+    assert set_value(tmp_path, ("platforms", "youtube"), "client_id", "new.apps")
+    settings = load(tmp_path)
+    assert settings.timezone.key == "Europe/Madrid" and settings.platforms["youtube"].client_id == "new.apps"
+    assert not set_value(tmp_path, ("platforms", "tiktok"), "client_id", "x")  # no such table: nothing to change
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "match"),
+    [
+        ("timezone", 'UTC"\n[platforms.evil]\nenabled = true\naccount = "x', "cannot go in the settings file"),
+        ("timezone", "Mars/Olympus", "unknown timezone"),  # every check `load` makes is made before writing
+        ("writer", "gpt", "writer must be"),
+    ],
+)
+def test_a_change_the_file_could_not_be_loaded_with_is_never_written(
+    tmp_path: Path, key: str, value: str, match: str
+) -> None:
+    write_template(tmp_path, "UTC")
+    before = (tmp_path / CONFIG_NAME).read_text(encoding="utf-8")
+    with pytest.raises(ConfigError, match=match):
+        set_value(tmp_path, (), key, value)
+    assert (tmp_path / CONFIG_NAME).read_text(encoding="utf-8") == before
+
+
+def test_a_file_written_another_way_is_refused_not_guessed_at(tmp_path: Path) -> None:
+    """A value hidden where a line edit cannot reach it safely (here a multi-line text that looks like the
+    setting) makes the read-back differ, so nothing is written."""
+    file = tmp_path / CONFIG_NAME
+    text = 'export_dir = """\ntimezone = "UTC"\n"""\ntimezone = "UTC"\n'
+    file.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError, match="safely"):
+        set_value(tmp_path, (), "timezone", "America/Toronto")
+    assert file.read_text(encoding="utf-8") == text

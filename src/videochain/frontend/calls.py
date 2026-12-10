@@ -56,7 +56,9 @@ def add_video(
     options: Sequence[str] = (),
     say: Say = as_command,
 ) -> str:
-    """`options` as typed: `platform.name=value`."""
+    """`options` as typed: `platform.name=value`. `file` may come wrapped in quotes: Windows "Copy as path"
+    adds them, and people paste it as it is."""
+    file = _unquoted(file)
     names = [n.strip() for n in platforms if n.strip()]
     if not names:
         raise InputError("name at least one platform")
@@ -87,6 +89,14 @@ def add_video(
         *(f"  target {t.id}: {t.platform}, {t.visibility.value}" for t in ctx.targets.for_post(post.id)),
         f"Next: {say('draft', str(post.id))}",
     )
+
+
+def _unquoted(file: Path) -> Path:
+    """The path without the spaces and the pair of quotes a paste can leave around it."""
+    text = str(file).strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1].strip()
+    return Path(text)
 
 
 def draft_post(settings: Settings, ctx: Context, post_id: int, say: Say = as_command) -> str:

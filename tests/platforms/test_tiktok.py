@@ -395,4 +395,11 @@ def test_sentinel_token_only_in_the_header_and_never_in_a_reason(tmp_path: Path)
 def test_the_private_account_refusal_says_what_to_do() -> None:
     error = tiktok.classify(err(403, "unaudited_client_can_only_post_to_private_accounts"), NOW)
     assert error is not None and error.kind is ErrorKind.INVALID
-    assert "Settings and privacy > Privacy > Private account" in error.reason and "videochain retry" in error.reason
+    assert "Settings and privacy > Privacy > Private account" in error.reason and "try it again" in error.reason
+
+
+def test_words_that_reach_a_chat_name_no_terminal_command(platform: TikTokPlatform) -> None:
+    """Hints and notes are shown in the chat and on the approval card, to a person who may have no terminal."""
+    for words in (*tiktok.HINTS.values(), *platform.capabilities.notes):
+        assert "videochain" not in words and "`" not in words
+    assert any("goes out when you publish it again after its time" in note for note in platform.capabilities.notes)

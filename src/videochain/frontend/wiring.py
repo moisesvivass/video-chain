@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -26,6 +27,7 @@ from ..store.events import EventLog
 from ..store.lock import Busy, wait_lock
 from ..store.posts import PostRepo
 from ..store.targets import TargetRepo
+from .form import client_id_for
 
 CLAUDE_KEY = secret_name("claude", "default", "api_key")
 TIMEOUT = httpx.Timeout(30.0, read=300.0)  # a large chunk can take minutes on a slow connection
@@ -115,9 +117,10 @@ def chain_for(settings: Settings) -> Iterator[Context]:
 
 def _build(settings: Settings, db: Database, http: httpx.Client) -> Context:
     clock, store = SystemClock(), open_store(settings.home)
+    # Tokens are renewed with the client ID the sign-in used: the extension form's when it has one.
     refreshers = {
-        name: _refresher(KITS[name], p.client_id, store, http, clock)
-        for name, p in settings.platforms.items()
+        name: _refresher(KITS[name], client_id_for(settings, name, os.environ), store, http, clock)
+        for name in settings.platforms
         if name in KITS
     }
     tokens = StoredTokens(store, clock, refreshers, guard=lambda: _refresh_lock(settings))
@@ -135,7 +138,7 @@ def writer(settings: Settings) -> Writer:
         return ManualWriter()
     key = open_store(settings.home).get(CLAUDE_KEY)
     if not key:
-        raise RecipeError('no Anthropic key yet: run `videochain connect claude`, or set writer = "manual"')
+        raise RecipeError('no Anthropic key yet: connect claude first, or set writer = "manual" in your settings')
     import anthropic  # only commands that draft with Claude pay for this import
 
     from ..recipe.claude import ClaudeWriter

@@ -96,7 +96,7 @@ INVALID_CODES = frozenset(
 # What the person can do about a refusal, added to TikTok's own words
 HINTS = {
     "unaudited_client_can_only_post_to_private_accounts": "Until TikTok audits the app, the TikTok account must be "
-    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then `videochain retry`.",
+    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then try it again.",
 }
 
 
@@ -177,7 +177,8 @@ class TikTokPlatform:
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
             "private when posting.",
-            "TikTok cannot schedule through its API: a scheduled post waits until `videochain tick` runs.",
+            "TikTok cannot schedule through its API: a scheduled post goes out when you publish it again after "
+            "its time.",
             "The creator's own settings can cap the duration at 3, 5 or 10 minutes; it is checked before upload.",
             "Private posts get no public video id, so verify cannot read them back.",
             "About 15 posts a day per account, shared by every app.",

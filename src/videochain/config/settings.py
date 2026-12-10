@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 import tomllib
@@ -119,10 +120,26 @@ def legacy_export_dir() -> Path:
     return Path.home() / "video-chain-exports"
 
 
+def zone(name: str) -> ZoneInfo | None:
+    """The timezone with this name, or None when there is none: `Toronto`, `GMT-5`, an empty name, a path."""
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: characters no file name may have
+        return None
+
+
+def _unknown_timezone(name: object) -> ConfigError:
+    return ConfigError(f"unknown timezone {name!r}: use a name like America/Toronto")
+
+
 def write_template(home: Path, timezone: str) -> Path:
+    """Start the settings file. A timezone nobody knows is refused before anything is written: a file holding
+    one could not be loaded again."""
     path = home / CONFIG_NAME
     if path.exists():
         raise ConfigError(f"{path} already exists: edit it instead")
+    if zone(timezone) is None:
+        raise _unknown_timezone(timezone)
     home.mkdir(parents=True, exist_ok=True)
     (home / ".gitignore").write_text(HOME_GITIGNORE, encoding="utf-8")  # before anything else lands here
     export_dir = default_export_dir(home).as_posix()
@@ -192,6 +209,60 @@ def from_text(home: Path, path: Path, text: str) -> Settings:
     return parse(home, data)
 
 
+_HEADER = re.compile(r"^\s*\[")
+_WRITABLE = re.compile(r"^[A-Za-z0-9._@:+/-]{1,200}$")  # goes between quotes in the file: no quotes, no newlines
+
+
+def set_value(home: Path, table: tuple[str, ...], key: str, value: str) -> bool:
+    """Change one text setting in the settings file, and nothing else: `key` at the top of the file when
+    `table` is empty, else under `[table]`. True when the file was rewritten; False when it already says so,
+    or when the place for it was not found (a table written another way), and then nothing is touched.
+
+    The new text is read back before it is written: it must differ from the old only in this one value, and
+    pass every check `load` makes. Otherwise ConfigError, and the file stays as it was."""
+    path = home / CONFIG_NAME
+    text = path.read_text(encoding="utf-8")
+    try:
+        before = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path} is not valid TOML: {exc}") from None
+    if not _WRITABLE.match(value):
+        raise ConfigError(f"{value!r} cannot go in the settings file as is: change `{key}` there by hand")
+    wanted = copy.deepcopy(before)
+    inner: Any = wanted
+    for name in table:
+        inner = inner.get(name) if isinstance(inner, dict) else None
+    if not isinstance(inner, dict) or inner.get(key) == value:
+        return False
+    inner[key] = value
+
+    lines = text.splitlines()
+    start = 0
+    if table:
+        header = re.compile(r"^\s*\[\s*" + r"\s*\.\s*".join(map(re.escape, table)) + r"\s*\]\s*(#.*)?$")
+        found = next((i for i, line in enumerate(lines) if header.match(line)), None)
+        if found is None:
+            return False
+        start = found + 1
+    end = next((i for i in range(start, len(lines)) if _HEADER.match(lines[i])), len(lines))
+    assignment, written = re.compile(rf"^\s*{re.escape(key)}\s*="), f'{key} = "{value}"'
+    at = next((i for i in range(start, end) if assignment.match(lines[i])), None)
+    if at is None:
+        lines.insert(start, written)
+    else:
+        lines[at] = written
+    changed = "\n".join(lines) + "\n"
+    try:
+        after = tomllib.loads(changed)
+    except tomllib.TOMLDecodeError:
+        after = None
+    if after != wanted:
+        raise ConfigError(f"could not change `{key}` in {path} safely: change it there by hand")
+    from_text(home, path, changed)
+    path.write_text(changed, encoding="utf-8")
+    return True
+
+
 def _options(name: str, table: object) -> dict[str, str]:
     """`[platforms.NAME.options]` as the strings adapters read: true and false in lower case, numbers as text."""
     if not isinstance(table, dict):
@@ -218,11 +289,10 @@ def _refuse_unknown(where: str, keys: Iterable[str], known: frozenset[str]) -> N
 
 
 def parse(home: Path, data: dict[str, Any]) -> Settings:
-    _refuse_unknown("settings.toml", data, TOP_KEYS)
-    try:
-        timezone = ZoneInfo(str(data.get("timezone", "UTC")))
-    except (ZoneInfoNotFoundError, ValueError):
-        raise ConfigError(f"unknown timezone {data.get('timezone')!r}: use a name like America/Toronto") from None
+    _refuse_unknown(CONFIG_NAME, data, TOP_KEYS)
+    timezone = zone(str(data.get("timezone", "UTC")))
+    if timezone is None:
+        raise _unknown_timezone(data.get("timezone"))
     writer = str(data.get("writer", "manual"))
     if writer not in WRITERS:
         raise ConfigError(f"writer must be one of {', '.join(WRITERS)}, not {writer!r}")

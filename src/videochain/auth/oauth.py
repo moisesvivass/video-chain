@@ -8,6 +8,7 @@ import hashlib
 import secrets
 import socket
 import socketserver
+import sys
 import threading
 import webbrowser
 from collections.abc import Callable, Iterable
@@ -23,6 +24,18 @@ from ..domain.oauth import REDIRECT_PATH, REDIRECT_PORT, OAuthSpec
 from .tokens import TokenSet
 
 TIMEOUT = timedelta(minutes=5)
+
+# What the browser tab says after the sign-in. The person may have started from a chat app, a desktop
+# extension or a terminal, so the pages name none of them.
+BACK_TO_APP = "You can close this tab and go back to the app where you started."
+CONNECTED_PAGE = f"Connected. {BACK_TO_APP}"
+NOT_CONNECTED_PAGE = f"Not connected: no authorization came back. {BACK_TO_APP}"
+
+
+def to_stderr(text: str) -> None:
+    """Words for the person go to stderr, never stdout: under the MCP server stdout is the protocol's own
+    channel, and one stray line there breaks the session."""
+    print(text, file=sys.stderr, flush=True)
 
 
 def pkce_pair(method: str | None) -> tuple[str | None, str | None]:
@@ -85,14 +98,9 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
             answers.append(query)
             answered.set()
             if refusal:
-                self._say(200, f"Not connected: {refusal}")
+                self._say(200, f"Not connected: {refusal}. {BACK_TO_APP}")
             else:
-                self._say(
-                    200,
-                    "Connected. You can close this tab."
-                    if "code" in query
-                    else "Not connected: go back to the terminal.",
-                )
+                self._say(200, CONNECTED_PAGE if "code" in query else NOT_CONNECTED_PAGE)
 
         def _say(self, status: int, text: str) -> None:  # plain text: nothing the platform sends is rendered
             self.send_response(status)
@@ -236,12 +244,14 @@ def connect(
     now: Callable[[], datetime],
     open_browser: Callable[[str], object] = webbrowser.open,
     wait: Callable[[str], str] = wait_for_code,
+    say: Callable[[str], object] = to_stderr,
 ) -> dict[str, Any]:
-    """Run the whole flow and return the platform's raw token response (the adapter finishes it)."""
+    """Run the whole flow and return the platform's raw token response (the adapter finishes it). `say` gets
+    the words for the person (the sign-in address, in case the browser does not open)."""
     state = secrets.token_urlsafe(24)
     verifier, challenge = pkce_pair(spec.pkce)
     url = authorize_url(spec, client_id, state, challenge)
-    print(f"Opening your browser to connect. If it does not open, visit:\n{url}\n")
+    say(f"Opening your browser to connect. If it does not open, visit:\n{url}\n")
     threading.Thread(target=open_browser, args=(url,), daemon=True).start()
     code = wait(state)
     form = {

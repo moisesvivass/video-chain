@@ -90,7 +90,7 @@ class ClaudeWriter:
                 output_config={"effort": "low"},
             )
         except anthropic.AuthenticationError:
-            raise RecipeError("the Anthropic key was rejected: run `videochain connect claude`") from None
+            raise RecipeError("the Anthropic key was rejected: connect claude again with a key that works") from None
         except anthropic.RateLimitError:
             raise RecipeError("Anthropic rate limit reached: try again in a minute") from None
         except anthropic.APIStatusError as exc:
