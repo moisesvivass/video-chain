@@ -36,3 +36,15 @@ def home(tmp_path: Path) -> Path:
     exports = (tmp_path / "exports").as_posix()
     config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{exports}"', config.read_text()), encoding="utf-8")
     return home
+
+
+@pytest.fixture(autouse=True)
+def no_real_browser_or_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test opens the person's browser or reads their real keyring: a sign-in that reached either would
+    use the real accounts on the machine running the tests. A test that needs them patches them itself."""
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("a test tried to open the real browser")
+
+    monkeypatch.setattr("webbrowser.open", refuse)
+    monkeypatch.setattr("videochain.auth.secrets.keyring_works", lambda: False)  # secrets go to the test's folder

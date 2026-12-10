@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import functools
 import getpass
 
 from ...auth.secrets import open_store
-from ...auth.tokens import StoredTokens
 from ...config.settings import Settings
 from ...domain.credentials import paste_problem, secret_kind
 from ...frontend.show import InputError
-from ...frontend.wiring import CLAUDE_KEY, SystemClock, app_secret_name, http_client
+from ...frontend.wiring import CLAUDE_KEY, sign_in
 from ...platforms.registry import KITS
-from ...services.connect import connect
 from ._common import settings_of
 
 
@@ -33,24 +30,14 @@ def connect_cmd(args: argparse.Namespace) -> int:
     platform = settings.platforms.get(args.name)
     if platform is None or not platform.client_id:
         raise InputError(f"enable [platforms.{args.name}] with its client_id in {settings.file} first")
-    kit = KITS[args.name]
-    store = open_store(settings.home)
-    secret = None if args.new_secret else store.get(app_secret_name(kit))
-    keep = None
-    if secret is None:
-        secret = getpass.getpass(f"{kit.app} app client secret (input hidden): ").strip()
-        keep = functools.partial(store.set, app_secret_name(kit))
-    clock = SystemClock()
-    found = connect(
+    app = KITS[args.name].app
+    found = sign_in(
+        settings,
         args.name,
-        kit,
         client_id=platform.client_id,
-        client_secret=secret,
         account=platform.account,
-        tokens=StoredTokens(store, clock, {}),
-        http=http_client(),
-        now=clock.now,
-        keep_secret=keep,
+        new_secret=lambda: getpass.getpass(f"{app} app client secret (input hidden): ").strip(),
+        fresh=args.new_secret,
     )
     if not found:
         raise InputError("connected, but no account came back: check the app's permissions and try again")

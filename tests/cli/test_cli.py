@@ -185,7 +185,7 @@ def test_a_mispasted_client_secret_is_refused_and_not_saved(
     config = home / "config.toml"
     config.write_text(config.read_text(encoding="utf-8") + YOUTUBE_SETTINGS, encoding="utf-8")
     store = MemoryStore()
-    monkeypatch.setattr("videochain.cli.commands.connect.open_store", lambda _home: store)
+    monkeypatch.setattr("videochain.frontend.wiring.open_store", lambda _home: store)
     monkeypatch.setattr("getpass.getpass", lambda _prompt: "1234-abc.apps.googleusercontent.com")
     assert run(home, "connect", "youtube") != 0
     assert "client ID" in capsys.readouterr().err

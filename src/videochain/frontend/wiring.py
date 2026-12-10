@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import functools
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -18,6 +19,7 @@ from ..platforms.local import LocalPlatform
 from ..platforms.registry import KITS, Kit
 from ..recipe.brief import RecipeError, Writer
 from ..recipe.manual import ManualWriter
+from ..services.connect import Connected, connect
 from ..services.context import Context
 from ..store.db import Database
 from ..store.events import EventLog
@@ -41,6 +43,40 @@ def app_secret_name(kit: Kit) -> str:
 
 def http_client() -> httpx.Client:
     return httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers={"User-Agent": "video-chain"})
+
+
+def sign_in(
+    settings: Settings,
+    name: str,
+    *,
+    client_id: str,
+    account: str,
+    new_secret: Callable[[], str],
+    fresh: bool = False,
+) -> list[Connected]:
+    """Connect a platform account through the browser. The app's client secret comes from the keyring; when
+    there is none, or `fresh` asks for another, `new_secret` gives one, and it is kept in the keyring once the
+    platform accepts it."""
+    kit = KITS[name]
+    store = open_store(settings.home)
+    secret = None if fresh else store.get(app_secret_name(kit))
+    keep = None
+    if secret is None:
+        secret = new_secret()
+        keep = functools.partial(store.set, app_secret_name(kit))
+    clock = SystemClock()
+    with http_client() as http:
+        return connect(
+            name,
+            kit,
+            client_id=client_id,
+            client_secret=secret,
+            account=account,
+            tokens=StoredTokens(store, clock, {}),
+            http=http,
+            now=clock.now,
+            keep_secret=keep,
+        )
 
 
 def _refresher(kit: Kit, client_id: str, store: SecretStore, http: httpx.Client, clock: SystemClock) -> Refresher:

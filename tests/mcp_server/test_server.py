@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
-from mcp_types import CallToolResult, TextContent
+from mcp_types import CallToolResult, ElicitResult, TextContent
 
 from tests.cli.test_cli import as_person, run
 from videochain.config.settings import load
@@ -22,7 +22,7 @@ from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
 from videochain.platforms.tiktok import TikTokPlatform
 
-TOOLS = {"status", "show", "add", "draft", "edit", "retry", "cancel", "publish"}
+TOOLS = {"setup", "connect", "status", "show", "add", "draft", "edit", "approve", "retry", "cancel", "publish"}
 
 
 def session(server: Any, steps: Callable[[Client], Awaitable[Any]]) -> Any:
@@ -39,6 +39,24 @@ def call(home: Path, name: str, **arguments: Any) -> CallToolResult:
     return result
 
 
+def ask_person(home: Path, target: int, answer: ElicitResult | None) -> tuple[CallToolResult, list[str]]:
+    """Call `approve` from a client whose person answers the card with `answer`; None is a client with no
+    card to show. Returns the result and the cards the person saw."""
+    shown: list[str] = []
+
+    async def person(_: Any, params: Any) -> ElicitResult:
+        shown.append(params.message)
+        assert answer is not None
+        return answer
+
+    async def go() -> CallToolResult:
+        callback = person if answer is not None else None
+        async with Client(build(home), elicitation_callback=callback) as client:
+            return await client.call_tool("approve", {"target": target})
+
+    return asyncio.run(go()), shown
+
+
 def text(result: CallToolResult) -> str:
     return "\n".join(c.text for c in result.content if isinstance(c, TextContent))
 
@@ -48,18 +66,19 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     assert {t.name for t in tools} == TOOLS  # no approve, resolve or accept
     read_only = {t.name for t in tools if t.annotations and t.annotations.read_only_hint}
     assert read_only == {"status", "show"}
+    assert "approve" in {t.name for t in tools}  # it asks the person; it never approves by itself
     (publish,) = [t for t in tools if t.name == "publish"]
     assert publish.annotations is not None and publish.annotations.open_world_hint
     assert publish.annotations.destructive_hint  # a client that approves tools on its own still asks first
     instructions = build(home).instructions or ""
-    assert "never" in instructions and "videochain approve" in instructions
+    assert "only the person can answer it: never answer it" in instructions
 
 
 def test_answers_name_the_agents_tools_and_leave_commands_to_the_person() -> None:
     assert as_tool("draft", "2") == "the `draft` tool on post 2"
     assert as_tool("show", "3") == "the `show` tool on target 3"
     assert as_tool("show", "TARGET") == "the `show` tool"
-    assert as_tool("approve", "3") == "`videochain approve 3` (the person runs it in their own terminal)"
+    assert as_tool("resolve", "3") == "`videochain resolve 3` (the person runs it in their own terminal)"
 
 
 def test_a_title_that_names_a_command_is_shown_as_written(home: Path, clip: Path) -> None:
@@ -78,7 +97,7 @@ def test_an_agent_takes_a_video_to_published_and_the_person_approves(
 
     preview = text(call(home, "show", target=1))
     assert "What would be published" in preview and "title:      Bread at home" in preview
-    assert "the person approves it with `videochain approve 1` (the person runs it" in preview
+    assert "the person approves it with the `approve` tool on target 1" in preview
     assert "the `show` tool" in text(call(home, "draft", post=1))  # not a command the agent would type
 
     refused = call(home, "publish", target=1)
@@ -186,3 +205,60 @@ def test_publishing_again_says_where_the_post_is_and_uploads_nothing(
     again = call(home, "publish", target=1)
     assert not again.is_error  # asking twice is safe, not a failure
     assert "already published" in text(again) and "Nothing was uploaded again" in text(again)
+
+
+def test_approving_in_the_chat_shows_the_person_the_exact_post(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread at home")
+    call(home, "draft", post=1)
+    result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
+    assert not result.is_error and "Approved" in text(result)
+    (card,) = cards
+    assert "Publish to local" in card and "title:      Bread at home" in card and "approval " in card
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_only_a_yes_approves(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    for answer in (
+        ElicitResult(action="accept", content={"approve": False}),
+        ElicitResult(action="decline"),
+        ElicitResult(action="cancel"),
+    ):
+        result, _ = ask_person(home, 1, answer)
+        assert "Not approved" in text(result)
+    assert call(home, "publish", target=1).is_error  # still nobody approved it
+
+
+def test_a_client_with_no_card_cannot_approve(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    result, cards = ask_person(home, 1, None)
+    assert result.is_error and not cards and "cannot show an approval card" in text(result)
+    assert "`videochain approve 1` in their own terminal" in text(result)
+    assert call(home, "publish", target=1).is_error
+
+
+def test_a_target_with_problems_shows_no_card(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    call(home, "edit", target=1, title="Nice\n  visibility: private")
+    result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
+    assert result.is_error and not cards and "Fix the problems" in text(result)
+
+
+def test_setup_starts_the_settings_and_says_what_is_missing(tmp_path: Path) -> None:
+    fresh = tmp_path / "new-home"
+    shown = text(call(fresh, "setup"))
+    assert (fresh / "config.toml").exists()
+    assert "started a new settings folder" in shown
+    assert "youtube: enter the youtube app's client ID and secret in the extension's settings" in shown
+
+
+def test_approve_asks_the_agent_only_for_the_target(home: Path) -> None:
+    """The card and its answer come from resolvers, never from the agent. If the tool's annotations stopped
+    resolving (a `from __future__ import annotations` in the server would do it), they would turn into
+    arguments the agent fills in."""
+    tools = session(build(home), lambda client: client.list_tools()).tools
+    (approve,) = [t for t in tools if t.name == "approve"]
+    assert set(approve.input_schema["properties"]) == {"target"}
