@@ -1,0 +1,155 @@
+{
+  "manifest_version": "0.4",
+  "name": "video-chain",
+  "display_name": "video-chain",
+  "version": "0.0.0",
+  "description": "Publish one finished video to YouTube, Instagram and TikTok from the chat, after you approve it.",
+  "long_description": "video-chain posts a finished video to your own YouTube, Instagram and TikTok accounts through each network's official API. Nothing goes out until you approve the exact post in an approval card, and each post goes out once. Your keys and sign-ins stay on this computer.",
+  "author": {
+    "name": "video-chain",
+    "url": "https://github.com/moisesvivass/video-chain"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moisesvivass/video-chain"
+  },
+  "homepage": "https://github.com/moisesvivass/video-chain",
+  "documentation": "https://github.com/moisesvivass/video-chain/blob/main/docs/setup/desktop-extension.md",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "youtube",
+    "instagram",
+    "tiktok",
+    "publish",
+    "creators"
+  ],
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--frozen",
+        "--directory",
+        "${__dirname}",
+        "server.py",
+        "--home",
+        "${user_config.home}"
+      ],
+      "env": {
+        "VIDEOCHAIN_TIMEZONE": "${user_config.timezone}",
+        "VIDEOCHAIN_YOUTUBE_CLIENT_ID": "${user_config.youtube_client_id}",
+        "VIDEOCHAIN_YOUTUBE_CLIENT_SECRET": "${user_config.youtube_client_secret}",
+        "VIDEOCHAIN_META_CLIENT_ID": "${user_config.meta_app_id}",
+        "VIDEOCHAIN_META_CLIENT_SECRET": "${user_config.meta_app_secret}",
+        "VIDEOCHAIN_TIKTOK_CLIENT_ID": "${user_config.tiktok_client_key}",
+        "VIDEOCHAIN_TIKTOK_CLIENT_SECRET": "${user_config.tiktok_client_secret}"
+      }
+    }
+  },
+  "user_config": {
+    "home": {
+      "type": "directory",
+      "title": "video-chain folder",
+      "description": "Where video-chain keeps its settings and the list of your posts. Not inside a git repository.",
+      "default": "${HOME}/video-chain",
+      "required": true
+    },
+    "timezone": {
+      "type": "string",
+      "title": "Your timezone",
+      "description": "Like America/Toronto. Used for scheduled times.",
+      "default": "UTC"
+    },
+    "youtube_client_id": {
+      "type": "string",
+      "title": "YouTube: client ID",
+      "description": "From your Google Cloud project. The guide: docs/setup/youtube.md"
+    },
+    "youtube_client_secret": {
+      "type": "string",
+      "title": "YouTube: client secret",
+      "description": "Kept in your system's keychain.",
+      "sensitive": true
+    },
+    "meta_app_id": {
+      "type": "string",
+      "title": "Instagram: Meta app ID",
+      "description": "From your Meta developer app. The guide: docs/setup/meta.md"
+    },
+    "meta_app_secret": {
+      "type": "string",
+      "title": "Instagram: Meta app secret",
+      "description": "Kept in your system's keychain.",
+      "sensitive": true
+    },
+    "tiktok_client_key": {
+      "type": "string",
+      "title": "TikTok: client key",
+      "description": "From your TikTok developer app. The guide: docs/setup/tiktok.md"
+    },
+    "tiktok_client_secret": {
+      "type": "string",
+      "title": "TikTok: client secret",
+      "description": "Kept in your system's keychain.",
+      "sensitive": true
+    }
+  },
+  "tools": [
+    {
+      "name": "setup",
+      "description": "What is set up and what is missing."
+    },
+    {
+      "name": "connect",
+      "description": "Sign in to YouTube, Instagram or TikTok in your browser."
+    },
+    {
+      "name": "add",
+      "description": "Add a finished video and the networks it goes to."
+    },
+    {
+      "name": "draft",
+      "description": "Write the title and caption for each network."
+    },
+    {
+      "name": "show",
+      "description": "Exactly what would be published."
+    },
+    {
+      "name": "edit",
+      "description": "Change a title, caption or setting."
+    },
+    {
+      "name": "approve",
+      "description": "Show you the exact post in an approval card; only you can answer."
+    },
+    {
+      "name": "publish",
+      "description": "Publish what you approved, once."
+    },
+    {
+      "name": "status",
+      "description": "Every post and where it stands."
+    },
+    {
+      "name": "retry",
+      "description": "Send a failed post back to draft."
+    },
+    {
+      "name": "cancel",
+      "description": "Stop a post for good before it goes out."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}
