@@ -22,7 +22,7 @@ from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
 from videochain.platforms.tiktok import TikTokPlatform
 
-TOOLS = {"status", "show", "add", "draft", "edit", "retry", "publish"}
+TOOLS = {"status", "show", "add", "draft", "edit", "retry", "cancel", "publish"}
 
 
 def session(server: Any, steps: Callable[[Client], Awaitable[Any]]) -> Any:
@@ -164,3 +164,12 @@ def test_an_agents_edit_is_recorded_as_the_agents(home: Path, clip: Path) -> Non
     with chain_for(load(home)) as ctx:
         authors = [e.detail.get("author") for e in ctx.events.for_target(1) if "draft_version" in e.detail]
     assert authors == ["person", "agent"]  # the notes, then the agent's edit
+
+
+def test_an_agent_cancels_when_the_person_changes_their_mind(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    cancelled = call(home, "cancel", target=1)
+    assert not cancelled.is_error and "will not be published" in text(cancelled)
+    refused = call(home, "cancel", target=1)
+    assert refused.is_error and "only a target not yet sent" in text(refused)

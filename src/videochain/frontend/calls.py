@@ -15,7 +15,7 @@ from ..domain.states import State
 from ..services.add import add
 from ..services.context import Context
 from ..services.draft import draft
-from ..services.edit import edit, retry
+from ..services.edit import cancel, edit, retry
 from ..services.tick import publish_step
 from ..store.lock import runner_lock
 from ..store.records import TargetRecord
@@ -132,6 +132,11 @@ def edit_target(
     if after.state is State.APPROVED:
         return f"Target {after.id} is still approved: nothing it publishes changed."
     return _approve_again(after)
+
+
+def cancel_target(ctx: Context, target_id: int, by: str = "person") -> str:
+    after = cancel(ctx, target_id, by)
+    return f"Target {after.id} ({after.platform}) is cancelled: it will not be published."
 
 
 def retry_target(ctx: Context, target_id: int) -> str:

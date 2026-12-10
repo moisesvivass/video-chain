@@ -23,6 +23,7 @@ from ..config.settings import Settings, default_home, load
 from ..domain.states import State
 from ..frontend.calls import (
     add_video,
+    cancel_target,
     draft_post,
     edit_target,
     publish_target,
@@ -45,12 +46,13 @@ try to approve for them. Once a target is approved, `publish` sends it; on a tar
 it continues the upload and then reads the post back. `retry` sends a failed target back to drafted once
 its cause is fixed. Unless the person picks a visibility, each network gets its most private one;
 Instagram has no private posts, so tell the person before publishing that a Reel will be public.
-Ask the person before you `publish`: it puts a post on their real account.
+Ask the person before you `publish`: it puts a post on their real account. If they change their mind
+before it goes out, `cancel` stops it for good.
 If a target is `uncertain`, something may already be live: tell the person to check the network and run
 `videochain resolve` themselves. Never ask for, read or repeat API keys, tokens or passwords; the person
 enters them with `videochain connect`."""
 
-TOOLS = frozenset({"status", "show", "add", "draft", "edit", "retry", "publish"})
+TOOLS = frozenset({"status", "show", "add", "draft", "edit", "retry", "cancel", "publish"})
 ARGUMENT = {"draft": "post"}  # every other tool takes a target
 
 
@@ -71,6 +73,7 @@ LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world
 # Posting on a person's real account cannot be taken back by the chain: marked destructive so a client that
 # approves tools on its own still asks first. It never uploads a target twice, so calling it again is safe.
 OUTWARD = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True)
+FINAL = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)  # may call a paid AI
 
 
@@ -192,6 +195,14 @@ def build(home: Path) -> MCPServer:
         again."""
         with opened(home) as (_, ctx):
             return retry_target(ctx, target)
+
+    @server.tool(annotations=FINAL)
+    def cancel(target: TargetId) -> str:
+        """Stop a target for good before it goes out, when the person changes their mind. It cannot be
+        undone: to post the video there later, the person adds it again. Something already published is
+        deleted on the network, not here."""
+        with opened(home) as (_, ctx):
+            return cancel_target(ctx, target, by="agent")
 
     @server.tool(annotations=OUTWARD)
     def publish(target: TargetId) -> str:
