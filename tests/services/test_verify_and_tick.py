@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -9,10 +10,11 @@ from tests.factories import NOW, request
 from tests.fake_platform import FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target, new_target
-from videochain.domain.compare import differences
+from videochain.domain.compare import compared, differences
 from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.models import RemotePost, Visibility
 from videochain.domain.states import State
+from videochain.frontend.calls import NOT_CHECKED, state_label
 from videochain.services.context import Context, Refused
 from videochain.services.edit import retry
 from videochain.services.publish import publish
@@ -143,3 +145,19 @@ def test_tick_starts_an_approved_target(ctx: Context, video: Path, tmp_path: Pat
     lines = tick(ctx, tmp_path / "run.lock")
     assert next((line.before, line.after) for line in lines) == (State.APPROVED, State.PUBLISHED)
     assert ctx.targets.get(target_id).state is State.VERIFIED  # the same run verified it
+
+
+def test_a_post_the_network_will_not_show_back_is_live_not_verified(
+    ctx: Context, fake: FakePlatform, video: Path
+) -> None:
+    """A private TikTok post cannot be read back: it is not called verified when nothing was compared."""
+    fake.capabilities = replace(fake.capabilities, readback_fields=frozenset())
+    target_id = approved_target(ctx, video)
+    publish(ctx, target_id)
+    after = verify(ctx, target_id)
+    assert after.state is State.VERIFIED and state_label(ctx, after) == NOT_CHECKED
+
+
+def test_a_time_is_not_counted_as_checked_when_none_was_scheduled() -> None:
+    post = RemotePost("1", publish_at=NOW)
+    assert compared(request(), post, frozenset({"publish_at"}), NOW) == []

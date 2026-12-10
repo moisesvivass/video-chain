@@ -48,7 +48,8 @@ two of them.
    posted twice. When the chain cannot tell whether a post went out, it stops and asks you to look, rather
    than guessing.
 5. **Verify.** A little later the chain reads the post back from the platform and compares it with what you
-   approved. If someone changed it in the meantime, the chain tells you.
+   approved. If someone changed it in the meantime, the chain tells you. A post the platform will not show
+   back, such as a private TikTok post, is marked *live, not checked* instead of verified.
 
 It is a command-line tool. You can run it yourself, or let a coding agent such as Claude Code, Codex or
 Gemini CLI run it for you through its MCP server. Through it, the agent can do everything except approve,
@@ -215,7 +216,8 @@ music, so treat it as a last resort.
 
 **Nothing is published without your approval of that exact version.** The approval is tied to a fingerprint
 of the file, the text, the account, the visibility and the time. Change any of them and the chain asks you
-to approve again.
+to approve again. An approval also runs out: after a week, or a day after the post's scheduled time if that
+is later, the chain sends the post back for you to look at again, so a forgotten yes never publishes.
 
 **A video is never uploaded twice by accident.** Before an upload starts, the chain records that it is
 about to try. If something fails at a moment where it cannot tell whether the post went out, the target

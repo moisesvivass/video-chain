@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from tests.factories import NOW
-from videochain.domain.gate import Allow, Refuse, Wait, decide
+from videochain.domain.gate import APPROVAL_LIFETIME, Allow, Expired, Refuse, Wait, decide
 from videochain.domain.states import State
 
 
@@ -9,9 +9,11 @@ def run(**changes: object) -> object:
     args: dict[str, object] = {
         "state": State.APPROVED,
         "approved_digest": "d1",
+        "approved_at": NOW - timedelta(hours=1),
         "current_digest": "d1",
         "intent_open": False,
         "due_at": None,
+        "publish_at": None,
         "now": NOW,
     }
     args.update(changes)
@@ -51,3 +53,15 @@ def test_refuses_every_state_but_approved_and_queued() -> None:
     for state in State:
         if state not in (State.APPROVED, State.QUEUED):
             assert isinstance(run(state=state), Refuse), state
+
+
+def test_an_old_approval_is_not_acted_on() -> None:
+    decision = run(approved_at=NOW - APPROVAL_LIFETIME)
+    assert isinstance(decision, Expired) and "approve it again" in decision.reason
+
+
+def test_a_post_scheduled_far_ahead_keeps_its_approval_until_its_time() -> None:
+    at = NOW + timedelta(days=20)
+    assert run(state=State.QUEUED, approved_at=NOW - timedelta(days=10), publish_at=at, due_at=at) == Wait(at)
+    late = run(state=State.QUEUED, approved_at=NOW - timedelta(days=30), publish_at=NOW - timedelta(days=2))
+    assert isinstance(late, Expired)  # the computer was off for days: ask before posting it late
