@@ -19,7 +19,7 @@ from ..services.edit import edit, retry
 from ..services.tick import publish_step
 from ..store.lock import runner_lock
 from ..store.records import TargetRecord
-from .show import InputError, options_line, parse_option, parse_when, table, when
+from .show import InputError, draft_lines, options_line, parse_option, parse_when, shown, table, when
 from .wiring import writer
 
 # What to do next, by the state `publish` left the target in.
@@ -157,9 +157,7 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
         *([f"  last error: {t.last_error}"] if t.last_error else []),
     ]
     if draft_:
-        lines += [f"\nDraft v{draft_.version}\n  title: {draft_.title}"]
-        lines += [f"  tags:  {', '.join(draft_.tags)}"] if draft_.tags else []
-        lines += ["  text:", *(f"    {line}" for line in draft_.text.splitlines())]
+        lines += [f"\nDraft v{draft_.version}", *draft_lines(draft_, 5)]
     lines.append("\nHistory")
     lines += [
         f"  {when(e.at, settings.timezone)}  {e.kind}  {event_note(e.detail)}".rstrip()
@@ -174,25 +172,25 @@ def _approve_again(after: TargetRecord) -> str:
 
 def _text(*lines: str) -> str:
     """The lines that say something, one per line."""
-    return "\n".join(line for line in lines if line)
+    return "\n".join(shown(line, allow="\n\t") for line in lines if line)
 
 
 def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> tuple[str, list[str], list[Problem]]:
     """The digest of exactly what is shown, the lines to show, and what stops it from going out."""
     request = ctx.request_for(target)
     problems = ctx.problems(request, ctx.clock.now())
+    caps, draft = ctx.platform(target.platform).capabilities, request.draft
+    unsent = [f for f, value in (("title", draft.title), ("tags", draft.tags)) if value and f not in caps.sends]
     lines = [
         f"Publish to {target.platform} ({target.account_id})",
-        f"  file:       {request.file}",
+        f"  file:       {shown(str(request.file))}",
         f"  visibility: {request.visibility.value}",
         f"  sound:      {request.sound.value}",
         f"  when:       {when(request.publish_at, tz)}",
         f"  options:    {options_line(request.options)}",
-        f"  title:      {request.draft.title}",
-        *([f"  tags:       {', '.join(request.draft.tags)}"] if request.draft.tags else []),
-        "  text:",
-        *(f"    {line}" for line in request.draft.text.splitlines()),
-        *(f"  note: {note}" for note in ctx.platform(target.platform).capabilities.notes),
+        *draft_lines(draft, 10, caps.sends),
+        *([f"  not sent:   {' and '.join(unsent)} ({target.platform} takes only what is shown)"] if unsent else []),
+        *(f"  note: {note}" for note in caps.notes),
         *(f"  problem with {p.field}: {p.message}" for p in problems),
     ]
     return approval_digest(request), lines, problems

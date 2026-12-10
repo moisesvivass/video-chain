@@ -74,6 +74,7 @@ class Capabilities:
     limits: Limits
     notes: tuple[str, ...] = ()
     options: frozenset[str] = frozenset()  # the option names the adapter reads; any other is refused
+    sends: frozenset[str] = frozenset({"text"})  # the draft fields that reach the platform
 
 
 @dataclass(frozen=True)

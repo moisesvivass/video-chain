@@ -240,3 +240,11 @@ def test_doctor_points_out_the_old_shared_export_folder(
     config.write_text(re.sub(r'export_dir = ".*"', f'export_dir = "{shared}"', config.read_text()), encoding="utf-8")
     run(home, "doctor")
     assert "every install shares it" in capsys.readouterr().out
+
+
+def test_tables_write_out_what_a_platform_sends_back_instead_of_obeying_it() -> None:
+    """An error or link from a network is remote data: an escape code in it must not move the cursor."""
+    from videochain.frontend.show import table
+
+    shown = table(("note",), [("bad\x1b[2Aline",)])
+    assert "\x1b" not in shown and "bad\\x1b[2Aline" in shown

@@ -150,6 +150,7 @@ class YouTubePlatform:
 
     name = "youtube"
     capabilities = Capabilities(
+        sends=frozenset({"title", "text", "tags"}),
         visibilities=frozenset(Visibility),
         # UNVERIFIED: the docs give no maximum lead time for publishAt.
         native_schedule=ScheduleWindow(min_ahead=timedelta(minutes=1), max_ahead=timedelta(days=365)),
