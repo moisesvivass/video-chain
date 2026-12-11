@@ -101,10 +101,19 @@ class Settings:
         return self.home / CONFIG_NAME
 
 
+def form_home(value: str) -> Path:
+    """The folder an app's settings form gives. Until the person saves the form, an app may pass it empty or as
+    a `${...}` placeholder it did not fill in: both mean the form's default, `video-chain` in their home."""
+    value = value.strip()
+    if not value or value.startswith("${"):
+        return Path.home() / "video-chain"
+    return Path(value).expanduser()
+
+
 def default_home() -> Path:
     """`VIDEOCHAIN_HOME` if set, else the OS's per-user config folder."""
     if env := os.environ.get(HOME_ENV):
-        return Path(env).expanduser()
+        return form_home(env)
     return platformdirs.user_config_path("video-chain", appauthor=False)
 
 

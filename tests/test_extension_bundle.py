@@ -13,6 +13,8 @@ from types import ModuleType
 
 import pytest
 
+from videochain.config.settings import default_home, form_home
+
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
 REPO = "https://github.com/moisesvivass/video-chain"
@@ -61,13 +63,12 @@ def test_the_extension_turns_on_without_filling_in_the_form() -> None:
 
 
 @pytest.mark.parametrize("given", ["", " ", "${user_config.home}", "${HOME}/video-chain"])
-def test_an_unsaved_folder_is_the_forms_default(given: str, tmp_path: Path) -> None:
-    spec = importlib.util.spec_from_file_location("extension_server", ROOT / "extension" / "server.py")
-    assert spec is not None and spec.loader is not None
-    entry = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(entry)
-    assert entry.arguments(["--home", given], tmp_path) == ["--home", str(tmp_path / "video-chain")]
-    assert entry.arguments(["--home", "D:/posts"], tmp_path) == ["--home", "D:/posts"]
+def test_an_unsaved_folder_is_the_forms_default(given: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    default = Path.home() / "video-chain"
+    assert form_home(given) == default
+    assert form_home("D:/posts") == Path("D:/posts")
+    monkeypatch.setenv("VIDEOCHAIN_HOME", given or " ")  # the Claude Code plugin passes it this way
+    assert default_home() == default
 
 
 def test_the_settings_form_keeps_the_names_the_code_reads() -> None:
