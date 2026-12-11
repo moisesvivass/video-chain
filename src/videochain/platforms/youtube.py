@@ -36,7 +36,7 @@ from ..domain.models import (
 from ..domain.oauth import OAuthSpec
 from ..domain.ports import TokenProvider
 from ..domain.rules import YES_NO, not_yes_no
-from ._http import BACKOFF_S, Api, bearer, json_body, read_range, reason_of, retry_after, video_content_type
+from ._http import BACKOFF_S, Api, bearer, json_body, named, read_range, reason_of, retry_after, video_content_type
 
 OAUTH = OAuthSpec(
     authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
@@ -56,6 +56,7 @@ WATCH_URL = "https://www.youtube.com/watch?v="
 CHUNK = 8 * 1024 * 1024  # a multiple of 256 KiB, as YouTube requires
 QUOTA_RESET_TZ = ZoneInfo("America/Los_Angeles")  # quotas reset at midnight Pacific
 SESSION_EXPIRED = "the upload session expired"
+DEFAULT_CATEGORY = "22"  # People & Blogs
 
 _LIMIT_REASONS = {"quotaExceeded", "uploadLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 _INVALID_REASONS = {"forbiddenPrivacySetting", "forbiddenLicenseSetting", "notImplemented"}
@@ -194,10 +195,35 @@ class YouTubePlatform:
             out.append(Problem("tags", "YouTube allows 500 characters of tags in total"))
         if request.publish_at is not None and request.visibility is not Visibility.PUBLIC:
             out.append(Problem("publish_at", "a scheduled YouTube video goes public at its time: choose public"))
-        if not options.get("category_id", "22").isdigit():
+        if not options.get("category_id", DEFAULT_CATEGORY).isdigit():
             out.append(Problem("category_id", "must be a YouTube category id (digits)"))
         out.extend(not_yes_no(options, _BOOL_OPTIONS))
         return out
+
+    # what the review shows
+
+    def account_name(self) -> str:
+        params = {"part": "snippet", "mine": "true"}
+        data = self.api.json(
+            "GET", f"{API_URL}/channels", idempotent=True, params=params, headers=self._auth(), retry=False
+        )
+        snippet = (data.get("items") or [{}])[0].get("snippet", {})
+        return named(snippet.get("title"), snippet.get("customUrl"))
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        options = request.options
+        category = options.get("category_id", DEFAULT_CATEGORY)
+        return (
+            "Made for kids" if _flag(options, "made_for_kids", default=False) else "Not made for kids",
+            "Has AI-made or altered scenes that look real"
+            if _flag(options, "synthetic_media", default=False)
+            else "No AI-made or altered scenes that look real",
+            "Includes a paid promotion" if _flag(options, "paid_placement", default=False) else "No paid promotion",
+            "Your subscribers get a notification"
+            if _flag(options, "notify_subscribers", default=True)
+            else "Your subscribers do not get a notification",
+            "Category: " + ("People & Blogs" if category == DEFAULT_CATEGORY else f"YouTube's number {category}"),
+        )
 
     # publish
 
@@ -231,7 +257,7 @@ class YouTubePlatform:
                 "title": draft.title,
                 "description": draft.text,
                 "tags": list(draft.tags),
-                "categoryId": options.get("category_id", "22"),
+                "categoryId": options.get("category_id", DEFAULT_CATEGORY),
             },
             "status": status,
             "paidProductPlacementDetails": {"hasPaidProductPlacement": _flag(options, "paid_placement", default=False)},

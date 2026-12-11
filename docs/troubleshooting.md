@@ -58,37 +58,17 @@ again. On a work network, try from home.
 
 ## Setting up
 
-### ffmpeg was not found
+### "the timezone ... is not one I know"
 
-**Why.** ffmpeg is not installed, or Claude was already open when you installed it. Claude only notices
-newly installed programs when it starts.
-**What to do.** Follow [Install ffmpeg](setup/ffmpeg.md). Then quit Claude completely (on Windows:
-right-click the Claude icon near the clock and choose **Quit**; on a Mac: **Cmd+Q**) and open it again.
+**Why.** The timezone in the form is not a name from the timezone list, for example `EST` or `Toronto`.
+video-chain uses your computer's own until it is fixed.
+**What to do.** Leave the field empty to keep your computer's, or write a name like `America/Toronto`. Save,
+quit Claude and open it again.
 
-On a Mac it may still be missing after a correct install, because apps opened from the Dock do not always
-see the folder Homebrew installs into. We have not confirmed this either way. If it happens to you, please
-[tell us](https://github.com/moisesvivass/video-chain/issues) which Mac you have.
+### I changed a value in the form and nothing changed, or it says a field is empty
 
-### Every request fails with "unknown timezone"
-
-**Why.** The timezone in the form was not a name from the timezone list, for example `EST` or `Toronto`.
-video-chain wrote it into its settings file on the first start, and changing the form later does not change
-that file.
-**What to do.** Open the video-chain folder (by default a folder named `video-chain` in your home folder).
-Open the file `config.toml` with Notepad (Windows) or TextEdit (Mac). Change the line that starts with
-`timezone =` so it reads, for example:
-
-```toml
-timezone = "America/Toronto"
-```
-
-Save the file. Fix the form too, then quit Claude and open it again.
-
-### I changed a value in the form and nothing changed
-
-**Why.** The form is read when the extension starts. Also, the timezone is written to the settings file
-once, the first time (see the entry above).
-**What to do.** Quit Claude completely and open it again. For the timezone, edit `config.toml` as above.
+**Why.** The form is read when the extension starts.
+**What to do.** Save the form, quit Claude completely and open it again.
 
 ### Setup says a network is "todo"
 
@@ -110,6 +90,26 @@ connect, ask "connect my YouTube" (or Instagram, or TikTok).
 an app only you use.
 **What to do.** Click **Advanced**, then **Go to (your app's name) (unsafe)**. On the next screen tick both
 boxes, then **Continue**.
+
+### Google says "Access blocked"
+
+**Why.** Your Google app is still in **Testing**, and the account you chose is not on its list of test users.
+Google stops there, so video-chain only sees that no answer came back.
+**What to do.** In the Google Cloud console open **Google Auth Platform > Audience** and press **Publish
+app**, so the status reads **In production**. Then connect YouTube again.
+
+### "no answer came back from the browser in time"
+
+**Why.** The sign-in was not finished within five minutes, or the network showed an error page of its own.
+Those pages never reach video-chain.
+**What to do.** Connect again and read what the tab says. "Access blocked" is the entry above. For Meta and
+TikTok, look for the message in the entries below.
+
+### It connected another account than the one I wanted
+
+**Why.** The browser was signed in to another account, or the account has more than one channel or Page.
+**What to do.** Connect again and choose the right one on the network's screens. video-chain then uses the new
+one. A post made for the old account is not sent to the new one: cancel it and add the video again.
 
 ### YouTube asks me to sign in again every week
 
@@ -175,13 +175,11 @@ YouTube: after 6 months without use, or when you remove the app's access. TikTok
 use.
 **What to do.** Connect that network again.
 
-### Refreshing fails after I replaced a client ID or client key
+### I replaced a client ID or client key
 
-**Why.** Today video-chain keeps the first ID you connected with in its settings file, and uses that one to
-renew the sign-in. A new ID in the form is used to sign in but not to renew.
-**What to do.** Open `config.toml` in the video-chain folder, find the network's section (for example
-`[platforms.tiktok]`), and replace the value of `client_id` with the new ID. Save, restart Claude, and
-connect again.
+**Why.** A sign-in belongs to the app it was made with. With new keys you need a new sign-in.
+**What to do.** Put the new ID and the new secret in the form, save, restart Claude, and connect that network
+again.
 
 ## Approving
 
@@ -189,7 +187,7 @@ connect again.
 
 **Why.** You approve on a page in your browser, not in the chat.
 **What to do.** Look at your browser: a tab opened at an address that starts with `http://127.0.0.1`. Check
-the post there and press **Approve and allow publishing** or **Not now**. If no tab opened, ask the agent to open the approval
+the post there and press **Post now** or **Not now**. If no tab opened, ask the agent to open the approval
 page. From a terminal, `videochain approve TARGET` always works.
 
 ### The agent says a sign-in or an upload is "still" going
@@ -219,6 +217,12 @@ the page is gone.
 
 ## Publishing
 
+### TikTok refuses a public post
+
+**Why.** TikTok only lets an app it has not audited post privately, and a personal app does not pass that audit.
+video-chain says so before you approve, instead of letting TikTok refuse it after.
+**What to do.** Post it as private. You can change who sees it in the TikTok app; we have not tested that step.
+
 ### I dragged the video into the chat and it was not found
 
 **Why.** video-chain reads the file from your disk. A video dropped into the chat does not reach it.
@@ -242,7 +246,7 @@ right-click the video, hold **Option**, **Copy "name" as Pathname**, paste.
 
 ### TikTok refuses with "unaudited_client_can_only_post_to_private_accounts"
 
-**Why.** With your own app, TikTok only accepts posts for an account that is set to private.
+**Why.** With your own app, TikTok only accepts private posts, on an account that is set to private.
 **What to do.** In the TikTok app: Settings and privacy > Privacy > **Private account**. Then ask to retry
 the post and approve it again. Read the warning in the [TikTok guide](setup/tiktok.md#the-limit-to-know-first)
 before you do this on an account with an audience.
@@ -268,8 +272,10 @@ the reset. For a sign-in, connect that network again, then ask to publish again.
 ### A scheduled Instagram or TikTok post did not go out
 
 **Why.** Instagram and TikTok cannot schedule through their APIs. The post waits on your computer.
-**What to do.** After its time, with the computer on, ask the agent to run `tick` (or to publish it). On the
-command line, `uv run videochain tick` does this, and you can have your system run it every few minutes. YouTube
+video-chain sends it at its time if the computer is on and your chat app is open. If more than a day passed, the
+approval ran out.
+**What to do.** Open the chat app and ask the agent to run `tick`. If it asks for a new approval, approve it
+again. On the command line, `uv run videochain tick` does this, and you can have your system run it every few minutes. YouTube
 schedules by itself.
 
 ### "The file is not there any more, or changed"
@@ -290,9 +296,9 @@ you exported it again, it is a new post to approve.
 and settles most of them.
 
 - If one is still **uncertain**, ask the agent to resolve it. A page opens in your browser. Look on your
-  profile on that network, then answer there: "It is there" (paste the post's link; a private
-  TikTok post has none, so leave it empty) or "It is not there".
-  Answer "It is not there" only after checking, because video-chain may then post it again.
+  profile on that network, then answer there: "Yes, it is there" (paste the post's link; a private
+  TikTok post has none, so leave it empty) or "No, it is not there".
+  Answer no only after checking, because video-chain may then post it again.
 - For a **mismatch**, ask the agent to accept it. A page opens in your browser. Keep the post if it is fine;
   otherwise edit or delete it on the network yourself.
 

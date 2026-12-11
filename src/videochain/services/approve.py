@@ -28,6 +28,6 @@ def approve(ctx: Context, target_id: int, shown_digest: str | None = None) -> st
         raise HasProblems(problems)
     digest = approval_digest(request)
     if shown_digest is not None and shown_digest != digest:
-        raise Refused("the target changed while you were reviewing it: review it again")
+        raise Refused("the post changed while you were looking at it: ask to see it again")
     ctx.targets.approve(target_id, digest, ctx.clock.now())
     return digest

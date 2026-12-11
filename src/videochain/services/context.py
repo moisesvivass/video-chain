@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -63,6 +63,7 @@ class Context:
     events: EventLog
     platforms: Mapping[str, Platform]
     clock: Clock
+    accounts: Mapping[str, str] = field(default_factory=dict)  # the account each platform posts to now
 
     def platform(self, name: str) -> Platform:
         try:
@@ -105,7 +106,18 @@ class Context:
 
     def problems(self, request: PublishRequest, now: datetime) -> list[Problem]:
         platform = self.platform(request.platform)
-        return check(request, platform.capabilities, now) + platform.validate(request)
+        return [
+            *self._other_account(request),
+            *check(request, platform.capabilities, now),
+            *platform.validate(request),
+        ]
+
+    def _other_account(self, request: PublishRequest) -> list[Problem]:
+        """A post made for one account never goes out on another: the person approved it for the first."""
+        if self.accounts.get(request.platform, request.account_id) == request.account_id:
+            return []
+        reason = f"{request.platform} is now connected to another account than this post was made for"
+        return [Problem("account", f"{reason}: cancel it and add the video again")]
 
 
 # Well above every platform's own limit (the longest caption is 5,000 characters), so they never stand in for

@@ -23,7 +23,8 @@ video and reads the post back from the network to check that it matches what you
 
 ## Get started in 3 steps
 
-This is the way with no terminal: the desktop extension for Claude Desktop, on Windows or a Mac.
+This is the way with no terminal: the desktop extension for Claude Desktop, on Windows or on a Mac
+with Apple silicon (M1 or newer) and macOS 14 or newer.
 
 1. **Download** the extension:
    [video-chain.mcpb](https://github.com/moisesvivass/video-chain/releases/latest/download/video-chain.mcpb).
@@ -37,12 +38,8 @@ This is the way with no terminal: the desktop extension for Claude Desktop, on W
 You need no Python and no other install for these three steps. The first start downloads what the extension
 needs, so keep the internet on and give it a few minutes.
 
-Before your first post you also need two things, and the setup tells you when each is missing:
-
-- **ffmpeg**, a free program that reads your videos. Installing it is the one step that needs a terminal:
-  [one line, with the exact clicks](docs/setup/ffmpeg.md).
-- **Your own developer app on each network** you post to. This is the slow part. You do it once per network,
-  and the table below says how long each takes.
+Before your first post you also need **your own developer app on each network** you post to. This is the slow
+part. You do it once per network, and the table below says how long each takes.
 
 The full walk-through is [docs/setup/desktop-extension.md](docs/setup/desktop-extension.md). Start with
 YouTube alone: it is the shortest setup and has the fewest limits.
@@ -59,7 +56,7 @@ video-chain is an MCP server. MCP is an open standard, so the same tools work in
 | Gemini CLI | A local MCP server in its settings file | [docs/agents/gemini-cli.md](docs/agents/gemini-cli.md) |
 | Cursor | A local MCP server in its settings | [docs/agents/cursor.md](docs/agents/cursor.md) |
 | Codex | A local MCP server in its settings file | [docs/agents/codex.md](docs/agents/codex.md) |
-| Cloud agents (Grok, Meta Muse and others) | HTTP mode, protected by a token you create | [docs/agents/remote-agents.md](docs/agents/remote-agents.md), [docs/agents/http-mode.md](docs/agents/http-mode.md) |
+| Cloud agents (Grok, Meta Muse and others) | HTTP mode, protected by a key you create for each agent | [docs/agents/remote-agents.md](docs/agents/remote-agents.md), [docs/agents/http-mode.md](docs/agents/http-mode.md) |
 
 All the agent guides are listed in [docs/agents/README.md](docs/agents/README.md). Only the Claude Desktop
 row needs no terminal. The other rows ask you to type a command or edit a settings file.
@@ -73,7 +70,7 @@ would like.
 |---|---|---|---|---|
 | **YouTube** | About 20 minutes | A Google account with a YouTube channel, and a free Google Cloud project of your own | The video is private unless you ask for public or unlisted. Public works from your own unverified project: YouTube lifted that lock on Nov 2 2026. YouTube can also schedule the video itself. | In Google's console you must press **Publish app**. If the app stays in **Testing**, Google ends your sign-in every 7 days. One project can upload 100 videos a day. |
 | **Instagram** | About 30 minutes, plus the account chores if you have a personal account | An Instagram professional account (Business or Creator), linked to a Facebook Page, and a Meta developer app | The Reel is public at once. Instagram has no private posts. | You need the Facebook Page even if you never use it. You connect again every 90 days. Not confirmed yet: whether people with no role on your Meta app can see a Reel posted while the app is in development mode. |
-| **TikTok** | About 30 minutes, plus a small website with terms and privacy pages | A TikTok account and a TikTok developer app | The post arrives private. Only you see it, under the lock tab on your profile. | It stays private until TikTok audits your app, and your TikTok account must be set to private while you post. TikTok's audit is for apps made for many people, not for a personal tool. Treat TikTok as a test for now. |
+| **TikTok** | About 30 minutes, plus a small website with terms and privacy pages | A TikTok account and a TikTok developer app | The post arrives private. Only you see it, under the lock tab on your profile. | It stays private until TikTok audits your app, and your TikTok account must be set to private while you post. TikTok's audit is for apps made for many people, not for a personal tool. video-chain refuses a public TikTok post before you approve it. Treat TikTok as a test for now. |
 
 The setup guides: [YouTube](docs/setup/youtube.md), [Instagram](docs/setup/meta.md),
 [TikTok](docs/setup/tiktok.md). Setting up all three takes two to three hours in total, done once.
@@ -88,8 +85,8 @@ Before anything is published, video-chain shows you the exact post: the video, t
 text, who can see it and when it goes out. Only you can approve it. The AI cannot.
 
 You see it on **an approval page in your browser**. It opens on this computer, at an address that starts with
-`http://127.0.0.1`, and shows the video and the post, with two buttons: **Approve and allow publishing** and
-**Not now**. It waits 15 minutes; after that, ask for it again.
+`http://127.0.0.1`, and shows the video and the post, with two buttons: **Post now** and **Not now**.
+Post now is your approval: there is nothing else to confirm. It waits an hour; after that, ask for it again.
 
 The approval covers that exact version. If the video, the text, the account, the visibility or the time
 changes afterwards, the approval is cancelled and you are asked again. An approval also runs out: after a
@@ -112,8 +109,8 @@ The full statement is [PRIVACY.md](PRIVACY.md). How your keys and approvals are 
 ## Troubleshooting
 
 [docs/troubleshooting.md](docs/troubleshooting.md) lists what can go wrong, why, and what to do: the
-extension does not install, ffmpeg is not found, YouTube asks you to sign in again every week, a TikTok
-post is not visible, no approval page opened, and more.
+extension does not install, YouTube asks you to sign in again every week, a TikTok post is not visible, no
+approval page opened, and more.
 
 ## What has been tested
 
@@ -178,8 +175,7 @@ An agent that may run any command on your computer could type the terminal appro
 
 ### Try it in five minutes, with no accounts
 
-You need Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) (a tool that installs Python projects) and
-ffmpeg ([how to install it](docs/setup/ffmpeg.md)).
+You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/), a tool that installs Python projects.
 
 ```
 git clone https://github.com/moisesvivass/video-chain
@@ -189,8 +185,8 @@ uv run videochain init --timezone America/Toronto
 uv run videochain doctor
 ```
 
-`init` creates your settings file and prints where it is. `doctor` checks that ffmpeg, your settings and
-your computer's password store are all in order, and tells you how to fix whatever is not.
+`init` creates your settings file and prints where it is. `doctor` checks that your settings and your
+computer's password store are in order, and tells you how to fix whatever is not.
 
 Run every `uv run videochain` command from inside the `video-chain` folder. From anywhere else, uv answers
 "program not found".
@@ -198,7 +194,7 @@ Run every `uv run videochain` command from inside the `video-chain` folder. From
 If you have no video at hand, this makes an 8-second vertical test clip:
 
 ```
-ffmpeg -f lavfi -i testsrc=size=1080x1920:rate=30:d=8 -f lavfi -i sine=frequency=440:duration=8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
+uv run python scripts/make_clip.py test.mp4
 ```
 
 Then take it through the five steps, publishing to the `local` platform:
@@ -264,11 +260,11 @@ Each guide in [docs/agents/](docs/agents/README.md) shows where that line goes f
 run in the cloud, `videochain-mcp --http` serves the same tools on this computer (`127.0.0.1`), protected by
 a key for each agent that you make with `videochain agents add NAME`: see [docs/agents/http-mode.md](docs/agents/http-mode.md).
 
-The agent gets these tools: `setup`, `connect`, `status`, `show`, `videos`, `add`, `draft`, `edit`,
-`approve`, `approval_page`, `publish`, `tick`, `resolve`, `accept`, `retry` and `cancel`. The decisions
-stay with you:
+The agent gets these tools: `setup`, `connect`, `status`, `show`, `videos`, `add`, `edit`, `approve`,
+`publish`, `tick`, `resolve`, `accept`, `retry` and `cancel`. The decisions stay with you:
 
-- **Approving.** The `approve` tool opens the approval page in your browser, with the exact post. Start the
+- **Approving.** The `approve` tool opens one approval page in your browser, with the exact post for each
+  network. Switch a network off to leave it out. Start the
   server with `--approval-cards` to answer on a card in the chat instead, in an app you trust to wait for you
   ([what that rests on](SECURITY.md)). Nothing you have not approved is published.
 - **Settling an uncertain post** (`resolve`) and **keeping a changed one** (`accept`) open a page in your
@@ -311,7 +307,7 @@ publishes it at that moment, even if your computer is off by then. A scheduled Y
 at its time, so it needs `--visibility public`.
 
 Instagram, TikTok and Pinterest cannot schedule through their APIs. For them the target waits on your
-computer, and `uv run videochain tick` publishes it once the time has come. To make that automatic, have
+computer. From a chat app, video-chain sends it at its time while that app is open. From the command line, `uv run videochain tick` publishes it once the time has come. To make that automatic, have
 your system run `tick` every few minutes (Task Scheduler on Windows, cron or launchd on macOS and Linux).
 For those platforms the computer has to be on at the scheduled time.
 
@@ -333,10 +329,10 @@ music, so treat it as a last resort.
 | Command | What it does |
 |---|---|
 | `init` | Creates a settings file to start from |
-| `doctor` | Checks ffmpeg, your settings, the password store and each platform, and says how to fix what is missing |
+| `doctor` | Checks your settings, the password store and each platform, and says how to fix what is missing |
 | `connect NAME` | Connects a platform account, or stores your Anthropic key |
 | `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
-| `draft POST` | Writes the first drafts for a video |
+| `draft POST` | Writes the first drafts for a video. A text already written is kept: `edit` changes it |
 | `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
 | `cancel TARGET` | Stops a target that has not gone out yet. Add the video again to start it over |
 | `retry TARGET` | Tries a failed target again, unchanged, after you fix what failed; approve it again |
@@ -349,7 +345,7 @@ music, so treat it as a last resort.
 | `status` | Lists every video and where it stands on each platform |
 | `catalog` | Lists your recent posts on each platform, matched to your masters |
 | `fetch PLATFORM POST_ID` | Downloads one of your own posts when you have no master |
-| `token` | Creates the token that protects HTTP mode |
+| `agents` | Adds, lists or revokes the keys that let a cloud agent in through HTTP mode |
 
 `uv run videochain COMMAND --help` explains the options of any command.
 
@@ -360,9 +356,8 @@ uv sync --locked
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q
 ```
 
-The tests take under a minute, and the ones that need ffmpeg are skipped if it is not installed. Every
-change to `main` goes through a pull request. Continuous integration runs the tests on Windows, macOS and
-Linux, scans the history for leaked keys, and checks the dependencies for known vulnerabilities.
+The tests take about two minutes and need nothing else installed. Every change to `main` goes through a pull
+request. Continuous integration runs the tests on Windows, macOS and Linux, scans the history for leaked keys, and checks the dependencies for known vulnerabilities.
 
 [docs/architecture.md](docs/architecture.md) explains how the code is built and why,
 [docs/decisions/](docs/decisions/) records the choices that shaped it, and [TESTING.md](TESTING.md) is a

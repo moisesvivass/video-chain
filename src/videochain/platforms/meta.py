@@ -18,7 +18,7 @@ import httpx
 from ..domain.errors import ErrorKind, PlatformError
 from ..domain.oauth import OAuthSpec
 from ..domain.ports import TokenProvider
-from ._http import REASON_MAX, Api, FileFrom, bearer, json_body, reason_of, retry_after
+from ._http import REASON_MAX, Api, FileFrom, bearer, json_body, named, reason_of, retry_after
 
 GRAPH_VERSION = "v27.0"
 GRAPH = f"https://graph.facebook.com/{GRAPH_VERSION}"
@@ -218,6 +218,13 @@ class GraphPlatform:
     ) -> None:
         self.http, self.tokens, self.account_id, self.now = http, tokens, account_id, now
         self.api = Api(http, classify, now, sleep)
+
+    def account_name(self) -> str:
+        query, auth = {"fields": "name,username"}, bearer(self._token())
+        found = self.api.json(
+            "GET", f"{GRAPH}/{self.account_id}", idempotent=True, retry=False, params=query, headers=auth
+        )
+        return named(found.get("name"), found.get("username"))
 
     def _token(self) -> str:
         return self.tokens.access_token(self.name, self.account_id)

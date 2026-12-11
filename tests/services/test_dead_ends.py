@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from videochain.domain.models import Sound, Visibility
 from videochain.domain.states import Event, State
 from videochain.services.add import add
 from videochain.services.approve import approve
-from videochain.services.context import Context, Refused
+from videochain.services.context import Context, HasProblems, Refused
 from videochain.services.edit import cancel
 from videochain.services.publish import PROCESSING_LIMIT, publish, resolve
 from videochain.services.tick import tick
@@ -131,3 +132,14 @@ def test_processing_for_a_day_asks_whether_the_post_is_there(
     tick(ctx, tmp_path / "run.lock")
     target = ctx.targets.get(target_id)  # the same tick then looks for it, and here it is found
     assert target.state in (State.PUBLISHED, State.VERIFIED) and fake.posts_for(target_id) == 1
+
+
+def test_a_post_approved_for_one_account_never_goes_out_on_another(
+    ctx: Context, fake: FakePlatform, video: Path
+) -> None:
+    target_id = approved_target(ctx, video)
+    reconnected = replace(ctx, accounts={"fake": "other"})
+    with pytest.raises(HasProblems, match="connected to another account"):
+        publish(reconnected, target_id)
+    assert fake.sent == []
+    assert publish(replace(ctx, accounts={"fake": "acct"}), target_id).state is State.PUBLISHED

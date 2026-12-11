@@ -12,7 +12,6 @@ Not run by us yet. The settings below follow that documentation.
 
 - Cursor, signed in.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads).
-- [ffmpeg](../setup/ffmpeg.md).
 - A developer app for each network you post to: [YouTube](../setup/youtube.md),
   [Instagram](../setup/meta.md), [TikTok](../setup/tiktok.md).
 
@@ -59,7 +58,8 @@ The secrets in this file are plain text. After you connect a network, delete its
 ## How approval works here
 
 When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
-and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
+and the exact post for each network, with two buttons: **Post now** and
+**Not now**. Post now is your approval: there is nothing else to confirm. Ask the agent how it went to get the link.
 
 The app also asks before it uses a tool, depending on your run mode. Do not use "Run Everything" with
 video-chain.

@@ -178,7 +178,7 @@ def test_approval_is_refused_if_the_target_changed_during_review(ctx: Context, v
     ctx.targets.write_draft(
         target_id, text="edited meanwhile", title="A title", tags=(), author="x", now=ctx.clock.now()
     )
-    with pytest.raises(Refused, match="changed while you were reviewing"):
+    with pytest.raises(Refused, match="changed while you were looking"):
         approve(ctx, target_id, shown_digest=shown)
     assert ctx.targets.get(target_id).state is State.DRAFTED
 

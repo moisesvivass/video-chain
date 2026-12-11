@@ -28,8 +28,9 @@ switch it: create a second TikTok account for testing and use that one in this g
 Public posting needs TikTok's audit (https://developers.tiktok.com/application/content-posting-api). TikTok
 audits apps made for a wide audience. Its guidelines give "a utility tool to help upload contents to the
 account(s) you or your team manages" as an example of an app it does not accept. So a personal app is
-unlikely to pass. After an audit, each post could be public when you choose `public` for it; the most
-private option stays the default.
+unlikely to pass. So video-chain refuses a public TikTok post before you approve it. If TikTok did audit your
+app, set `audited_app = true` (see [the settings](#settings-for-each-video)): each post can then be public when
+you choose `public` for it. The most private option stays the default.
 
 ## Before you start
 
@@ -74,7 +75,7 @@ For the Sandbox the pages only need to exist. TikTok checks that you own them on
 > video-chain**, paste the two values into **TikTok: client key** and **TikTok: client secret**, and save.
 > Then ask in the chat: "connect my TikTok". In the browser tab, log in with the account you added as a
 > target user and allow access. Then go back to
-> [the extension guide](desktop-extension.md#5-check-the-setup-and-connect-your-accounts). Step 2 on this
+> [the extension guide](desktop-extension.md#4-check-the-setup-and-connect-your-accounts). Step 2 on this
 > page is for the command line.
 
 ## 2. Tell the chain (command line)
@@ -97,8 +98,8 @@ Paste the client secret when asked, log in to TikTok in the browser, allow acces
 - **"Live, not checked".** A private post cannot be read back: TikTok's API shows only public videos.
   video-chain shows it as *live, not checked* once TikTok reports the post complete, and the history says
   `checked nothing`. Look under the lock tab to be sure.
-- TikTok cannot schedule through the API: the post waits on your computer and goes out when you publish it
-  again after its time (or when `tick` runs, on the command line).
+- TikTok cannot schedule through the API: the post waits on your computer and goes out at its time if the
+  computer is on and your chat app is open (or when `tick` runs, on the command line).
 - TikTok processes a video after upload; the target shows `processing` until TikTok finishes. Ask to
   publish it again a minute later. On the command line, run `videochain publish TARGET` again, or let
   `tick` check.
@@ -110,5 +111,6 @@ Paste the client secret when asked, log in to TikTok in the browser, allow acces
 
 Set them in your settings file under `[platforms.tiktok.options]`, or for one video with
 `--option tiktok.NAME=VALUE` on `add`. In the chat, tell the agent. The settings are `is_aigc` (true when
-the video is made with AI), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false) and
-`video_cover_timestamp_ms` (which millisecond of the video is the cover).
+the video is made with AI), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false),
+`video_cover_timestamp_ms` (which millisecond of the video is the cover) and `audited_app` (true only if
+TikTok audited your app).

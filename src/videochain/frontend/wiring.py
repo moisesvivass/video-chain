@@ -130,7 +130,8 @@ def _build(settings: Settings, db: Database, http: httpx.Client) -> Context:
             platforms[name] = LocalPlatform(settings.export_dir, clock.now)
         elif name in KITS:
             platforms[name] = KITS[name].build(http, tokens, p.account, clock.now)
-    return Context(PostRepo(db), TargetRepo(db), EventLog(db), platforms, clock)
+    accounts = {name: p.account for name, p in settings.platforms.items()}
+    return Context(PostRepo(db), TargetRepo(db), EventLog(db), platforms, clock, accounts)
 
 
 def writer(settings: Settings) -> Writer:

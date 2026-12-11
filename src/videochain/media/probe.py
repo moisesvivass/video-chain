@@ -1,13 +1,16 @@
-"""What a video file is: its hash and what ffprobe reports."""
+"""What a video file is: its hash, size, length and sound."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 
+import av
+from av.container import InputContainer
+from av.video.stream import VideoStream
+
 from ..domain.models import MediaInfo
-from .ffmpeg import MediaError, run, video_path
+from .files import opened
 
 CHUNK = 1 << 20
 
@@ -29,26 +32,24 @@ def file_changed(path: Path, sha256: str) -> bool:
 
 
 def probe(path: Path) -> MediaInfo:
-    file = video_path(path)
-    out = run("ffprobe", ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "--", str(file)])
-    data = json.loads(out)
-    streams = data.get("streams", [])
-    video = next((s for s in streams if s.get("codec_type") == "video"), None)
-    if video is None:
-        raise MediaError(f"{file.name}: no video stream")
-    return MediaInfo(
-        duration_s=float(data.get("format", {}).get("duration") or video.get("duration") or 0.0),
-        width=int(video["width"]),
-        height=int(video["height"]),
-        size_bytes=file.stat().st_size,
-        has_audio=any(s.get("codec_type") == "audio" for s in streams),
-        fps=_rate(video.get("avg_frame_rate", "0/1")),
-    )
+    with opened(path) as (container, stream):
+        length = container.duration / av.time_base if container.duration else 0.0
+        if not length and stream.duration and stream.time_base:
+            length = float(stream.duration * stream.time_base)
+        width, height = stream.codec_context.width, stream.codec_context.height
+        if _is_sideways(container, stream):
+            width, height = height, width
+        return MediaInfo(
+            duration_s=length,
+            width=width,
+            height=height,
+            size_bytes=path.expanduser().stat().st_size,
+            has_audio=bool(container.streams.audio),
+            fps=round(float(stream.average_rate or 0), 3),
+        )
 
 
-def _rate(value: str) -> float:
-    num, _, den = value.partition("/")
-    try:
-        return round(float(num) / float(den or 1), 3)
-    except (ValueError, ZeroDivisionError):
-        return 0.0
+def _is_sideways(container: InputContainer, stream: VideoStream) -> bool:
+    """Whether the picture is stored on its side and turned when played, as phones do with vertical video."""
+    frame = next(container.decode(stream), None)
+    return frame is not None and frame.rotation % 180 != 0

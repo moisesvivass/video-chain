@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +20,16 @@ from mcp_types import CallToolResult, ElicitResult, TextContent
 
 from tests.cli.test_cli import as_person, run
 from videochain.config.settings import load
-from videochain.frontend.wiring import chain_for
-from videochain.mcp.server import as_tool, build
+from videochain.domain.errors import ErrorKind, PlatformError
+from videochain.frontend.wiring import SystemClock, chain_for
+from videochain.mcp.background import KEEP_RESULT, Jobs
+from videochain.mcp.server import as_tool, build, send_due
 from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
+from videochain.platforms.registry import KITS
 from videochain.platforms.tiktok import TikTokPlatform
+from videochain.services.approve import approve
+from videochain.store.lock import runner_lock
 
 TOOLS = {
     "setup",
@@ -30,10 +38,8 @@ TOOLS = {
     "show",
     "videos",
     "add",
-    "draft",
     "edit",
     "approve",
-    "approval_page",
     "tick",
     "resolve",
     "accept",
@@ -72,7 +78,7 @@ def ask_person(
     async def go() -> CallToolResult:
         callback = person if answer is not None else None
         async with Client(build(home, cards=cards), elicitation_callback=callback) as client:
-            return await client.call_tool("approve", {"target": target})
+            return await client.call_tool("approve", {"targets": [target]})
 
     return asyncio.run(go()), shown
 
@@ -91,19 +97,17 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     assert publish.annotations is not None and publish.annotations.open_world_hint
     assert publish.annotations.destructive_hint  # a client that approves tools on its own still asks first
     instructions = build(home).instructions or ""
-    assert "never answer, approve or click for them" in instructions
+    assert "Never answer, approve or click for them" in instructions
 
 
 def test_answers_name_the_agents_tools_and_leave_commands_to_the_person() -> None:
-    assert as_tool("draft", "2") == "the `draft` tool on post 2"
     assert as_tool("show", "3") == "the `show` tool on target 3"
     assert as_tool("show", "TARGET") == "the `show` tool"
     assert as_tool("catalog", "3") == "`videochain catalog 3` (the person runs it in their own terminal)"
 
 
 def test_a_title_that_names_a_command_is_shown_as_written(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, title="Try `videochain publish 1`")
     assert "Try `videochain publish" in text(call(home, "status"))  # content is never rewritten
 
@@ -111,33 +115,30 @@ def test_a_title_that_names_a_command_is_shown_as_written(home: Path, clip: Path
 def test_an_agent_takes_a_video_to_published_and_the_person_approves(
     home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    added = call(home, "add", file=str(clip), networks=["local"], notes="Bread at home")
+    added = call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread at home")
     assert not added.is_error and "target 1: local" in text(added)
-    assert not call(home, "draft", post=1).is_error
 
     preview = text(call(home, "show", target=1))
     assert "What would be published" in preview and "title:      Bread at home" in preview
     assert "the person approves it with the `approve` tool on target 1" in preview
-    assert "the `show` tool" in text(call(home, "draft", post=1))  # not a command the agent would type
 
-    refused = call(home, "publish", target=1)
+    refused = call(home, "publish", targets=[1])
     assert refused.is_error and "approv" in text(refused)  # the agent cannot publish what nobody approved
 
     as_person(monkeypatch)
     assert run(home, "approve", "1") == 0
-    published = call(home, "publish", target=1)
+    published = call(home, "publish", targets=[1])
     assert not published.is_error and "Target 1 is verified" in text(published)
     assert "verified" in text(call(home, "status"))
 
 
 def test_a_refusal_comes_back_in_plain_words(home: Path, clip: Path) -> None:
-    result = call(home, "add", file=str(clip), networks=["myspace"])
-    assert result.is_error and "not enabled" in text(result) and "myspace" in text(result)
+    result = call(home, "add", file=str(clip), posts=[{"network": "myspace"}])
+    assert result.is_error and "connect myspace first" in text(result) and "myspace" in text(result)
 
 
 def test_an_edit_cancels_nothing_it_should_not(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     edited = call(home, "edit", target=1, title="Sourdough", tags=["#bread", "home"])
     assert not edited.is_error and "drafted" in text(edited)
     shown = text(call(home, "show", target=1))
@@ -154,8 +155,7 @@ def test_the_command_an_agent_starts_speaks_mcp(home: Path) -> None:
 def test_an_agent_cannot_fake_a_line_on_the_approval_screen(
     home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, title="Nice\n  visibility: private\x1b[2A")
     shown = text(call(home, "show", target=1))
     assert "Nice\\n  visibility: private\\x1b[2A" in shown  # written out, not obeyed
@@ -171,34 +171,30 @@ def test_the_approval_screen_shows_only_what_the_network_receives(
     The text is shown as it goes out, tabs included."""
     assert InstagramPlatform.capabilities.sends == TikTokPlatform.capabilities.sends == {"text"}
     monkeypatch.setattr(LocalPlatform, "capabilities", replace(LocalPlatform.capabilities, sends=frozenset({"text"})))
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, title="Sourdough", tags=["bread"], text="Bake\tit")
     preview = text(call(home, "show", target=1)).split("What would be published")[1]
     assert "title:" not in preview and "tags:" not in preview
-    assert "not sent:   title and tags (local takes only what is shown)" in preview
+    assert "not sent:   title and tags (this computer takes only what is shown)" in preview
     assert "    Bake\tit" in preview
 
 
 def test_text_pasted_with_windows_line_ends_is_not_refused(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, text="Line one\r\nLine two")
     shown = text(call(home, "show", target=1))
     assert "problem" not in shown and "    Line one\n    Line two" in shown
 
 
 def test_a_runaway_draft_is_refused_before_it_is_stored(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     refused = call(home, "edit", target=1, text="x" * 5_000_000)
     assert refused.is_error and "the longest a platform takes is 5,000" in text(refused)
     assert "Draft v1" in text(call(home, "show", target=1))  # nothing was written
 
 
 def test_an_agents_edit_is_recorded_as_the_agents(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, title="A new title")
     with chain_for(load(home)) as ctx:
         authors = [e.detail.get("author") for e in ctx.events.for_target(1) if "draft_version" in e.detail]
@@ -206,8 +202,7 @@ def test_an_agents_edit_is_recorded_as_the_agents(home: Path, clip: Path) -> Non
 
 
 def test_an_agent_cancels_when_the_person_changes_their_mind(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     cancelled = call(home, "cancel", target=1)
     assert not cancelled.is_error and "will not be published" in text(cancelled)
     refused = call(home, "cancel", target=1)
@@ -217,29 +212,26 @@ def test_an_agent_cancels_when_the_person_changes_their_mind(home: Path, clip: P
 def test_publishing_again_says_where_the_post_is_and_uploads_nothing(
     home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     as_person(monkeypatch)
     assert run(home, "approve", "1") == 0
-    assert not call(home, "publish", target=1).is_error
-    again = call(home, "publish", target=1)
+    assert not call(home, "publish", targets=[1]).is_error
+    again = call(home, "publish", targets=[1])
     assert not again.is_error  # asking twice is safe, not a failure
     assert "already published" in text(again) and "Nothing was uploaded again" in text(again)
 
 
 def test_approving_in_the_chat_shows_the_person_the_exact_post(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread at home")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread at home")
     result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
     assert not result.is_error and "Approved" in text(result)
     (card,) = cards
-    assert "Publish to local" in card and "title:      Bread at home" in card and "approval " in card
-    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+    assert "Publish to this computer" in card and "title:      Bread at home" in card and "approval " in card
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
 
 
 def test_only_a_yes_approves(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     for answer in (
         ElicitResult(action="accept", content={"approve": False}),
         ElicitResult(action="decline"),
@@ -247,69 +239,65 @@ def test_only_a_yes_approves(home: Path, clip: Path) -> None:
     ):
         result, _ = ask_person(home, 1, answer)
         assert "Not approved" in text(result)
-    assert call(home, "publish", target=1).is_error  # still nobody approved it
+    assert call(home, "publish", targets=[1]).is_error  # still nobody approved it
 
 
 def test_a_client_with_no_card_opens_the_approval_page_and_only_the_page_approves(
     home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     opened: list[str] = []
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
     result, cards = ask_person(home, 1, None)
     assert not result.is_error and not cards and "approval page" in text(result)
     (url,) = opened
     assert url not in text(result) and url.rsplit("/", 1)[-1] not in text(result)  # the agent never gets the code
-    assert call(home, "publish", target=1).is_error  # opening the page approves nothing
+    assert call(home, "publish", targets=[1]).is_error  # opening the page approves nothing
 
     page = httpx.get(url)
-    assert "Approve this post?" in page.text and "<video" in page.text
+    assert "Ready to post on this computer?" in page.text and "<video" in page.text
     digest = page.text.split('name="digest" value="', 1)[1].split('"', 1)[0]
     origin = url.split("/approve/", 1)[0]
     done = httpx.post(url, data={"decision": "approve", "digest": digest}, headers={"Origin": origin})
-    assert "Target 1 is approved" in done.text
-    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+    assert "It is posted" in done.text or "Posting your video" in done.text
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
 
 
 def test_a_program_that_answers_cards_gets_the_page_unless_the_person_turned_cards_on(
     home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A card is answered by the app, so a script can say yes to its own question. Off by default."""
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     opened: list[str] = []
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
     yes = ElicitResult(action="accept", content={"approve": True})
     result, cards = ask_person(home, 1, yes, cards=False)
     assert not cards and opened and "approval page" in text(result)
-    assert call(home, "publish", target=1).is_error
+    assert call(home, "publish", targets=[1]).is_error
 
 
 def test_the_page_can_be_asked_for_when_no_card_appeared(
     home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     result, _ = ask_person(home, 1, ElicitResult(action="cancel"))
-    assert "the `approval_page` tool on target 1" in text(result)
+    assert "the `approve` tool on target 1 with in_browser=true" in text(result)
     opened: list[str] = []
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
-    assert "opened in the person's browser" in text(call(home, "approval_page", target=1)) and opened
+    assert "opened in the person's browser" in text(call(home, "approve", targets=[1], in_browser=True))
+    assert opened
 
 
 def test_no_browser_means_nothing_is_approved(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: False)
-    result = call(home, "approval_page", target=1)
+    result = call(home, "approve", targets=[1])
     assert result.is_error and "could not open a browser" in text(result)
-    assert call(home, "publish", target=1).is_error
+    assert call(home, "publish", targets=[1]).is_error
 
 
 def test_a_long_review_goes_to_the_page_not_a_card(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, text="word " * 800)
     opened: list[str] = []
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
@@ -318,11 +306,10 @@ def test_a_long_review_goes_to_the_page_not_a_card(home: Path, clip: Path, monke
 
 
 def test_a_target_with_problems_shows_no_card(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, title="Nice\n  visibility: private")
     result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
-    assert result.is_error and not cards and "Fix the problems" in text(result)
+    assert result.is_error and not cards and "Fix that first" in text(result)
 
 
 def test_setup_starts_the_settings_and_says_what_is_missing(tmp_path: Path) -> None:
@@ -333,13 +320,13 @@ def test_setup_starts_the_settings_and_says_what_is_missing(tmp_path: Path) -> N
     assert 'youtube: fill in "YouTube: client ID" and "YouTube: client secret" in the extension\'s settings' in shown
 
 
-def test_approve_asks_the_agent_only_for_the_target(home: Path) -> None:
+def test_approve_asks_the_agent_only_for_the_targets(home: Path) -> None:
     """The card and its answer come from resolvers, never from the agent. If the tool's annotations stopped
     resolving (a `from __future__ import annotations` in the server would do it), they would turn into
     arguments the agent fills in."""
     tools = session(build(home), lambda client: client.list_tools()).tools
     (approve,) = [t for t in tools if t.name == "approve"]
-    assert set(approve.input_schema["properties"]) == {"target"}
+    assert set(approve.input_schema["properties"]) == {"targets", "in_browser"}
 
 
 def test_an_agent_that_cannot_see_files_adds_a_video_by_name(
@@ -352,8 +339,8 @@ def test_an_agent_that_cannot_see_files_adds_a_video_by_name(
     (folder / "notes.txt").write_text("not a video", encoding="utf-8")
     listed = text(call(home, "videos"))
     assert "bread.mp4" in listed and "notes.txt" not in listed
-    assert not call(home, "add", file="bread.mp4", networks=["local"], notes="Bread").is_error
-    escape = call(home, "add", file="../secret.mp4", networks=["local"])
+    assert not call(home, "add", file="bread.mp4", posts=[{"network": "local"}], notes="Bread").is_error
+    escape = call(home, "add", file="../secret.mp4", posts=[{"network": "local"}])
     assert escape.is_error and "file name from the videos folder" in text(escape)
 
 
@@ -376,8 +363,7 @@ def _uncertain(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from videochain.domain.models import CannotTell
     from videochain.platforms.local import LocalPlatform
 
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
 
     def broken(*args: object, **kwargs: object) -> None:
@@ -385,7 +371,7 @@ def _uncertain(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(LocalPlatform, "publish", broken)
     monkeypatch.setattr(LocalPlatform, "reconcile", lambda self, request, checkpoint: CannotTell("cannot tell"))
-    call(home, "publish", target=1)
+    call(home, "publish", targets=[1])
     assert "uncertain" in text(call(home, "status"))
 
 
@@ -397,14 +383,14 @@ def test_the_person_settles_an_uncertain_post_from_a_page(
     assert "uncertain" in text(call(home, "tick"))  # tick looked, and could not tell
     result = call(home, "resolve", target=1)
     assert not result.is_error and "opened in the person's browser" in text(result)
-    assert "so video-chain can check it" in _answer(opened[0], "found", "")  # an empty link changes nothing
+    assert "so it can be checked" in _answer(opened[0], "found", "")  # an empty link changes nothing
     result = call(home, "resolve", target=1)
-    assert "can be approved and published again" in _answer(opened[1], "not-posted")
+    assert "to post it again" in _answer(opened[1], "not-posted")
     assert "drafted" in text(call(home, "status"))
 
 
 def test_settling_needs_the_right_state(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     _settle_page(monkeypatch)
     assert "nothing to settle" in text(call(home, "resolve", target=1))
     assert "nothing to settle" in text(call(home, "accept", target=1))
@@ -421,8 +407,7 @@ def test_a_long_upload_answers_before_the_chat_app_gives_up(
 
     from videochain.platforms.local import LocalPlatform
 
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
-    call(home, "draft", post=1)
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
     release = threading.Event()
     real = LocalPlatform.publish
@@ -433,16 +418,14 @@ def test_a_long_upload_answers_before_the_chat_app_gives_up(
 
     monkeypatch.setattr(LocalPlatform, "publish", slow)
     monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 0.2)
-    assert "still uploading" in text(call(home, "publish", target=1))
-    assert "still uploading" in text(call(home, "publish", target=1))  # no second upload, no lock error
+    assert "still uploading" in text(call(home, "publish", targets=[1]))
+    assert "still uploading" in text(call(home, "publish", targets=[1]))  # no second upload, no lock error
     release.set()
     monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 10.0)
-    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
 
 
 def test_jobs_hand_an_error_over_once() -> None:
-    from videochain.mcp.background import Jobs
-
     jobs = Jobs(lambda: 5.0)
 
     def broken() -> str:
@@ -455,8 +438,6 @@ def test_jobs_hand_an_error_over_once() -> None:
 
 def test_a_finished_job_nobody_collected_does_not_answer_a_new_request() -> None:
     import threading
-
-    from videochain.mcp.background import KEEP_RESULT, Jobs
 
     now, wait, gate = [0.0], [0.0], threading.Event()
     jobs = Jobs(lambda: wait[0], clock=lambda: now[0])
@@ -484,12 +465,225 @@ def test_an_unexpected_error_tells_the_agent_what_to_do(
 ) -> None:
     _uncertain(home, clip, monkeypatch)
     monkeypatch.setattr("videochain.mcp.server.publish_target", lambda *_, **__: 1 / 0)
-    said = text(call(home, "publish", target=1))
+    said = text(call(home, "publish", targets=[1]))
     assert "ZeroDivisionError" in said and "`tick` tool" in said and "`resolve` tool on target 1" in said
 
 
 def test_a_cancelled_video_can_be_added_again_from_the_chat(home: Path, clip: Path) -> None:
-    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     assert "cancelled" in text(call(home, "cancel", target=1))
-    assert "target 1: local, private, new" in text(call(home, "add", file=str(clip), networks=["local"]))
-    assert not call(home, "draft", post=1).is_error
+    assert "target 1: local, private, new" in text(call(home, "add", file=str(clip), posts=[{"network": "local"}]))
+
+
+def test_the_yes_on_the_page_sends_the_post_with_nobody_going_back_to_ask(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    opened = _settle_page(monkeypatch)
+    call(home, "approve", targets=[1])
+    _answer(opened[0], "approve")
+    deadline = time.monotonic() + 10
+    while "It is posted" not in (page := httpx.get(opened[0]).text):  # the page itself says when it is out
+        assert time.monotonic() < deadline, page
+    for _ in range(100):
+        if "verified" in text(call(home, "status")):
+            break
+        time.sleep(0.1)
+    assert "verified" in text(call(home, "status"))  # no `publish` was called
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
+
+
+def test_posts_approved_one_after_another_all_go_out(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second waits for the first, instead of finding the run lock taken."""
+
+    second = clip.with_name("second.mp4")
+    second.write_bytes(clip.read_bytes() + b"\0")
+    slow = LocalPlatform.publish
+
+    def slowly(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(0.5)
+        return slow(*args, **kwargs)
+
+    monkeypatch.setattr(LocalPlatform, "publish", slowly)
+    opened = _settle_page(monkeypatch)
+    for post, file in enumerate((clip, second), 1):
+        call(home, "add", file=str(file), posts=[{"network": "local"}], notes="Bread")
+        call(home, "approve", targets=[post])
+    for url in opened:
+        _answer(url, "approve")
+    assert "Target 2 is verified" in text(call(home, "publish", targets=[2]))
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
+
+
+def test_a_scheduled_post_goes_out_at_its_time_with_nobody_asking(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    # like Instagram and TikTok, which cannot hold a post until its time
+    monkeypatch.setattr(LocalPlatform, "capabilities", replace(LocalPlatform.capabilities, native_schedule=None))
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread", at="2099-01-01 10:00")
+    opened = _settle_page(monkeypatch)
+    call(home, "approve", targets=[1])
+    assert "It goes out Thursday, January 1, 2099 at 10:00 AM" in _answer(opened[0], "approve")
+    assert "queued" in text(call(home, "publish", targets=[1]))
+    send_due(home)
+    assert "queued" in text(call(home, "status"))  # not before its time
+    at = datetime(2099, 1, 1, 15, 0, tzinfo=UTC)
+    monkeypatch.setattr(SystemClock, "now", lambda self: at + timedelta(days=2))
+    send_due(home)  # too late to act on: left for `tick`, which says so
+    assert "queued" in text(call(home, "status"))
+    monkeypatch.setattr(SystemClock, "now", lambda self: at + timedelta(minutes=1))
+    send_due(home)
+    for _ in range(100):
+        if "verified" in text(call(home, "status")):
+            break
+        time.sleep(0.1)
+    assert "verified" in text(call(home, "status"))
+
+
+def test_looking_for_due_posts_sets_nothing_up(tmp_path: Path) -> None:
+    send_due(tmp_path / "home")
+    assert not (tmp_path / "home").exists()
+
+
+def test_a_new_start_does_not_wait_for_an_old_answer_to_be_read() -> None:
+    """A failed post fixed and approved again goes out, also when nobody read why the first try failed."""
+    jobs = Jobs(lambda: 5.0)
+    ran: list[str] = []
+
+    def work(name: str) -> str:
+        ran.append(name)
+        return name
+
+    jobs.start("publish", lambda: work("first"))
+    while not jobs._jobs["publish"].done.is_set():
+        time.sleep(0.01)
+    jobs.start("publish", lambda: work("second"))
+    assert jobs.run("publish", lambda: work("third"), running="still") == "second"
+    assert ran == ["first", "second"]
+
+
+def test_a_scheduled_post_approved_in_the_terminal_goes_out_at_its_time(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(LocalPlatform, "capabilities", replace(LocalPlatform.capabilities, native_schedule=None))
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread", at="2099-01-01 10:00")
+    with chain_for(load(home)) as ctx:
+        approve(ctx, 1)
+    monkeypatch.setattr(SystemClock, "now", lambda self: datetime(2099, 1, 1, 15, 1, tzinfo=UTC))
+    send_due(home)
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
+
+
+def test_one_yes_sends_a_video_to_every_network(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three networks used to mean three pages and three clicks (seen live on Dec 11 2026)."""
+
+    class Second(LocalPlatform):
+        name = "facebook"
+
+    kit = replace(KITS["facebook"], build=lambda http, tokens, account, now: Second(tmp_path / "second", now))
+    monkeypatch.setitem(KITS, "facebook", kit)
+    with (home / "config.toml").open("a", encoding="utf-8") as config:
+        config.write('\n[platforms.facebook]\nenabled = true\naccount = "page"\n')
+    added = call(home, "add", file=str(clip), posts=[{"network": "local"}, {"network": "facebook"}], notes="Bread")
+    assert not added.is_error, text(added)
+    opened = _settle_page(monkeypatch)
+    assert "targets 1, 2 opened" in text(call(home, "approve", targets=[1, 2]))
+    (url,) = opened
+    digests = re.findall(r'name="digest" value="(\w+)"', httpx.get(url).text)
+    data = {"decision": "approve", "digest": digests}
+    said = httpx.post(url, data=data, headers={"Origin": url.split("/approve/", 1)[0]}).text
+    assert len(digests) == 2 and "Not posted" not in said and "Skipped" not in said
+    ended = text(call(home, "publish", targets=[1, 2]))  # one question, every network's answer
+    assert "Target 1 is verified" in ended and "Target 2 is verified" in ended
+
+
+def test_one_approval_is_about_one_video(home: Path, clip: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other.mp4"
+    other.write_bytes(clip.read_bytes() + b"\0")
+    for file in (clip, other):
+        call(home, "add", file=str(file), posts=[{"network": "local"}], notes="Bread")
+    refused = call(home, "approve", targets=[1, 2])
+    assert refused.is_error and "one video" in text(refused)
+
+
+def test_one_call_adds_the_video_with_its_post_ready_to_approve(home: Path, clip: Path) -> None:
+    post = {"network": "local", "title": "Sourdough", "text": "One day, no mixer.", "tags": ["#bread"]}
+    added = text(call(home, "add", file=str(clip), posts=[{**post, "visibility": "unlisted"}]))
+    assert "target 1: local, unlisted, drafted" in added and "the `approve` tool with targets 1" in added
+    shown = text(call(home, "show", target=1))
+    assert "title: Sourdough" in shown and "tags:  bread" in shown and "One day, no mixer." in shown
+    with chain_for(load(home)) as ctx:
+        assert [e.detail.get("author") for e in ctx.events.for_target(1) if "draft_version" in e.detail] == ["agent"]
+
+
+def test_adding_again_changes_the_text_until_it_is_out(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def add(title: str) -> str:
+        return text(call(home, "add", file=str(clip), posts=[{"network": "local", "title": title, "text": "Bread"}]))
+
+    add("First")
+    add("Second")
+    assert "title: Second" in text(call(home, "show", target=1))
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 0
+    call(home, "publish", targets=[1])
+    assert "local already has this video (verified): its text did not change" in add("Third")
+    assert "title: Second" in text(call(home, "show", target=1))
+
+
+def test_a_network_without_a_text_is_never_left_for_the_page_to_find(home: Path, clip: Path) -> None:
+    assert "Still without a text: target 1" in text(call(home, "add", file=str(clip), posts=[{"network": "local"}]))
+
+
+def test_a_network_asked_for_twice_is_refused_before_anything_is_added(home: Path, clip: Path) -> None:
+    twice = call(home, "add", file=str(clip), posts=[{"network": "local"}, {"network": " Local"}])
+    assert twice.is_error and "local is there twice" in text(twice)
+    assert "Nothing yet" in text(call(home, "status"))
+
+
+def test_one_post_that_cannot_go_out_does_not_hide_the_others(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = clip.with_name("other.mp4")
+    other.write_bytes(clip.read_bytes() + b"\0")
+    for file in (clip, other):
+        call(home, "add", file=str(file), posts=[{"network": "local"}], notes="Bread")
+    as_person(monkeypatch)
+    assert run(home, "approve", "2") == 0
+    both = call(home, "publish", targets=[1, 2])
+    assert not both.is_error and "Target 1: " in text(both) and "Target 2 is verified" in text(both)
+
+
+def test_nobody_is_asked_to_approve_for_an_account_that_is_signed_out(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Approving first and then finding the account signed out wastes the person's yes."""
+
+    def signed_out(self: LocalPlatform) -> str:
+        raise PlatformError(ErrorKind.AUTH, "the sign-in expired")
+
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    monkeypatch.setattr(LocalPlatform, "account_name", signed_out)
+    opened = _settle_page(monkeypatch)
+    refused = call(home, "approve", targets=[1])
+    assert refused.is_error and "you are not signed in to" in text(refused) and "`connect`" in text(refused)
+    assert not opened
+
+
+def test_the_page_says_so_when_the_upload_could_not_start(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run in a terminal holds the lock: the post stays approved, and the page must not spin forever."""
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    opened = _settle_page(monkeypatch)
+    call(home, "approve", targets=[1])
+    with runner_lock(load(home).lock_path):
+        _answer(opened[0], "approve")
+        deadline = time.monotonic() + 10
+        while "It could not start" not in (page := httpx.get(opened[0]).text):
+            assert time.monotonic() < deadline, page
+    assert call(home, "publish", targets=[1]).is_error  # the refusal, in words for the agent
+    assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))  # and asking again sends it

@@ -6,16 +6,18 @@ import argparse
 import json
 from dataclasses import asdict
 
-from ...config.settings import write_template
+from ...config.settings import local_zone, write_template
 from ...frontend.doctor import checks
 from ._common import home_of
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser("init", help="write a settings file to start from")
-    p.add_argument("--timezone", default="UTC", help="your timezone, like America/Toronto (default UTC)")
+    p.add_argument(
+        "--timezone", default=local_zone(), help="your timezone, like America/Toronto (default: this computer's)"
+    )
     p.set_defaults(func=init)
-    p = sub.add_parser("doctor", help="check ffmpeg, settings, secrets and each platform")
+    p = sub.add_parser("doctor", help="check settings, secrets and each platform")
     p.add_argument("--json", action="store_true", help="machine-readable output, for agents")
     p.set_defaults(func=doctor)
 

@@ -75,7 +75,7 @@ Then tell Meta that your own computer may receive the login answer:
 > save. Then ask in the chat: "connect my Instagram". In the browser tab, log in to Facebook, choose your
 > Page and its Instagram account, and allow everything it asks for. Read [Good to know](#good-to-know)
 > below, then go back to
-> [the extension guide](desktop-extension.md#5-check-the-setup-and-connect-your-accounts). Step 2 on this
+> [the extension guide](desktop-extension.md#4-check-the-setup-and-connect-your-accounts). Step 2 on this
 > page is for the command line.
 
 Your own app in development mode works with your own Page and Instagram account; no App Review is needed

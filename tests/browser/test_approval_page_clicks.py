@@ -7,16 +7,16 @@ this file with `uv run --with playwright pytest tests/browser`, on the Chrome th
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.cli.test_approval_page import screen
 
-from videochain.frontend.approval_page import ApprovalPages
+from videochain.frontend.approval_page import ApprovalPages, Post
 
 sync_api = pytest.importorskip("playwright.sync_api", reason="needs playwright: see the module's docstring")
-
-LINES = ["Publish to local (me)", "  title:      Bread at home"]
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +29,7 @@ def browser() -> Iterator[Any]:
 
 @pytest.mark.parametrize(
     ("button", "title", "approved"),
-    [("Approve and allow publishing", "Approved", [(3, "abc")]), ("Not now", "Not approved", [])],
+    [("Post now", "All set", [(3, "abc")]), ("Not now", "Nothing was posted", [])],
 )
 def test_both_buttons_work_in_a_real_browser(
     browser: Any, tmp_path: Path, button: str, title: str, approved: list[tuple[int, str]]
@@ -43,9 +43,9 @@ def test_both_buttons_work_in_a_real_browser(
     pages = ApprovalPages(decide)
     try:
         tab = browser.new_page()
-        tab.goto(pages.open(3, "abc", LINES, tmp_path / "none.mp4"))
+        tab.goto(pages.open([Post(3, screen())], tmp_path / "none.mp4"))
         tab.get_by_role("button", name=button).click()
-        assert tab.get_by_role("heading").inner_text() == title
+        assert tab.get_by_role("heading", level=1).inner_text() == title
         assert decided == approved
     finally:
         pages.close()
@@ -56,7 +56,7 @@ def test_another_site_cannot_press_approve(browser: Any, tmp_path: Path) -> None
     decided: list[tuple[int, str]] = []
     pages = ApprovalPages(lambda target, digest: decided.append((target, digest)) or "")
     try:
-        url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
+        url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
         tab = browser.new_page()
         tab.set_content(
             f'<form method="post" action="{url}"><input name="digest" value="abc">'
@@ -64,7 +64,60 @@ def test_another_site_cannot_press_approve(browser: Any, tmp_path: Path) -> None
         )
         tab.get_by_role("button").click()
         tab.wait_for_url(url)
-        assert "must come from its own page" in tab.get_by_role("heading").inner_text()
+        assert "must come from its own page" in tab.get_by_role("heading", level=1).inner_text()
         assert decided == []
+    finally:
+        pages.close()
+
+
+def test_a_network_unticked_in_a_real_browser_is_left_out(browser: Any, tmp_path: Path) -> None:
+    decided: list[int] = []
+    pages = ApprovalPages(lambda target, digest: decided.append(target) or "Going out.")
+    try:
+        posts = [Post(3, screen("aaa")), Post(4, replace(screen("bbb"), network="Instagram"))]
+        tab = browser.new_page()
+        tab.goto(pages.open(posts, tmp_path / "none.mp4"))
+        tab.get_by_role("checkbox", name="Instagram").uncheck()
+        tab.get_by_role("button", name="Post now").click()
+        assert tab.get_by_role("heading", level=1).inner_text() == "All set"
+        assert decided == [3]
+    finally:
+        pages.close()
+
+
+def test_enter_on_a_network_box_approves_nothing(browser: Any, tmp_path: Path) -> None:
+    """A browser sends a form on Enter, with its first button: here that would have posted everywhere."""
+    decided: list[int] = []
+    pages = ApprovalPages(lambda target, digest: decided.append(target) or "Going out.")
+    try:
+        posts = [Post(3, screen("aaa")), Post(4, replace(screen("bbb"), network="Instagram"))]
+        tab = browser.new_page()
+        tab.goto(pages.open(posts, tmp_path / "none.mp4"))
+        tab.get_by_role("checkbox", name="Instagram").press("Enter")
+        tab.wait_for_timeout(500)
+        assert decided == []
+        assert tab.get_by_role("button", name="Post now").is_visible()
+    finally:
+        pages.close()
+
+
+def test_the_button_wakes_up_only_after_the_page_was_in_sight(
+    browser: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("videochain.frontend.approval_page.LOOK_FIRST", 1.0)
+    decided: list[int] = []
+    pages = ApprovalPages(lambda target, digest: decided.append(target) or "Going out.")
+    try:
+        tab = browser.new_page()
+        tab.goto(pages.open([Post(3, screen())], tmp_path / "none.mp4"))
+        spot = tab.get_by_role("button", name="Post now").bounding_box()
+        x, y = spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2
+        tab.mouse.click(x, y)
+        tab.wait_for_timeout(300)
+        assert decided == [] and tab.get_by_role("button", name="Post now").is_visible()
+        tab.wait_for_timeout(1200)
+        tab.mouse.click(x, y)
+        tab.wait_for_function("document.querySelector('h1').innerText === 'All set'")
+        assert decided == [3]
     finally:
         pages.close()

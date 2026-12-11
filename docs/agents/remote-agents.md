@@ -13,7 +13,7 @@ In short:
 
 The video, your sign-ins and your network keys stay on your computer. The agent picks the video by name from
 your videos folder. When the agent calls `approve`, the approval page opens in the browser on your computer.
-Only you can press Approve.
+Only you can press Post now.
 
 The full steps are in [HTTP mode](http-mode.md).
 

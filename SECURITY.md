@@ -55,8 +55,10 @@ mind if you let an agent run commands on your computer unattended.
 **On an approval page in the browser.** This is the default. Through the MCP server (`videochain-mcp`), the
 `approve` tool does not approve anything by itself: it opens a page in the person's browser on this computer
 (`http://127.0.0.1:<port>/...`). It shows the video and the
-same review screen, with two buttons: Approve and Not now. The page is served only on the loopback address,
-so it cannot be reached from the network. Rules 1 and 2 under "Where it is going" apply to it. The tool
+same review screen, with two buttons: Post now, and Not now. Pressing Post now sends that exact post right away
+(or at its time), so it is the last question you are asked. The page is served only on the loopback address,
+so it cannot be reached from the network. When a video goes to several networks, the page shows every post in
+full, and each is approved by its own digest: one that changed is refused, and one you switch off is left out. Rules 1 and 2 under "Where it is going" apply to it. The tool
 never accepts an approval as an argument, so the model has no value it could send in place of the person's
 click.
 

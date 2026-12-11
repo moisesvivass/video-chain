@@ -2,9 +2,9 @@
   "manifest_version": "0.4",
   "name": "video-chain",
   "display_name": "video-chain",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Publish one finished video to YouTube, Instagram and TikTok from the chat, after you approve it.",
-  "long_description": "video-chain posts one finished video to your own YouTube, Instagram and TikTok accounts through each network's official API.\n\nNothing goes out until you approve the exact post, and each post goes out once. It runs on this computer. Your keys and sign-ins stay in your system's keychain. There is no video-chain server and no telemetry.\n\nBefore you install:\n\n- You create your own developer app on each network you use and paste its keys in the settings. Each field links to its guide.\n- TikTok: until TikTok audits your app, posts arrive private and your TikTok account must be set to private while posting. Treat TikTok as a test for now.\n- It needs ffmpeg on this computer.\n- The first start downloads Python and the libraries. Give it a few minutes and an internet connection.",
+  "long_description": "video-chain posts one finished video to your own YouTube, Instagram and TikTok accounts through each network's official API.\n\nNothing goes out until you approve the exact post, and each post goes out once. It runs on this computer. Your keys and sign-ins stay in your system's keychain. There is no video-chain server and no telemetry.\n\nBefore you install:\n\n- You create your own developer app on each network you use and paste its keys in the settings. Each field links to its guide.\n- TikTok: until TikTok audits your app, posts arrive private and your TikTok account must be set to private while posting. Treat TikTok as a test for now.\n- The first start downloads Python and the libraries. Give it a few minutes and an internet connection.",
   "author": {
     "name": "Moises Vivas",
     "url": "https://github.com/moisesvivass"
@@ -65,8 +65,7 @@
     "timezone": {
       "type": "string",
       "title": "Your timezone",
-      "description": "Like America/Toronto. Used for scheduled times.",
-      "default": "UTC"
+      "description": "For scheduled times. Leave it empty to use this computer's, or write one like America/Toronto or Europe/Madrid."
     },
     "youtube_client_id": {
       "type": "string",
@@ -117,11 +116,7 @@
     },
     {
       "name": "add",
-      "description": "Add a finished video and the networks it goes to."
-    },
-    {
-      "name": "draft",
-      "description": "Write the title and caption for each network."
+      "description": "Add a finished video with the post each network gets."
     },
     {
       "name": "show",
@@ -133,15 +128,11 @@
     },
     {
       "name": "approve",
-      "description": "Open a page in your browser with the exact post, for you to approve or not."
-    },
-    {
-      "name": "approval_page",
-      "description": "Open the approval page in your browser again."
+      "description": "Open one page in your browser with the exact post for each network, for you to approve or not."
     },
     {
       "name": "publish",
-      "description": "Publish what you approved, once."
+      "description": "Say how the posts you approved ended, with their links. Each goes out once."
     },
     {
       "name": "tick",

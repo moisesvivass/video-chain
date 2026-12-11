@@ -112,3 +112,8 @@ Error shape: `{"error":{"message","type","code","error_subcode","error_user_titl
 | 104 | Incorrect signature | invalid (config bug) |
 | `video_status=expired` / `upload_failed` | Session died | uncertain (reconcile, then a person decides; never a new session on its own) |
 | Network timeout on finish | Publish may have happened | uncertain (check `publishing_phase` before retrying) |
+
+## The account's name
+
+`GET /{page-id}?fields=name,username` gives the Page's name, and its username if it has one. Confirmed on a real test account on Dec 11 2026. The review screen and `connect` use it, so
+the person sees the account and not an id.

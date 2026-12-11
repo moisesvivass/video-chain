@@ -32,15 +32,15 @@ def post_id(platform: str, text: str) -> tuple[str, str | None]:
     """(the post's id, its link if one was given). Raises InputError in words for the person."""
     text = text.strip()
     if not text:
-        raise InputError("paste the post's link, or its id, so video-chain can check it")
+        raise InputError("paste the post's link first, so it can be checked")
     if "://" in text or "." in text:
         pattern, what = _LINKS.get(platform, (None, "the post's numeric media id"))
         match = pattern.search(text) if pattern else None
         if match is None:
-            raise InputError(f"that link does not show the post's id: paste {what}")
+            raise InputError(f"that link does not lead to one post: paste {what}")
         return match.group(1), text if text.startswith("https://") else None
     if not _IDS.get(platform, _ANY_ID).fullmatch(text):
-        raise InputError(f"that is not the id or the link of a post on {platform}: copy the post's link")
+        raise InputError(f"that is not a link to a post on {platform}: copy the post's link")
     return text, None
 
 

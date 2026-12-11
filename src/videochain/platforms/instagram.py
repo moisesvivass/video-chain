@@ -29,7 +29,7 @@ from ..domain.models import (
     Visibility,
 )
 from ..domain.rules import not_yes_no
-from ._http import REASON_MAX, bearer, by_status, numeric_id
+from ._http import REASON_MAX, ai_label, bearer, by_status, cover, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
 
 BOOL_OPTIONS = ("share_to_feed", "is_ai_generated")
@@ -95,6 +95,16 @@ class InstagramPlatform(GraphPlatform):
         if not offset.isdigit() or int(offset) > media.duration_s * 1000:
             out.append(Problem("options", "thumb_offset must be milliseconds within the video"))
         return out
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        options = request.options
+        return (
+            "Shows only in your Reels tab"
+            if options.get("share_to_feed") == "false"
+            else "Can show in the feed as well as in Reels",
+            ai_label(options, "is_ai_generated"),
+            *cover(options, THUMB_OPTION),
+        )
 
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]

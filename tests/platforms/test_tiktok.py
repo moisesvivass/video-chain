@@ -403,3 +403,19 @@ def test_words_that_reach_a_chat_name_no_terminal_command(platform: TikTokPlatfo
     for words in (*tiktok.HINTS.values(), *platform.capabilities.notes):
         assert "videochain" not in words and "`" not in words
     assert any("goes out when you publish it again after its time" in note for note in platform.capabilities.notes)
+
+
+def test_a_public_post_is_stopped_before_anyone_approves_it(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """TikTok refuses it only after the approval: an app it has not audited posts privately."""
+    public = tt_request(tmp_path, visibility=Visibility.PUBLIC)
+    assert [p.field for p in platform.validate(public)] == ["visibility"]
+    assert platform.validate(tt_request(tmp_path, visibility=Visibility.PUBLIC, options={"audited_app": "true"})) == []
+    assert platform.validate(tt_request(tmp_path, visibility=Visibility.PRIVATE)) == []
+
+
+def test_the_review_says_what_people_can_do_with_the_post(platform: TikTokPlatform, tmp_path: Path) -> None:
+    usual = platform.declares(tt_request(tmp_path))
+    assert usual[0].startswith("Comments, duets and stitches are on")
+    some = platform.declares(tt_request(tmp_path, options={"disable_duet": "true", "is_aigc": "true"}))
+    assert some[0].startswith("Comments and stitches are on") and some[1] == "Duets are off"
+    assert some[2] == "Has the AI-made label"

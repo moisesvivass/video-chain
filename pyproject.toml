@@ -1,6 +1,6 @@
 [project]
 name = "video-chain"
-version = "0.2.2"
+version = "0.3.0"
 description = "Publish one finished video to the platforms you choose, through their official APIs, with your own keys."
 readme = "README.md"
 license = "MIT"
@@ -9,12 +9,14 @@ authors = [{ name = "Moises Vivas" }]
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.18.0",
+    "av>=19.0.2",
     "httpx>=0.29.0",
     "keyring>=25.7.0",
     "mcp>=2.3.0",
     "platformdirs>=4.14.9",
     "pydantic>=2.14.4",
     "tzdata>=2026.6",
+    "tzlocal>=5.4.5",
 ]
 
 
@@ -44,7 +46,6 @@ ignore = ["S101"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-markers = ["ffmpeg: needs ffmpeg and ffprobe on PATH"]
 
 [tool.mypy]
 python_version = "3.12"

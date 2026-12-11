@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import mimetypes
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -96,6 +96,23 @@ def by_status(response: httpx.Response, *, idempotent: bool, now: datetime) -> P
     if status >= 500:
         return PlatformError(ErrorKind.TRANSIENT if idempotent else ErrorKind.UNCERTAIN, reason)
     return PlatformError(ErrorKind.INVALID, reason)
+
+
+def named(name: object, handle: object) -> str:
+    """An account as a person knows it: `Bread at home (@breadathome)`, or whichever of the two there is."""
+    at = f"@{str(handle).lstrip('@')}" if handle else ""
+    return f"{name} ({at})" if name and at else str(name or at)
+
+
+def ai_label(options: Mapping[str, str], key: str) -> str:
+    """What the review says about the platform's AI label, which is off unless the option turns it on."""
+    return "Has the AI-made label" if options.get(key) == "true" else "No AI-made label"
+
+
+def cover(options: Mapping[str, str], key: str) -> tuple[str, ...]:
+    """The moment of the video picked as its cover, in milliseconds, when one was picked."""
+    at = options.get(key, "")
+    return (f"Cover: the video at {int(at) / 1000:g} seconds",) if at.isdigit() else ()
 
 
 def numeric_id(value: str, what: str) -> str:

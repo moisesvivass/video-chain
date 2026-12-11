@@ -73,3 +73,13 @@ def test_a_cancelled_target_gets_no_new_draft(ctx: Context, tmp_path: Path) -> N
     )
     with pytest.raises(NotReady):
         draft(ctx, post_id, ManualWriter(), tmp_path / "work")
+
+
+def test_a_text_already_written_is_kept(ctx: Context, tmp_path: Path) -> None:
+    """Seen live on Dec 11 2026: adding a network to a video and drafting again undid the text of the first one."""
+    post_id = post_with_target(ctx, tmp_path)
+    (target,) = ctx.targets.for_post(post_id)
+    ctx.targets.write_draft(target.id, text="Mine", title="T", tags=(), author="person", now=ctx.clock.now())
+    assert draft(ctx, post_id, ManualWriter(), tmp_path / "work") == {}
+    kept = ctx.targets.draft(target.id)
+    assert kept is not None and kept.text == "Mine"

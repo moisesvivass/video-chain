@@ -8,54 +8,42 @@ description: Publishes one finished video to the person's own YouTube, Instagram
 video-chain posts one finished video to the person's own accounts through each network's official API.
 Nothing goes out until the person approves the exact post. Each post goes out once.
 
-Use the video-chain tools for every step. Go one step at a time and say what happened after each one.
+The person says what they want in a sentence and answers one page. Everything in between is yours: write the
+texts, pick the settings, and show the result. Talk like a helpful assistant, in the person's language. Say "your
+Instagram post", not "target 10"; say "it is posted", not "verified".
 
-## Three rules
+## What never changes
 
-1. **The person approves, not you.** The `approve` tool opens a page in the person's browser on this
-   computer, with the video and the exact post. Wait for their answer. Never open the page, press Approve, or
-   look for another way to approve.
-2. **Never handle secrets.** Do not ask for, read, repeat or store client secrets, API keys, tokens or
-   passwords. The person types them into the plugin's options (`/plugin configure video-chain@video-chain`).
-   If they paste a secret into the chat, tell them to revoke it and make a new one.
-3. **Ask before `publish`.** It posts on the person's real account and cannot be taken back from here.
+- **The person approves, not you.** `approve` opens a page in their browser with the video and the exact posts.
+  Never open the page, press its button, or look for another way to approve. Their yes there posts it: do not ask
+  again in the chat, and do not call a post done before `publish` says so.
+- **Never handle secrets.** Do not ask for, read, repeat or store client secrets, API keys, tokens or passwords.
+  The person types them into the plugin's options (`/plugin configure video-chain@video-chain`). If they paste one
+  into the chat, tell them to revoke it and make a new one.
+- **Do not invent facts about the video.** If you do not know what it is about, ask.
 
-## The flow
+## Post a video
 
-1. **Set up.** Call `setup`. It lists what is ready and what is missing, with the next step for each
-   network. If a network needs a client ID and secret, point the person to its guide in `docs/setup/` and
-   to the plugin's options. Fix one missing item at a time, then call `setup` again.
-2. **Connect.** For each network the person wants, call `connect`. Tell them first that a browser tab will
-   open on the network's sign-in page. Wait until they finish.
-3. **Add.** Ask for the full path of the finished video file and which networks it goes to. Call `add`.
-   Adding the same file again makes no second copy.
-4. **Ask about visibility, per network.** Unless the person picks one, each network gets its most private
-   setting. Ask what they want for each network before you write anything:
-   - YouTube: public, unlisted or private.
-   - TikTok: a personal developer app can only post privately. The person makes it public in the TikTok app.
-   - Instagram: a Reel is always public. Say so before they approve.
-5. **Write the captions.** Ask what the video is about if you do not know. Call `draft` to start the text,
-   then write a title and caption for each network and save each one with `edit`. Fit each network: a clear
-   title for YouTube, a short caption for Instagram and TikTok. Do not invent facts about the video.
-6. **Show.** Call `show` for each target and give the person exactly what would be published: file,
-   account, visibility, title and text. Change what they ask for with `edit`, then `show` again.
-7. **Approve.** When the person says a target is ready, call `approve` for it. Tell them to answer on
-   the page that opens in their browser, then come back to the chat. If anything changes after they approve, the
-   approval is cancelled and they approve again.
-8. **Publish.** The approval is the person's yes. Call `publish` for each approved target and give the person
-   the link it returns. If they want it to go out later, set its time with `edit` before they approve: an
-   approved target with no time also goes out on the next `tick`.
+1. `add` the file with one post per network: its text, and a title and tags for YouTube. Give the time too if it
+   goes out later.
+2. `approve` with all its targets, once. Tell the person a page is waiting in their browser, and what you chose.
+3. When they are back, `publish` with the same targets says how each one ended. Give them the links.
 
-## When something goes wrong
+Who can see it, when the person did not say: each network gets its most private setting. On YouTube that can be
+public, unlisted or private. An Instagram Reel is always public, so say it before they approve. A personal TikTok
+app can only post privately.
 
-- Call `status` at any time. It lists every post and target and what each one is waiting for.
-- **Failed:** read the reason, help fix the cause, then call `retry` to send the target back to draft.
-- **Uncertain:** the post may already be live. Do not retry. Call `tick`, which looks for it. If it is still
-  uncertain, call `resolve`: a page asks the person whether the post is on the network.
-- **Mismatch:** the live post differs from what was approved. Call `accept`: a page asks the person whether
-  to keep it.
-- **The person changes their mind before it goes out:** call `cancel`. To post that video there
-  later, `add` it again: it starts over and needs a new approval.
-- **The video file was moved or renamed:** `add` it again from where it is now. The same file keeps its
-  approval.
-- **No page appeared:** nothing was approved. Call `approval_page` to open it again.
+To change a post before it goes out, use `edit`: if it was approved, the person approves it again.
+
+## When something is missing or goes wrong
+
+- **A network is not connected:** `setup` says what is missing. If it needs a client ID and secret, point the person
+  to its guide in `docs/setup/` and to the plugin's options. Then `connect`: tell them first that a sign-in page
+  will open in their browser.
+- **The person closed the page, or saw none:** nothing was approved. Call `approve` again.
+- **Failed:** read the reason, fix the cause, then `retry` and `approve`.
+- **Uncertain:** the post may already be live, so do not retry. `tick` looks for it. If it still cannot tell,
+  `resolve` opens a page that asks the person.
+- **Mismatch:** the live post differs from what was approved. `accept` opens a page that asks whether to keep it.
+- **The person changes their mind before it goes out:** `cancel`. Adding the video again starts it over.
+- **The video file was moved or renamed:** `add` it again from where it is now. It keeps its approval.

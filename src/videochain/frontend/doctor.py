@@ -11,7 +11,7 @@ from pathlib import Path
 from ..auth.secrets import keyring_works, open_store
 from ..auth.tokens import StoredTokens
 from ..config.settings import ConfigError, Settings, default_export_dir, legacy_export_dir, load
-from ..media.ffmpeg import MediaError, tool
+from ..media.files import MediaError
 from ..store.db import Database
 from .wiring import CLAUDE_KEY, SystemClock
 
@@ -33,8 +33,6 @@ def _check(name: str, probe: Callable[[], str]) -> Check:
 def checks(home: Path) -> list[Check]:
     out = [
         Check("python", sys.version_info >= (3, 12), sys.version.split()[0]),
-        _check("ffmpeg", lambda: tool("ffmpeg")),
-        _check("ffprobe", lambda: tool("ffprobe")),
         Check("secrets", True, "OS keyring" if keyring_works() else "file with owner-only access (no keyring found)"),
     ]
     try:

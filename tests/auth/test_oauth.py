@@ -164,6 +164,7 @@ def test_an_answer_without_a_code_does_not_say_connected() -> None:
 
 def test_the_pages_after_sign_in_name_no_terminal() -> None:
     """The person may have started in a chat app: every page says to go back to the app they started in."""
+    assert "Connected" not in oauth.CONNECTED_PAGE  # the keys are only checked after it is shown
     for page in (oauth.CONNECTED_PAGE, oauth.NOT_CONNECTED_PAGE):
         assert "terminal" not in page and page.endswith("close this tab and go back to the app where you started.")
     port = free_port()
@@ -294,6 +295,8 @@ def test_a_token_error_never_echoes_the_response_body() -> None:
         (401, {}, "--new-secret"),  # a 401 with no code is still a client-authentication failure
         (400, {"error": "invalid_grant"}, "connect again"),
         (200, {"error": "invalid_client"}, "--new-secret"),  # some platforms answer errors with 200
+        (400, {"error": {"message": "Error validating client secret.", "code": 1}}, "Paste both again"),  # Meta
+        (400, {"error": {"message": "This authorization code has been used.", "code": 100}}, "HTTP 400"),
         (500, ["not", "an", "object"], "HTTP 500"),  # a body that is not a JSON object
     ],
 )

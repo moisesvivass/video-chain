@@ -1,7 +1,7 @@
 {
   "name": "video-chain",
   "displayName": "video-chain",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Publish one finished video to YouTube, Instagram and TikTok from the chat, after you approve it.",
   "author": {
     "name": "Moises Vivas",
@@ -70,8 +70,7 @@
     "timezone": {
       "type": "string",
       "title": "Your timezone",
-      "description": "Like America/Toronto. Used for scheduled times.",
-      "default": "UTC"
+      "description": "For scheduled times. Leave it empty to use this computer's, or write one like America/Toronto or Europe/Madrid."
     },
     "youtube_client_id": {
       "type": "string",

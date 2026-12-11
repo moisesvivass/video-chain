@@ -161,7 +161,7 @@ def test_no_key_can_approve_even_if_its_client_answers_every_card(
     opened: list[str] = []
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda page: opened.append(page) or True)
     with serving(home) as (url, key):
-        approve, publish = remotely(url, key, ("approve", {"target": 1}), ("publish", {"target": 1}), yes=True)
+        approve, publish = remotely(url, key, ("approve", {"targets": [1]}), ("publish", {"targets": [1]}), yes=True)
     assert "approval page" in approve and len(opened) == 1 and opened[0] not in approve
     assert '"isError": true' in publish or '"is_error": true' in publish
 
@@ -172,7 +172,7 @@ def test_a_key_reaches_only_the_videos_folder_and_starts_no_sign_in(home: Path, 
         add, connect = remotely(
             url,
             key,
-            ("add", {"file": str(clip), "networks": ["local"]}),
+            ("add", {"file": str(clip), "posts": [{"network": "local"}]}),
             ("connect", {"network": "youtube"}),
         )
     assert "just the file name of a video in the videos folder" in add

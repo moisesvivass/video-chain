@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import av
+
 from ..domain.models import Sound
-from .ffmpeg import run, video_path
+from .files import opened, video_path
 
 
 def prepare(source: Path, sound: Sound, work_dir: Path, stem: str) -> Path:
@@ -15,5 +17,10 @@ def prepare(source: Path, sound: Sound, work_dir: Path, stem: str) -> Path:
         return file
     work_dir.mkdir(parents=True, exist_ok=True)
     out = (work_dir / f"{stem}.muted{file.suffix.lower()}").resolve()
-    run("ffmpeg", ["-y", "-i", str(file), "-map", "0:v:0", "-c:v", "copy", "-an", str(out)])
+    with opened(file) as (container, stream), av.open(out, "w") as muted:
+        copy = muted.add_stream_from_template(stream)
+        for packet in container.demux(stream):
+            if packet.dts is not None:  # the empty packet that ends the stream
+                packet.stream = copy
+                muted.mux(packet)
     return out

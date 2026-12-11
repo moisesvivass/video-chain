@@ -9,7 +9,7 @@ import sys
 from ..config.settings import ConfigError
 from ..domain.errors import PlatformError
 from ..domain.states import IllegalTransition
-from ..media.ffmpeg import MediaError
+from ..media.files import MediaError
 from ..recipe.brief import RecipeError
 from ..services.context import HasProblems, NotReady, Refused
 from ..store.db import NotFound

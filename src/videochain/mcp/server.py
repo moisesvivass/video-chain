@@ -15,9 +15,11 @@ import os
 import sys
 import webbrowser
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from threading import Event, Lock, Thread
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import AcceptedElicitation, Elicit, ElicitationResult, MCPServer, Resolve
@@ -27,17 +29,17 @@ from mcp_types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .. import __version__
-from ..config.settings import Settings, default_home, form_home, load
+from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
+from ..domain.gate import approval_expires
 from ..domain.states import State
-from ..frontend.approval_page import ApprovalPages, Question
+from ..frontend.approval_page import DECLINE, ApprovalPages, Post, Progress, Question
 from ..frontend.calls import (
-    add_video,
+    NewPost,
+    add_posts,
     cancel_target,
-    draft_post,
     edit_target,
     publish_target,
     retry_target,
-    review_screen,
     status_text,
     target_text,
     tick_text,
@@ -46,40 +48,44 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
+from ..frontend.screen import NETWORKS, review_screen, spoken_time
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
 from ..services.context import Context
 from ..services.publish import resolve as resolve_service
 from ..services.verify import accept as accept_service
+from ..store.records import TargetRecord
 from .background import Jobs
 
 INSTRUCTIONS = """\
-video-chain publishes one finished video to the person's own accounts on YouTube, Instagram and TikTok.
-On first use, call `setup`: it creates the settings and says what is missing; `connect` signs the person in
-to a network in their browser. After that, `status` lists every post and target and what each is waiting for.
-The flow for each video: ask the person for the video file's full path and who should see it on each
-network, then `add` it with the networks it goes to (call `add` once per visibility). `draft` only copies the
-person's notes: write each network's text yourself with `edit`. YouTube takes a title (up to 100
-characters), a description and tags; Instagram and TikTok take only the text, up to 2,200 characters.
-Check each target with `show`. Then `approve` asks the person: a page opens in their browser with the video
-and exactly what will be published (or a card in their chat app, if they turned cards on). Only the person
-can answer: never answer, approve or click for them, and never try to open or read the approval page
-yourself. If they saw nothing, `approval_page` opens the page again. Once a target is approved, `publish`
-sends it; on a target already in progress it continues the upload and then reads the post back. Each target
-goes out once: publishing it again uploads nothing, and adding the same file again makes no second copy.
-`retry` sends a failed target back to drafted once its cause is fixed. Unless the person picks a visibility,
-each network gets its most private one; Instagram has no private posts, so tell the person before publishing
-that a Reel will be public.
-An approval is the person's yes: `publish` right after it, unless they asked to wait; the next `tick` also
-sends an approved target that has no time. To post later, set its time with `edit` before they approve. If
-they change their mind before it goes out, `cancel` stops it; adding the video again starts it over.
-At the start of a chat, and after a scheduled time, call `tick`: it sends scheduled posts whose time came,
-continues paused uploads, reads published posts back, and looks for posts whose upload was interrupted. If a
-target is still `uncertain` after that, `resolve` asks the person in their browser whether the post is on
-the network; if one is `mismatch`, `accept` asks them whether to keep it as it is.
-Never ask for, read or repeat API keys, client secrets, tokens or passwords: the person types them into
-the extension's settings or `videochain connect`, never into the chat."""
+video-chain posts one finished video to the person's own YouTube, Instagram and TikTok. The person says what they
+want in a sentence and answers one page; everything in between is yours.
+
+To post a video: `add` it with the text you write for each network, then `approve` with all its targets. That opens
+one page in the person's browser with the video and each exact post. What they approve there goes out by itself;
+when they are back, `publish` says how each one ended, with its link. To change something before that, `edit`.
+To post later, give `add` the time.
+
+Write the texts yourself, in the language the person wants, from what they told you. You have not seen the video:
+say only what they said about it. YouTube shows a title (up to 100 characters), a description and tags. Instagram
+and TikTok show only the text, up to 2,200 characters. Without a visibility each network gets its most private one.
+Instagram has no private posts, so tell the person their Reel will be public. TikTok lets a personal app post only
+privately, so do not offer a public one.
+
+Only the person approves. Never answer, approve or click for them, and never open or read the approval page. Their
+yes on it is the only one needed, so do not ask again in the chat.
+Never ask for, read or repeat API keys, client secrets, tokens or passwords: the person types them into the
+extension's settings or `videochain connect`, never into the chat.
+
+When a network is not connected, `setup` says what is missing and `connect` signs the person in. When something did
+not end well, `status` shows every post and `tick` continues what can continue. A post goes out once: nothing here
+uploads it twice.
+
+Talk like a helpful assistant, in the person's language and in everyday words. Say "your Instagram post", not
+"target 10"; "it is posted", not a state. Keep target numbers, tool names and ids to yourself. Decide the small
+things (titles, hashtags, settings) and show the result; ask only what you cannot guess. When something fails, say
+what it means for them and the one thing to do next."""
 
 REMOTE_NOTE = """
 You are reaching the person's computer over the network, so two steps differ. You cannot see their files:
@@ -94,10 +100,8 @@ TOOLS = frozenset(
         "show",
         "videos",
         "add",
-        "draft",
         "edit",
         "approve",
-        "approval_page",
         "tick",
         "resolve",
         "accept",
@@ -108,8 +112,10 @@ TOOLS = frozenset(
 )
 JOB_WAIT = 40.0  # seconds a long tool call waits before answering "still running" (chat apps stop near 60)
 JOBS = Jobs(lambda: JOB_WAIT)  # one per process: a second server for the same home sees the same jobs
+DUE_EVERY = 60.0  # seconds between looks for a scheduled post whose time came
+SENDING = Lock()  # posts approved one after another wait their turn, instead of finding the run lock taken
+FIX_FIRST = "Fix that first: `edit` changes the post, and `connect` signs the person in."
 CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
-ARGUMENT = {"draft": "post"}  # every other tool takes a target
 
 
 class Approval(BaseModel):
@@ -130,15 +136,18 @@ def shows_cards(call: Call) -> bool:
 
 @dataclass(frozen=True)
 class Review:
-    target: int
-    digest: str
-    lines: list[str]
+    posts: tuple[Post, ...]
     video: Path
 
     @property
-    def card(self) -> str:
-        """The card's text: the approval code first, so a cut card still names what is approved."""
-        return "\n".join([f"Approve exactly this? (approval {self.digest[:12]})", *self.lines])
+    def card(self) -> str | None:
+        """The text of an approval card: the approval code first, so a cut card still names what is approved.
+        None for what a card cannot ask: about several networks at once, or with more text than it may hold."""
+        if len(self.posts) > 1:
+            return None
+        screen = self.posts[0].screen
+        text = "\n".join([f"Approve exactly this? (approval {screen.digest[:12]})", *screen.lines])
+        return text if len(text) <= CARD_LIMIT else None
 
 
 def as_tool(name: str, arg: str = "") -> str:
@@ -146,14 +155,38 @@ def as_tool(name: str, arg: str = "") -> str:
     if name not in TOOLS:
         return f"`videochain {name}{' ' + arg if arg else ''}` (the person runs it in their own terminal)"
     if arg.isdigit():
-        return f"the `{name}` tool on {ARGUMENT.get(name, 'target')} {arg}"
+        return f"the `{name}` tool on target {arg}"
     return f"the `{name}` tool"
 
 
 Visibility = Literal["public", "unlisted", "private"]
+
+
+class PostTo(BaseModel):
+    """One network the video goes to, and the post it gets there."""
+
+    network: str = Field(description="youtube, instagram or tiktok")
+    title: str | None = Field(default=None, description="YouTube only")
+    text: str | None = Field(default=None, description="The caption, or YouTube's description")
+    tags: list[str] | None = Field(default=None, description="YouTube only, without #")
+    visibility: Visibility | None = Field(
+        default=None, description="Who can see it; by default the most private the network offers"
+    )
+    options: list[str] = Field(default=[], description="name=value, e.g. made_for_kids=false")
+
+
 TargetId = Annotated[int, Field(description="The target's number, as `status` lists it")]
+TargetIds = Annotated[
+    list[int],
+    Field(
+        min_length=1,
+        description="The targets' numbers, as `status` lists them: every network of one video, so the person is "
+        "asked once",
+    ),
+]
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+ASKS = ToolAnnotations(read_only_hint=True, open_world_hint=True)  # reads the account's name on the network
 LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 # Posting on a person's real account cannot be taken back by the chain: marked destructive so a client that
 # approves tools on its own still asks first. It never uploads a target twice, so calling it again is safe.
@@ -173,6 +206,83 @@ def opened(home: Path) -> Iterator[tuple[Settings, Context]]:
             yield settings, ctx
     except KNOWN as err:
         raise ToolError(str(err)) from None
+
+
+def send(home: Path, target: int) -> str:
+    """Take an approved target one step: upload it, or continue it and read it back."""
+    try:
+        with SENDING, opened(home) as (settings, ctx):
+            return publish_target(settings, ctx, target, say=as_tool)
+    except ToolError:
+        raise
+    except Exception as err:  # only its type: the message may hold request data
+        raise ToolError(
+            f"something unexpected happened ({type(err).__name__}). Call {as_tool('tick')}, and if the "
+            f"target is uncertain after that, {as_tool('resolve', str(target))}"
+        ) from None
+
+
+def sending(home: Path, target: int) -> str:
+    """The name of the background job that sends a target."""
+    return f"{home}|publish:{target}"
+
+
+def start_sending(home: Path, target: int) -> None:
+    JOBS.start(sending(home, target), partial(send, home, target))
+
+
+def time_came(ctx: Context, target: TargetRecord) -> bool:
+    """Whether a scheduled post is due and its approval still good. One that ran out is left for `tick`, which
+    tells the person."""
+    approved_at, at = ctx.targets.approved_at(target.id), ctx.due_at(ctx.request_for(target))
+    return approved_at is not None and at is not None and at <= ctx.clock.now() < approval_expires(approved_at, at)
+
+
+def post_progress(ctx: Context, target: TargetRecord, settings: Settings) -> Progress:
+    """Where an approved target stands, in a sentence for the person who approved it."""
+    network = NETWORKS.get(target.platform, target.platform)
+    link = target.remote_url or ""
+    at = target.publish_at
+    time = spoken_time(at, settings.timezone) if at is not None and at > ctx.clock.now() else None
+    holds = ctx.platform(target.platform).capabilities.native_schedule is not None
+    match target.state:
+        case State.PUBLISHED | State.VERIFIED if time:
+            return Progress("later", f"It is uploaded and goes out {time}.", link)
+        case State.PUBLISHED | State.VERIFIED:
+            return Progress("done", "It is posted." if link else f"It is posted. Open {network} to see it.", link)
+        case State.MISMATCH:
+            return Progress("done", "It is posted, but not exactly as you approved it. Ask about it in the chat.", link)
+        case State.APPROVED | State.QUEUED if time and not holds:
+            return Progress("later", f"It goes out {time}. Keep this computer on and your chat app open then.")
+        case State.APPROVED | State.QUEUED | State.PUBLISHING:
+            return Progress("working", "Uploading")
+        case State.PROCESSING:
+            return Progress("working", f"{network} is getting it ready")
+        case State.UNCERTAIN:
+            return Progress("trouble", "The upload was cut off, so we are not sure it got there. Ask in the chat.")
+        case _:
+            return Progress("trouble", f"Not posted. {target.last_error or 'Ask in the chat what happened.'}")
+
+
+def send_due(home: Path) -> None:
+    """Start what the person already approved and is due by now: a post whose time came, on a network that
+    cannot schedule, and one the network was still processing. Nothing here needs, or asks for, a decision.
+    It only reads the settings: nobody called, so it sets nothing up."""
+    if not (home / CONFIG_NAME).exists():
+        return
+    with chain_for(load(home)) as ctx:
+        due = [t.id for t in ctx.targets.in_states(State.APPROVED, State.QUEUED) if time_came(ctx, t)]
+        due += [t.id for t in ctx.targets.in_states(State.PROCESSING)]
+    for target in due:
+        start_sending(home, target)
+
+
+def keep_sending(home: Path, stop: Event) -> None:
+    """`send_due` every minute for as long as the app keeps this server running, so a scheduled post goes out
+    at its time and not at the next chat. What fails is left for `tick`, which tells the person."""
+    while not stop.wait(DUE_EVERY):
+        with suppress(Exception):
+            send_due(home)
 
 
 def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer:
@@ -220,86 +330,110 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         )
 
     def decide(target: int, digest: str) -> str:
-        """The page's Approve button: approve exactly the digest the page showed, from the page's own thread."""
+        """The page's Approve button: approve exactly the digest the page showed, from the page's own thread.
+        That yes is the only one, so the post starts on its way here, with nobody having to go back and ask."""
         with opened(home) as (_, ctx):
             approve_service(ctx, target, shown_digest=digest)
-        return f"Target {target} is approved. Go back to the chat and ask to publish it."
+        start_sending(home, target)
+        return "Uploading"  # until `progress` knows better
 
-    pages = ApprovalPages(decide)
+    def progress(target: int) -> Progress:
+        """How an approved post is doing, for the page the person approved it on."""
+        with opened(home) as (settings, ctx):
+            now = post_progress(ctx, ctx.targets.get(target), settings)
+        if now.state == "working" and jobs.failed(sending(home, target)):
+            return Progress("trouble", "It could not start. Ask in the chat to try again.")
+        return now
+
     jobs = JOBS
+    pages = ApprovalPages(decide, progress=progress)
 
-    def review(target: int) -> Review:
+    def review(targets: TargetIds) -> Review:
         """What the person will see, and the digest of exactly that. Worked out once per round, for the card
         and for the approval both, so what is approved is what was shown."""
+        posts = []
         with opened(home) as (settings, ctx):
-            record = ctx.targets.get(target)
-            if already_approved(record):
-                raise ToolError(f"target {target} is already approved: {as_tool('publish', str(target))} sends it")
-            digest, lines, problems = review_screen(ctx, record, settings.timezone)
-            video = ctx.request_for(record).file
-        if problems:
-            raise ToolError("\n".join([*lines, f"Fix the problems with {as_tool('edit')} first."]))
-        return Review(target, digest, lines, video)
+            records = [ctx.targets.get(target) for target in dict.fromkeys(targets)]
+            if len({record.post_id for record in records}) > 1:
+                raise ToolError("one approval is about one video: ask for the targets of each post on their own")
+            for record in records:
+                if already_approved(record):
+                    sends = as_tool("publish", str(record.id))
+                    raise ToolError(f"target {record.id} is already approved: {sends} sends it")
+                screen = review_screen(ctx, record, settings.timezone)
+                if screen.problems:
+                    raise ToolError("\n".join([*screen.lines, FIX_FIRST]))
+                posts.append(Post(record.id, screen))
+            video = ctx.request_for(records[0]).file
+        return Review(tuple(posts), video)
 
-    def ask_approval(shown: Annotated[Review, Resolve(review)], call: Call) -> Elicit[Approval] | InBrowser:
+    def ask_approval(
+        shown: Annotated[Review, Resolve(review)], call: Call, in_browser: bool = False
+    ) -> Elicit[Approval] | InBrowser:
         """The browser page, or the approval card when the person turned cards on, the chat app can show one
         and the review fits it. If the target changes before they answer, the card changes and asks again."""
-        if cards and shows_cards(call) and len(shown.card) <= CARD_LIMIT:
+        if cards and not in_browser and shown.card is not None and shows_cards(call):
             return Elicit(shown.card, Approval)
         return InBrowser()
 
     def open_page(shown: Review) -> str:
-        url = pages.open(shown.target, shown.digest, shown.lines, shown.video)
+        url = pages.open(shown.posts, shown.video)
+        numbers = [str(post.target) for post in shown.posts]
+        all_of_them = f"{as_tool('publish')} with {', '.join(numbers)}"
         if not webbrowser.open(url):
+            commands = " and ".join(f"`videochain approve {number}`" for number in numbers)
             raise ToolError(
                 "could not open a browser on this computer, so nothing was approved: the person approves it with "
-                f"`videochain approve {shown.target}` in their own terminal"
+                f"{commands} in their own terminal"
             )
+        one = len(numbers) == 1
         return (
-            f"An approval page for target {shown.target} opened in the person's browser, with the video and exactly "
-            "what will be published. Ask them to approve it there (the page works for 15 minutes), then call "
-            f"{as_tool('publish', str(shown.target))}. Do not open or read the page yourself."
+            f"An approval page for target{'' if one else 's'} {', '.join(numbers)} opened in the person's browser, "
+            "with the video and exactly what will be published. Ask them to approve it there (the page works for an "
+            f"hour) and to tell you when they did. {'It goes' if one else 'Each one goes'} out by itself then: "
+            f"{all_of_them} says how {'it' if one else 'they'} ended. "
+            "Do not open or read the page yourself."
         )
 
     @server.tool(annotations=LOCAL)
     def approve(
-        target: TargetId,
+        targets: TargetIds,
         shown: Annotated[Review, Resolve(review)],
         answer: Annotated[ElicitationResult[BaseModel], Resolve(ask_approval)],
+        in_browser: Annotated[
+            bool, Field(description="Always open the page: for when the person saw no card, or turned cards off")
+        ] = False,
     ) -> str:
-        """Ask the person to approve one target. A page opens in their browser with the video and exactly what
-        will be published, or their chat app shows a card if they turned cards on. Only they can answer.
-        Nothing is published here; `publish`, or the next `tick`, does that once it is approved."""
+        """Ask the person to approve a video's posts, all its networks at once. A page opens in their browser
+        with the video and exactly what will be published on each, or their chat app shows a card if they turned
+        cards on. Only they can answer. Approved on the page, they go out by themselves; after a card, `publish`
+        sends it. Call it again if they closed the page."""
         if isinstance(answer, AcceptedElicitation) and isinstance(answer.data, InBrowser):
             return open_page(shown)
+        (post,) = shown.posts  # a card asks about one
+        target = post.target
         if not (isinstance(answer, AcceptedElicitation) and isinstance(answer.data, Approval) and answer.data.approve):
             return (
                 f"Not approved: target {target} stays as it is, and nothing was published. If the person saw no "
-                f"approval card, {as_tool('approval_page', str(target))} opens the approval page in their browser."
+                f"approval card, {as_tool('approve', str(target))} with in_browser=true opens the page instead."
             )
         with opened(home) as (_, ctx):
-            approve_service(ctx, target, shown_digest=shown.digest)  # refusals become ToolErrors in `opened`
+            approve_service(ctx, target, shown_digest=post.screen.digest)  # refusals become ToolErrors in `opened`
         return f"Approved. Publish it with {as_tool('publish', str(target))}."
-
-    @server.tool(annotations=LOCAL)
-    def approval_page(target: TargetId) -> str:
-        """Open the approval page in the person's browser: the video and exactly what will be published, with
-        Approve and Not now. For when they saw nothing after `approve`. Only the person can approve."""
-        return open_page(review(target))
 
     def open_question(target: int, question: Question, needs: State) -> str:
         with opened(home) as (settings, ctx):
             record = ctx.targets.get(target)
             if record.state is not needs:
                 raise ToolError(f"target {target} is {record.state.value}, not {needs.value}: nothing to settle")
-            _, lines, _ = review_screen(ctx, record, settings.timezone)
+            screen = review_screen(ctx, record, settings.timezone)
             video = ctx.request_for(record).file
-        url = pages.ask(target, lines, video, question)
+        url = pages.ask(target, screen, video, question)
         if not webbrowser.open(url):
             raise ToolError(f"could not open a browser on this computer, so target {target} stays as it is")
         return (
             f"A page about target {target} opened in the person's browser. Ask them to answer it there (it works "
-            f"for 15 minutes), then call {as_tool('status')}. Do not open or read the page yourself."
+            f"for an hour), then call {as_tool('status')}. Do not open or read the page yourself."
         )
 
     @server.tool(annotations=OUTWARD)
@@ -310,7 +444,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         already approved."""
 
         def everything_due() -> str:
-            with opened(home) as (settings, ctx):
+            with SENDING, opened(home) as (settings, ctx):
                 return tick_text(settings, ctx)
 
         return jobs.run(
@@ -325,24 +459,25 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         whether the post is on the network. Only the person answers."""
         with opened(home) as (_, ctx):
             network = ctx.targets.get(target).platform
+        name = NETWORKS.get(network, network)
 
         def answer(choice: str, text: str) -> str:
             with opened(home) as (_, ctx):
                 found_id, link = find_post(ctx, target, text) if choice == "found" else (None, None)
                 after = resolve_service(ctx, target, remote_id=found_id, url=link)
             if after.state is State.PUBLISHED:
-                return f"Target {target} is marked as published. Go back to the chat."
-            return f"Target {target} can be approved and published again. Go back to the chat."
+                return "Good, it is marked as posted."
+            return "Thanks. Go back to the chat to post it again."
 
         question = Question(
-            title="Is this post on the network?",
-            lead=f"An upload to {network} was interrupted, and video-chain cannot tell whether it went out. "
-            f"Look on your {network} profile, then answer here.",
-            choices=(("found", "It is there"), ("not-posted", "It is not there")),
+            title=f"Did this get posted on {name}?",
+            lead=f"The upload was cut off, so we are not sure. Open {name}, look at your profile, and tell us "
+            "what you see.",
+            choices=(("found", "Yes, it is there"), ("not-posted", "No, it is not there")),
             answer=answer,
-            field="If it is there: paste its link"
-            + (" (a private TikTok post has none: leave this empty)" if network == "tiktok" else ""),
-            note='Answer "It is not there" only if you checked: video-chain may then post it again.',
+            field="If it is there, paste its link"
+            + (" (leave this empty if it is private: those have no link)" if network == "tiktok" else ""),
+            note="Please look first. If you say no, it can be posted again, and you could end up with two.",
         )
         return open_question(target, question, State.UNCERTAIN)
 
@@ -354,13 +489,13 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         def answer(choice: str, text: str) -> str:
             with opened(home) as (_, ctx):
                 accept_service(ctx, target)
-            return f"Target {target} is kept as it is on the network. Go back to the chat."
+            return "Good, it stays as it is."
 
         question = Question(
-            title="Keep this post as it is?",
-            lead="The post on the network differs from what you approved (the network may have changed it). "
-            "Check it there. If it is fine, keep it; otherwise edit or delete it on the network yourself.",
-            choices=(("accept", "Keep it as it is"),),
+            title="Your post looks different. Keep it?",
+            lead="It is live, but it is not exactly what you approved. Take a look at it there. If you like it, "
+            "keep it. If not, change it or delete it there yourself.",
+            choices=(("accept", "Keep it"), (DECLINE, "Not now")),
             answer=answer,
         )
         return open_question(target, question, State.MISMATCH)
@@ -372,7 +507,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             networks = ", ".join(sorted(settings.platforms)) or "none"
             return f"{status_text(settings, ctx, say=as_tool)}\n\nNetworks enabled: {networks}"
 
-    @server.tool(annotations=READ)
+    @server.tool(annotations=ASKS)
     def show(target: TargetId) -> str:
         """One target: its settings, draft and history, and exactly what would be published, with anything that
         stops it from going out."""
@@ -381,51 +516,40 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             record = ctx.targets.get(target)
             if record.state is not State.DRAFTED:
                 return shown
-            _, preview, problems = review_screen(ctx, record, settings.timezone)
+            screen = review_screen(ctx, record, settings.timezone)
             step = (
-                "Fix the problems with `edit` first."
-                if problems
+                FIX_FIRST
+                if screen.problems
                 else f"To publish it, the person approves it with {as_tool('approve', str(target))}."
             )
-            return "\n".join([shown, "\nWhat would be published", *preview, step])  # the draft as is
+            return "\n".join([shown, "\nWhat would be published", *screen.lines, step])  # the draft as is
 
-    @server.tool(annotations=LOCAL)
+    @server.tool(annotations=WRITES)
     def add(
         file: Annotated[
             str,
             Field(description="The finished video's full path on this computer, or its name from `videos`"),
         ],
-        networks: Annotated[list[str], Field(description="The networks it goes to, e.g. youtube, instagram, tiktok")],
-        notes: Annotated[str, Field(description="What the video is about, in the person's words")] = "",
-        visibility: Annotated[
-            Visibility | None,
-            Field(
-                description="Who can see it; by default the most private each network offers "
-                "(Instagram has no private posts, so it is public there)"
-            ),
-        ] = None,
+        posts: Annotated[list[PostTo], Field(min_length=1, description="One per network it goes to")],
+        notes: Annotated[
+            str, Field(description="What the video is about, in the person's words: for a network left without a text")
+        ] = "",
         at: Annotated[
             str | None, Field(description="When to publish, YYYY-MM-DD HH:MM in the person's timezone")
         ] = None,
         mute: Annotated[bool, Field(description="Remove the video's own sound before uploading")] = False,
-        options: Annotated[
-            list[str] | None,
-            Field(description="Options as network.name=value, e.g. youtube.made_for_kids=false"),
-        ] = None,
     ) -> str:
-        """Add a finished video and the networks it goes to. Each network gets its own target. The same file
-        added again is the same post."""
+        """Add a finished video with the post each network gets. Nothing goes out yet: `approve` comes next. The
+        same file added again is the same video, and another network can join it later."""
         with opened(home) as (settings, ctx):
-            return add_video(
+            return add_posts(
                 settings,
                 ctx,
                 resolve_video(file, videos_folder(), anywhere=not remote),
-                networks,
+                [NewPost(**post.model_dump()) for post in posts],
                 notes=notes,
-                visibility=visibility,
                 at=at,
                 mute=mute,
-                options=options or (),
                 say=as_tool,
             )
 
@@ -434,12 +558,6 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         """The finished videos in the person's videos folder, newest first. Use it when you cannot see this
         computer's files, then pass a name to `add`."""
         return list_videos(videos_folder())
-
-    @server.tool(annotations=WRITES)
-    def draft(post: Annotated[int, Field(description="The post's number, as `add` or `status` gives it")]) -> str:
-        """Write the first draft of each target's title and text, with the writer in the person's settings."""
-        with opened(home) as (settings, ctx):
-            return draft_post(settings, ctx, post, say=as_tool)
 
     @server.tool(annotations=LOCAL)
     def edit(
@@ -487,29 +605,29 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             return cancel_target(ctx, target, by="agent", say=as_tool)
 
     @server.tool(annotations=OUTWARD)
-    def publish(target: TargetId) -> str:
-        """Publish a target the person approved, or continue one in progress. It never uploads the same target
-        twice. The approval is the person's yes: publish then, unless they asked you to wait. A large upload
-        goes on after this answers; call it again in a minute to see how it ended."""
-
-        def send() -> str:
+    def publish(targets: TargetIds) -> str:
+        """How the posts the person approved ended, each with its link. It sends an approved one that has not
+        started, and continues one in progress; it never uploads the same target twice. A large upload goes on
+        after this answers: call it again in a minute."""
+        until = jobs.deadline()
+        said, failed = [], 0
+        for target in dict.fromkeys(targets):
             try:
-                with opened(home) as (settings, ctx):
-                    return publish_target(settings, ctx, target, say=as_tool)
-            except ToolError:
-                raise
-            except Exception as err:  # only its type: the message may hold request data
-                raise ToolError(
-                    f"something unexpected happened ({type(err).__name__}). Call {as_tool('tick')}, and if the "
-                    f"target is uncertain after that, {as_tool('resolve', str(target))}"
-                ) from None
-
-        return jobs.run(
-            f"{home}|publish:{target}",
-            send,
-            running=f"Target {target} is still uploading. Call {as_tool('publish', str(target))} again in a "
-            "minute to see how it ended; it never uploads it twice.",
-        )
+                said.append(
+                    jobs.run(
+                        sending(home, target),
+                        partial(send, home, target),
+                        running=f"Target {target} is still uploading: {as_tool('publish', str(target))} in a minute "
+                        "says how it ended.",
+                        until=until,
+                    )
+                )
+            except ToolError as err:  # one that cannot go out does not hide how the others ended
+                said.append(f"Target {target}: {err}")
+                failed += 1
+        if failed == len(said):
+            raise ToolError("\n".join(said))
+        return "\n".join(said)
 
     return server
 
@@ -534,6 +652,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     safe_output()
     home = form_home(args.home) if args.home is not None else default_home()
+    Thread(target=keep_sending, args=(home, Event()), name="scheduled-posts", daemon=True).start()
     if not args.http:
         build(home, cards=args.approval_cards).run("stdio")
         return 0

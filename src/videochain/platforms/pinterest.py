@@ -139,6 +139,12 @@ class PinterestPlatform:
             problems.append(Problem("file", "Pinterest takes .mp4, .mov or .m4v videos."))
         return problems
 
+    def account_name(self) -> str:
+        return ""  # Pinterest gives it only with a permission this app does not ask for
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        return (f"It goes on the board {request.options.get('board_id', '(none chosen)')}",)
+
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
     ) -> PublishResult:
