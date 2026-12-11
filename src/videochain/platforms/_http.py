@@ -156,7 +156,10 @@ class Api:
         for delay in (*BACKOFF_S, None):
             try:
                 response = self.http.request(method, url, **kwargs)
-            except httpx.ConnectError as exc:  # nothing reached the platform: always safe to try again
+            except (
+                httpx.ConnectError,
+                httpx.ConnectTimeout,
+            ) as exc:  # nothing arrived: safe to try again
                 error, safe = PlatformError(ErrorKind.TRANSIENT, f"cannot reach {host}: {type(exc).__name__}"), True
             except httpx.TransportError as exc:  # the request may have arrived
                 kind = ErrorKind.TRANSIENT if idempotent else ErrorKind.UNCERTAIN

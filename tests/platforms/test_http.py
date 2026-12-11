@@ -194,3 +194,10 @@ def test_a_retry_after_date_without_a_zone_is_read_as_utc() -> None:
     with pytest.raises(PlatformError) as err:
         client.call("GET", URL, idempotent=True)
     assert err.value.retry_after == datetime(2026, 12, 9, 10, tzinfo=UTC)
+
+
+def test_a_connect_timeout_is_retried_like_a_connect_error() -> None:
+    handler, calls = flaky(httpx.ConnectTimeout("slow"), httpx.Response(200, json={}))
+    client, _ = api(handler)
+    client.call("POST", "https://api.example.com/x", idempotent=False)
+    assert len(calls) == 2

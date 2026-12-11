@@ -36,7 +36,7 @@ from ..domain.models import (
 from ..domain.oauth import OAuthSpec
 from ..domain.ports import TokenProvider
 from ..domain.rules import YES_NO, not_yes_no
-from ._http import Api, bearer, json_body, read_range, reason_of, retry_after, video_content_type
+from ._http import BACKOFF_S, Api, bearer, json_body, read_range, reason_of, retry_after, video_content_type
 
 OAUTH = OAuthSpec(
     authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
@@ -249,7 +249,12 @@ class YouTubePlatform:
             "X-Upload-Content-Type": video_content_type(request.file),
         }
         response = self.api.call(
-            "POST", UPLOAD_URL, idempotent=False, params=params, headers=headers, json=self._metadata(request)
+            "POST",
+            UPLOAD_URL,
+            idempotent=True,  # a session without bytes is no video, so asking for another one is safe
+            params=params,
+            headers=headers,
+            json=self._metadata(request),
         )
         location = str(response.headers.get("Location", ""))
         url = httpx.URL(location) if location else None
@@ -257,12 +262,15 @@ class YouTubePlatform:
             raise unmapped("YouTube opened an upload session without a usable session URI", body_sent=True)
         return location
 
-    def _session_put(self, session: str, headers: dict[str, str], content: bytes = b"") -> httpx.Response:
+    def _session_put(
+        self, session: str, headers: dict[str, str], content: bytes = b"", *, retry: bool = True
+    ) -> httpx.Response:
         # 308 means "resume incomplete" here, never a redirect.
         return self.api.call(
             "PUT",
             session,
             idempotent=True,
+            retry=retry,
             headers={**self._auth(), **headers},
             content=content,
             follow_redirects=False,
@@ -279,17 +287,29 @@ class YouTubePlatform:
         if isinstance(state, dict):
             return state
         offset, content_type = state, video_content_type(request.file)
+        waits = iter(BACKOFF_S)
         while True:
             chunk = read_range(request.file, offset, self.chunk_size)  # one chunk at a time, never the whole file
             end = offset + len(chunk) - 1
             headers = {"Content-Type": content_type, "Content-Range": f"bytes {offset}-{end}/{total}"}
-            response = self._session_put(session, headers, chunk)
+            try:
+                response = self._session_put(session, headers, chunk, retry=False)
+            except PlatformError as err:
+                wait = next(waits, None)
+                if err.kind is not ErrorKind.TRANSIENT or wait is None:
+                    raise
+                self.api.sleep(wait)
+                state = self._offset(session, total)  # the chunk may have arrived: never send it again blindly
+                if isinstance(state, dict):
+                    return state
+                offset = state
+                continue
             if (video := _finished(response)) is not None:
                 return video
             received = _received(response)
             if received <= offset:  # no progress: stop rather than loop
                 raise PlatformError(ErrorKind.TRANSIENT, "YouTube accepted no bytes of the last chunk")
-            offset = received
+            offset, waits = received, iter(BACKOFF_S)
 
     def _video(self, video_id: str, parts: str) -> dict[str, Any] | None:
         data = self.api.json(
@@ -304,17 +324,16 @@ class YouTubePlatform:
             return Processing("uploaded; YouTube does not list the video yet")  # UNVERIFIED: listing lag
         status, processing = video.get("status", {}), video.get("processingDetails", {})
         upload_status = status.get("uploadStatus")
-        if upload_status in ("failed", "rejected", "deleted") or processing.get("processingStatus") in (
-            "failed",
-            "terminated",
-        ):
+        if upload_status == "processed":  # first: processingStatus "terminated" only means its details are gone
+            return Published(video_id, WATCH_URL + video_id)
+        if upload_status in ("failed", "rejected", "deleted") or processing.get("processingStatus") == "failed":
             why = (
                 status.get("rejectionReason")
                 or status.get("failureReason")
                 or processing.get("processingFailureReason")
             )
             raise PlatformError(ErrorKind.INVALID, f"YouTube did not accept the video: {upload_status} ({why})")
-        if upload_status == "processed" or processing.get("processingStatus") == "succeeded":
+        if processing.get("processingStatus") == "succeeded":
             return Published(video_id, WATCH_URL + video_id)
         return Processing(f"YouTube is processing the video ({upload_status or 'uploaded'})")
 
