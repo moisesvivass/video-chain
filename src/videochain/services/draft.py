@@ -1,4 +1,5 @@
-"""Write the drafts for one post: one per target, from the chosen writer."""
+"""Write the first draft of each target of a post, from the chosen writer. One that already has a text keeps it:
+adding a network to a video must not undo what somebody wrote for the others."""
 
 from __future__ import annotations
 
@@ -20,8 +21,11 @@ PAID_CALL = "paid_call"  # the event that records one call to a paid writer
 
 def draft(ctx: Context, post_id: int, writer: Writer, work_dir: Path, daily_cap: int = DAILY_CAP) -> dict[int, Draft]:
     post = ctx.posts.get(post_id)
-    targets = [t for t in ctx.targets.for_post(post_id) if t.state is State.NEW or t.state in EDITABLE]
+    everyone = ctx.targets.for_post(post_id)
+    targets = [t for t in everyone if t.state is State.NEW]
     if not targets:
+        if any(t.state in EDITABLE for t in everyone):
+            return {}
         raise NotReady(f"post {post_id} has no target that can take a draft")
     now = ctx.clock.now()
     if writer.metered:

@@ -32,7 +32,7 @@ from .. import __version__
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.gate import approval_expires
 from ..domain.states import State
-from ..frontend.approval_page import ApprovalPages, Question
+from ..frontend.approval_page import ApprovalPages, Post, Question
 from ..frontend.calls import (
     add_video,
     cancel_target,
@@ -48,7 +48,7 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
-from ..frontend.screen import Screen, review_screen
+from ..frontend.screen import review_screen
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -66,9 +66,10 @@ The flow for each video: ask the person for the video file's full path and who s
 network, then `add` it with the networks it goes to (call `add` once per visibility). `draft` only copies the
 person's notes: write each network's text yourself with `edit`. YouTube takes a title (up to 100
 characters), a description and tags; Instagram and TikTok take only the text, up to 2,200 characters.
-Check each target with `show`. Then `approve` asks the person: a page opens in their browser with the video
-and exactly what will be published (or a card in their chat app, if they turned cards on). Only the person
-can answer: never answer, approve or click for them, and never try to open or read the approval page
+Check each target with `show`. When every network of the video is ready, call `approve` once with all its
+targets: one page opens in the person's browser with the video and exactly what will be published on each
+network (or a card in their chat app, if they turned cards on and there is one target). Only the person can
+answer: never answer, approve or click for them, and never try to open or read the approval page
 yourself. If they saw nothing, `approval_page` opens the page again. A post approved on the page goes out by
 itself: call `publish` to see how it ended and give the person the link. After a card or a terminal approval,
 `publish` sends it. On a target already in progress it continues the upload and then reads the post back. Each
@@ -137,14 +138,18 @@ def shows_cards(call: Call) -> bool:
 
 @dataclass(frozen=True)
 class Review:
-    target: int
-    screen: Screen
+    posts: tuple[Post, ...]
     video: Path
 
     @property
-    def card(self) -> str:
-        """The card's text: the approval code first, so a cut card still names what is approved."""
-        return "\n".join([f"Approve exactly this? (approval {self.screen.digest[:12]})", *self.screen.lines])
+    def card(self) -> str | None:
+        """The text of an approval card: the approval code first, so a cut card still names what is approved.
+        None for what a card cannot ask: about several networks at once, or with more text than it may hold."""
+        if len(self.posts) > 1:
+            return None
+        screen = self.posts[0].screen
+        text = "\n".join([f"Approve exactly this? (approval {screen.digest[:12]})", *screen.lines])
+        return text if len(text) <= CARD_LIMIT else None
 
 
 def as_tool(name: str, arg: str = "") -> str:
@@ -158,6 +163,14 @@ def as_tool(name: str, arg: str = "") -> str:
 
 Visibility = Literal["public", "unlisted", "private"]
 TargetId = Annotated[int, Field(description="The target's number, as `status` lists it")]
+TargetIds = Annotated[
+    list[int],
+    Field(
+        min_length=1,
+        description="The targets' numbers, as `status` lists them: every network of one video, so the person is "
+        "asked once",
+    ),
+]
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 ASKS = ToolAnnotations(read_only_hint=True, open_world_hint=True)  # reads the account's name on the network
@@ -289,65 +302,78 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     pages = ApprovalPages(decide)
     jobs = JOBS
 
-    def review(target: int) -> Review:
+    def review(targets: TargetIds) -> Review:
         """What the person will see, and the digest of exactly that. Worked out once per round, for the card
         and for the approval both, so what is approved is what was shown."""
+        posts = []
         with opened(home) as (settings, ctx):
-            record = ctx.targets.get(target)
-            if already_approved(record):
-                raise ToolError(f"target {target} is already approved: {as_tool('publish', str(target))} sends it")
-            screen = review_screen(ctx, record, settings.timezone)
-            video = ctx.request_for(record).file
-        if screen.problems:
-            raise ToolError("\n".join([*screen.lines, f"Fix the problems with {as_tool('edit')} first."]))
-        return Review(target, screen, video)
+            records = [ctx.targets.get(target) for target in dict.fromkeys(targets)]
+            if len({record.post_id for record in records}) > 1:
+                raise ToolError("one approval is about one video: ask for the targets of each post on their own")
+            for record in records:
+                if already_approved(record):
+                    sends = as_tool("publish", str(record.id))
+                    raise ToolError(f"target {record.id} is already approved: {sends} sends it")
+                screen = review_screen(ctx, record, settings.timezone)
+                if screen.problems:
+                    raise ToolError("\n".join([*screen.lines, f"Fix the problems with {as_tool('edit')} first."]))
+                posts.append(Post(record.id, screen))
+            video = ctx.request_for(records[0]).file
+        return Review(tuple(posts), video)
 
     def ask_approval(shown: Annotated[Review, Resolve(review)], call: Call) -> Elicit[Approval] | InBrowser:
         """The browser page, or the approval card when the person turned cards on, the chat app can show one
         and the review fits it. If the target changes before they answer, the card changes and asks again."""
-        if cards and shows_cards(call) and len(shown.card) <= CARD_LIMIT:
+        if cards and shown.card is not None and shows_cards(call):
             return Elicit(shown.card, Approval)
         return InBrowser()
 
     def open_page(shown: Review) -> str:
-        url = pages.open(shown.target, shown.screen, shown.video)
+        url = pages.open(shown.posts, shown.video)
+        numbers = [str(post.target) for post in shown.posts]
         if not webbrowser.open(url):
+            commands = " and ".join(f"`videochain approve {number}`" for number in numbers)
             raise ToolError(
                 "could not open a browser on this computer, so nothing was approved: the person approves it with "
-                f"`videochain approve {shown.target}` in their own terminal"
+                f"{commands} in their own terminal"
             )
+        one = len(numbers) == 1
         return (
-            f"An approval page for target {shown.target} opened in the person's browser, with the video and exactly "
-            "what will be published. Ask them to approve it there (the page works for 15 minutes) and to tell you "
-            f"when they did. It goes out by itself then: {as_tool('publish', str(shown.target))} says how it "
-            "ended. Do not open or read the page yourself."
+            f"An approval page for target{'' if one else 's'} {', '.join(numbers)} opened in the person's browser, "
+            "with the video and exactly what will be published. Ask them to approve it there (the page works for 15 "
+            f"minutes) and to tell you when they did. {'It goes' if one else 'Each one goes'} out by itself then: "
+            f"{as_tool('publish', numbers[0]) if one else as_tool('publish') + ' on each target'} says how it ended. "
+            "Do not open or read the page yourself."
         )
 
     @server.tool(annotations=LOCAL)
     def approve(
-        target: TargetId,
+        targets: TargetIds,
         shown: Annotated[Review, Resolve(review)],
         answer: Annotated[ElicitationResult[BaseModel], Resolve(ask_approval)],
     ) -> str:
-        """Ask the person to approve one target. A page opens in their browser with the video and exactly what
-        will be published, or their chat app shows a card if they turned cards on. Only they can answer.
-        Approved on the page, it goes out by itself; after a card, `publish` sends it."""
+        """Ask the person to approve a video's posts, all its networks at once. A page opens in their browser
+        with the video and exactly what will be published on each, or their chat app shows a card if they turned
+        cards on. Only they can answer. Approved on the page, they go out by themselves; after a card, `publish`
+        sends it."""
         if isinstance(answer, AcceptedElicitation) and isinstance(answer.data, InBrowser):
             return open_page(shown)
+        (post,) = shown.posts  # a card asks about one
+        target = post.target
         if not (isinstance(answer, AcceptedElicitation) and isinstance(answer.data, Approval) and answer.data.approve):
             return (
                 f"Not approved: target {target} stays as it is, and nothing was published. If the person saw no "
                 f"approval card, {as_tool('approval_page', str(target))} opens the approval page in their browser."
             )
         with opened(home) as (_, ctx):
-            approve_service(ctx, target, shown_digest=shown.screen.digest)  # refusals become ToolErrors in `opened`
+            approve_service(ctx, target, shown_digest=post.screen.digest)  # refusals become ToolErrors in `opened`
         return f"Approved. Publish it with {as_tool('publish', str(target))}."
 
     @server.tool(annotations=LOCAL)
-    def approval_page(target: TargetId) -> str:
+    def approval_page(targets: TargetIds) -> str:
         """Open the approval page in the person's browser: the video and exactly what will be published, with
         Approve and Not now. For when they saw nothing after `approve`. Only the person can approve."""
-        return open_page(review(target))
+        return open_page(review(targets))
 
     def open_question(target: int, question: Question, needs: State) -> str:
         with opened(home) as (settings, ctx):
@@ -499,7 +525,8 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
 
     @server.tool(annotations=WRITES)
     def draft(post: Annotated[int, Field(description="The post's number, as `add` or `status` gives it")]) -> str:
-        """Write the first draft of each target's title and text, with the writer in the person's settings."""
+        """Write the first draft of each target's title and text, with the writer in the person's settings. A
+        target that already has a text keeps it; `edit` changes it."""
         with opened(home) as (settings, ctx):
             return draft_post(settings, ctx, post, say=as_tool)
 

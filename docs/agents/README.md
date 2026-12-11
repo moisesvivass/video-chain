@@ -17,7 +17,7 @@ settings to paste, how to check it works, and what to do when it does not.
 
 - **video-chain runs on your computer.** Your sign-ins and keys stay there.
 - **You approve, on a page in your browser.** The agent calls `approve`, and the page opens on this computer
-  with the video, the exact post and two buttons. The terminal command `videochain approve TARGET` also
+  with the video, the exact post for each network and two buttons. The terminal command `videochain approve TARGET` also
   works. What each way rests on is in [SECURITY.md](../../SECURITY.md).
 - **One settings folder.** Every guide uses `~/video-chain`, so all your agents see the same posts.
 - **First thing to say:** "set up video-chain". The agent lists what is ready and what is missing.

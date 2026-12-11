@@ -264,7 +264,8 @@ The agent gets these tools: `setup`, `connect`, `status`, `show`, `videos`, `add
 `approve`, `approval_page`, `publish`, `tick`, `resolve`, `accept`, `retry` and `cancel`. The decisions
 stay with you:
 
-- **Approving.** The `approve` tool opens the approval page in your browser, with the exact post. Start the
+- **Approving.** The `approve` tool opens one approval page in your browser, with the exact post for each
+  network. Untick a network to leave it out. Start the
   server with `--approval-cards` to answer on a card in the chat instead, in an app you trust to wait for you
   ([what that rests on](SECURITY.md)). Nothing you have not approved is published.
 - **Settling an uncertain post** (`resolve`) and **keeping a changed one** (`accept`) open a page in your
@@ -332,7 +333,7 @@ music, so treat it as a last resort.
 | `doctor` | Checks your settings, the password store and each platform, and says how to fix what is missing |
 | `connect NAME` | Connects a platform account, or stores your Anthropic key |
 | `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
-| `draft POST` | Writes the first drafts for a video |
+| `draft POST` | Writes the first drafts for a video. A text already written is kept: `edit` changes it |
 | `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
 | `cancel TARGET` | Stops a target that has not gone out yet. Add the video again to start it over |
 | `retry TARGET` | Tries a failed target again, unchanged, after you fix what failed; approve it again |

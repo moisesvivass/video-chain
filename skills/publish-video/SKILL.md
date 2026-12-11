@@ -40,12 +40,14 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
    title for YouTube, a short caption for Instagram and TikTok. Do not invent facts about the video.
 6. **Show.** Call `show` for each target and give the person exactly what would be published: file,
    account, visibility, title and text. Change what they ask for with `edit`, then `show` again.
-7. **Approve.** When the person says a target is ready, call `approve` for it. Tell them to answer on
-   the page that opens in their browser, and that approving posts it. If anything changes after they approve, the
-   approval is cancelled and they approve again.
+7. **Approve, once for the whole video.** When every network is ready, call `approve` one time with all the
+   video's targets. One page opens in the person's browser with the video and each network's post. They can
+   untick a network to leave it out. Tell them that approving posts them all. If one changes after they approve,
+   its approval is cancelled and they approve it again.
 8. **Report.** An approved post goes out by itself. When the person is back, call `publish` for each target to
-   see how it ended, and give them the link. If it is still processing, call it again in a minute. If they want it to go out later, set its time with `edit` before they approve: an
-   approved target with no time also goes out on the next `tick`.
+   see how it ended, and give them the link. If it is still processing, call it again in a minute. If they
+   want it to go out later, set its time with `edit` before they approve: an approved target with no time also
+   goes out on the next `tick`.
 
 ## When something goes wrong
 

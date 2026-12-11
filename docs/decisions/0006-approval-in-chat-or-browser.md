@@ -45,3 +45,7 @@ never offered. `resolve` and `accept` are tools since 0.2.0, and ask on the same
 ask for the post, which added a second yes that decided nothing. The page's button now starts the upload (or
 leaves the post waiting for its time). The answer is still bound to the digest of what was shown. A card or a
 terminal approval still needs `publish` after it.
+
+Also in 0.3.0: one page asks about every network of a video. A live test with three networks opened three
+pages for one decision. `approve` now takes a list of targets of the same video, the page shows each post in
+full with a box to untick, and every post is still approved by its own digest. A card still asks about one.

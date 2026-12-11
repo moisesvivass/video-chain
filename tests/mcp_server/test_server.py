@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -24,6 +25,7 @@ from videochain.mcp.background import KEEP_RESULT, Jobs
 from videochain.mcp.server import as_tool, build, send_due
 from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
+from videochain.platforms.registry import KITS
 from videochain.platforms.tiktok import TikTokPlatform
 from videochain.services.approve import approve
 
@@ -76,7 +78,7 @@ def ask_person(
     async def go() -> CallToolResult:
         callback = person if answer is not None else None
         async with Client(build(home, cards=cards), elicitation_callback=callback) as client:
-            return await client.call_tool("approve", {"target": target})
+            return await client.call_tool("approve", {"targets": [target]})
 
     return asyncio.run(go()), shown
 
@@ -299,14 +301,14 @@ def test_the_page_can_be_asked_for_when_no_card_appeared(
     assert "the `approval_page` tool on target 1" in text(result)
     opened: list[str] = []
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
-    assert "opened in the person's browser" in text(call(home, "approval_page", target=1)) and opened
+    assert "opened in the person's browser" in text(call(home, "approval_page", targets=[1])) and opened
 
 
 def test_no_browser_means_nothing_is_approved(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     call(home, "add", file=str(clip), networks=["local"], notes="Bread")
     call(home, "draft", post=1)
     monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: False)
-    result = call(home, "approval_page", target=1)
+    result = call(home, "approval_page", targets=[1])
     assert result.is_error and "could not open a browser" in text(result)
     assert call(home, "publish", target=1).is_error
 
@@ -337,13 +339,13 @@ def test_setup_starts_the_settings_and_says_what_is_missing(tmp_path: Path) -> N
     assert 'youtube: fill in "YouTube: client ID" and "YouTube: client secret" in the extension\'s settings' in shown
 
 
-def test_approve_asks_the_agent_only_for_the_target(home: Path) -> None:
+def test_approve_asks_the_agent_only_for_the_targets(home: Path) -> None:
     """The card and its answer come from resolvers, never from the agent. If the tool's annotations stopped
     resolving (a `from __future__ import annotations` in the server would do it), they would turn into
     arguments the agent fills in."""
     tools = session(build(home), lambda client: client.list_tools()).tools
     (approve,) = [t for t in tools if t.name == "approve"]
-    assert set(approve.input_schema["properties"]) == {"target"}
+    assert set(approve.input_schema["properties"]) == {"targets"}
 
 
 def test_an_agent_that_cannot_see_files_adds_a_video_by_name(
@@ -502,7 +504,7 @@ def test_the_yes_on_the_page_sends_the_post_with_nobody_going_back_to_ask(
     call(home, "add", file=str(clip), networks=["local"], notes="Bread")
     call(home, "draft", post=1)
     opened = _settle_page(monkeypatch)
-    call(home, "approve", target=1)
+    call(home, "approve", targets=[1])
     assert "going out now" in _answer(opened[0], "approve")
     for _ in range(100):
         if "verified" in text(call(home, "status")):
@@ -528,7 +530,7 @@ def test_posts_approved_one_after_another_all_go_out(home: Path, clip: Path, mon
     for post, file in enumerate((clip, second), 1):
         call(home, "add", file=str(file), networks=["local"], notes="Bread")
         call(home, "draft", post=post)
-        call(home, "approve", target=post)
+        call(home, "approve", targets=[post])
     for url in opened:
         _answer(url, "approve")
     assert "Target 2 is verified" in text(call(home, "publish", target=2))
@@ -544,7 +546,7 @@ def test_a_scheduled_post_goes_out_at_its_time_with_nobody_asking(
     call(home, "add", file=str(clip), networks=["local"], notes="Bread", at="2099-01-01 10:00")
     call(home, "draft", post=1)
     opened = _settle_page(monkeypatch)
-    call(home, "approve", target=1)
+    call(home, "approve", targets=[1])
     assert "goes out at its time" in _answer(opened[0], "approve")
     assert "queued" in text(call(home, "publish", target=1))
     send_due(home)
@@ -595,3 +597,40 @@ def test_a_scheduled_post_approved_in_the_terminal_goes_out_at_its_time(
     monkeypatch.setattr(SystemClock, "now", lambda self: datetime(2099, 1, 1, 15, 1, tzinfo=UTC))
     send_due(home)
     assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_one_yes_sends_a_video_to_every_network(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three networks used to mean three pages and three clicks (seen live on Dec 11 2026)."""
+
+    class Second(LocalPlatform):
+        name = "facebook"
+
+    kit = replace(KITS["facebook"], build=lambda http, tokens, account, now: Second(tmp_path / "second", now))
+    monkeypatch.setitem(KITS, "facebook", kit)
+    with (home / "config.toml").open("a", encoding="utf-8") as config:
+        config.write('\n[platforms.facebook]\nenabled = true\naccount = "page"\n')
+    added = call(home, "add", file=str(clip), networks=["local", "facebook"], notes="Bread")
+    assert not added.is_error, text(added)
+    call(home, "draft", post=1)
+    opened = _settle_page(monkeypatch)
+    assert "targets 1, 2 opened" in text(call(home, "approve", targets=[1, 2]))
+    (url,) = opened
+    digests = re.findall(r'name="digest" value="(\w+)"', httpx.get(url).text)
+    data = {"decision": "approve", "digest": digests}
+    said = httpx.post(url, data=data, headers={"Origin": url.split("/approve/", 1)[0]}).text
+    assert len(digests) == 2 and said.count("going out now") == 2
+    for target in (1, 2):
+        assert f"Target {target} is verified" in text(call(home, "publish", target=target))
+
+
+def test_one_approval_is_about_one_video(home: Path, clip: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other.mp4"
+    other.write_bytes(clip.read_bytes() + b"\0")
+    for file in (clip, other):
+        call(home, "add", file=str(file), networks=["local"], notes="Bread")
+    for post in (1, 2):
+        call(home, "draft", post=post)
+    refused = call(home, "approve", targets=[1, 2])
+    assert refused.is_error and "one video" in text(refused)

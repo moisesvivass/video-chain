@@ -14,7 +14,7 @@ version:
 ## How approval works here
 
 When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
-and the exact post, with two buttons: **Approve and post** and **Not now**. Approving posts it: there is
+and the exact post for each network, with two buttons: **Approve and post** and **Not now**. Approving posts it: there is
 nothing else to confirm. Ask the agent how it went to get the link.
 
 ## Check it works

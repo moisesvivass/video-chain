@@ -9,7 +9,7 @@ from typing import Any
 
 from ..config.settings import Settings
 from ..domain.models import Sound, Visibility
-from ..domain.states import State
+from ..domain.states import EDITABLE, State
 from ..services.add import add
 from ..services.context import Context
 from ..services.draft import draft
@@ -109,9 +109,11 @@ def _unquoted(file: Path) -> Path:
 def draft_post(settings: Settings, ctx: Context, post_id: int, say: Say = as_command) -> str:
     chosen = writer(settings)
     written = draft(ctx, post_id, chosen, settings.work_dir)
+    kept = [t.id for t in ctx.targets.for_post(post_id) if t.id not in written and t.state in EDITABLE]
     how = "taken from the notes" if chosen.author == "person" else f"written by {chosen.author.capitalize()}"
     return _text(
         *(f"Target {target_id}: draft v{d.version} {how}" for target_id, d in written.items()),
+        *(f"Target {target_id}: keeps the text it has; {say('edit', str(target_id))} changes it" for target_id in kept),
         f"Review each with {say('show', 'TARGET')}, then {say('approve', 'TARGET')}.",
     )
 

@@ -132,7 +132,7 @@
     },
     {
       "name": "approve",
-      "description": "Open a page in your browser with the exact post, for you to approve or not."
+      "description": "Open one page in your browser with the exact post for each network, for you to approve or not."
     },
     {
       "name": "approval_page",

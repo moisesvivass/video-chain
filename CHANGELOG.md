@@ -17,6 +17,8 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Changed
 
+- **One page for all networks.** A video for YouTube, Instagram and TikTok is approved once. Untick a network to
+  leave it out.
 - **Approving on the page posts it.** You no longer go back to the chat to ask for it.
 - The timezone can be left empty: video-chain uses your computer's.
 - Connecting tells you the name of the account it connected, and follows you if you signed in to another one.
@@ -28,6 +30,7 @@ What changed in each version, for the people who use video-chain. The format fol
 
 - **A post approved for one account is never sent to another** you connected afterwards.
 - Two posts approved one after another both go out.
+- Adding another network to a video no longer undoes the text you already had for the first one.
 - With a wrong client secret, the sign-in tab no longer says "Connected", and Instagram's error now says what to do.
 - The guides describe what happens today: Google's "Access blocked" page, the 15 minutes the page waits, and the
   command that adds video-chain to Claude Code by hand, which did not work as written.
