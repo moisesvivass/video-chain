@@ -152,6 +152,13 @@ Source: https://developers.google.com/youtube/v3/docs/errors
 | 501 | `notImplemented` | invalid |
 | Timeout after the final chunk, with no 201 | — | uncertain: query status with `bytes */total`, then check the uploads playlist before re-uploading |
 
+## The channel's name
+Source: https://developers.google.com/youtube/v3/docs/channels
+
+`GET /youtube/v3/channels?part=snippet&mine=true` (1 unit, scope `youtube.readonly`): `items[0].snippet.title` and
+`snippet.customUrl` (the handle, with its `@`). Confirmed on a real channel on Dec 11 2026. The review screen and
+`connect` use it, so the person sees the channel they signed in to.
+
 ## List own uploads (for a back catalog)
 Sources: https://developers.google.com/youtube/v3/docs/channels/list · https://developers.google.com/youtube/v3/docs/playlistItems/list · https://developers.google.com/youtube/v3/docs/playlistItems
 

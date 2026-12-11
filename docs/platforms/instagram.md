@@ -164,3 +164,8 @@ Code 80002 is Instagram's own throttle: a limit, so the target pauses.
 Codes 32 and 613 are not listed on the Graph error page (**UNVERIFIED**; treat as limit).
 
 Sources: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes · https://developers.facebook.com/docs/graph-api/guides/error-handling
+
+## The account's name
+
+`GET /{ig-user-id}?fields=name,username` gives the account's name and handle. Confirmed on a real test account on Dec 11 2026. The review screen and `connect` use it, so
+the person sees the account and not an id.

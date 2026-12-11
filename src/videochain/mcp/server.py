@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
+from ..domain.gate import approval_expires
 from ..domain.states import State
 from ..frontend.approval_page import ApprovalPages, Question
 from ..frontend.calls import (
@@ -54,6 +55,7 @@ from ..services.approve import approve as approve_service
 from ..services.context import Context
 from ..services.publish import resolve as resolve_service
 from ..services.verify import accept as accept_service
+from ..store.records import TargetRecord
 from .background import Jobs
 
 INSTRUCTIONS = """\
@@ -198,15 +200,21 @@ def start_sending(home: Path, target: int) -> None:
     JOBS.start(f"{home}|publish:{target}", partial(send, home, target))
 
 
+def time_came(ctx: Context, target: TargetRecord) -> bool:
+    """Whether a scheduled post is due and its approval still good. One that ran out is left for `tick`, which
+    tells the person."""
+    approved_at, at = ctx.targets.approved_at(target.id), ctx.due_at(ctx.request_for(target))
+    return approved_at is not None and at is not None and at <= ctx.clock.now() < approval_expires(approved_at, at)
+
+
 def send_due(home: Path) -> None:
     """Start what the person already approved and is due by now: a post whose time came, on a network that
-    cannot schedule, and one the network was still processing. Nothing here needs, or asks for, a decision."""
+    cannot schedule, and one the network was still processing. Nothing here needs, or asks for, a decision.
+    It only reads the settings: nobody called, so it sets nothing up."""
     if not (home / CONFIG_NAME).exists():
-        return  # nothing is set up yet, and this is not the moment to do it
-    with opened(home) as (_, ctx):
-        now = ctx.clock.now()
-        waiting = ctx.targets.in_states(State.QUEUED)
-        due = [t.id for t in waiting if t.publish_at is None or t.publish_at <= now]
+        return
+    with chain_for(load(home)) as ctx:
+        due = [t.id for t in ctx.targets.in_states(State.APPROVED, State.QUEUED) if time_came(ctx, t)]
         due += [t.id for t in ctx.targets.in_states(State.PROCESSING)]
     for target in due:
         start_sending(home, target)

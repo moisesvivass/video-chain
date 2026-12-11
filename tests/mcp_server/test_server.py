@@ -25,6 +25,7 @@ from videochain.mcp.server import as_tool, build, send_due
 from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
 from videochain.platforms.tiktok import TikTokPlatform
+from videochain.services.approve import approve
 
 TOOLS = {
     "setup",
@@ -548,8 +549,11 @@ def test_a_scheduled_post_goes_out_at_its_time_with_nobody_asking(
     assert "queued" in text(call(home, "publish", target=1))
     send_due(home)
     assert "queued" in text(call(home, "status"))  # not before its time
-    late = datetime(2099, 1, 1, tzinfo=UTC) + timedelta(days=1)
-    monkeypatch.setattr(SystemClock, "now", lambda self: late)
+    at = datetime(2099, 1, 1, 15, 0, tzinfo=UTC)
+    monkeypatch.setattr(SystemClock, "now", lambda self: at + timedelta(days=2))
+    send_due(home)  # too late to act on: left for `tick`, which says so
+    assert "queued" in text(call(home, "status"))
+    monkeypatch.setattr(SystemClock, "now", lambda self: at + timedelta(minutes=1))
     send_due(home)
     for _ in range(100):
         if "verified" in text(call(home, "status")):
@@ -578,3 +582,16 @@ def test_a_new_start_does_not_wait_for_an_old_answer_to_be_read() -> None:
     jobs.start("publish", lambda: work("second"))
     assert jobs.run("publish", lambda: work("third"), running="still") == "second"
     assert ran == ["first", "second"]
+
+
+def test_a_scheduled_post_approved_in_the_terminal_goes_out_at_its_time(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(LocalPlatform, "capabilities", replace(LocalPlatform.capabilities, native_schedule=None))
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread", at="2099-01-01 10:00")
+    call(home, "draft", post=1)
+    with chain_for(load(home)) as ctx:
+        approve(ctx, 1)
+    monkeypatch.setattr(SystemClock, "now", lambda self: datetime(2099, 1, 1, 15, 1, tzinfo=UTC))
+    send_due(home)
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
