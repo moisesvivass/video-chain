@@ -292,6 +292,14 @@ class TargetRepo:
         outcome: Outcome = Outcome(),
     ) -> None:
         new_state = transition(target.state, event)
+        if (
+            event is Event.CANCEL
+            and conn.execute(
+                "SELECT 1 FROM intents WHERE target_id = ? AND released_at IS NULL AND checkpoint_json <> '{}'",
+                (target.id,),
+            ).fetchone()
+        ):  # checked here, in the transaction: another run may have sent something a moment ago
+            raise NotEditable(f"part of target {target.id} was already sent: it cannot just be cancelled")
         changes: dict[str, Any] = {"state": new_state.value, "updated_at": iso(now)}
         if outcome.remote_id is not None:
             changes["remote_id"] = outcome.remote_id

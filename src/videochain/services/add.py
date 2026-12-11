@@ -57,6 +57,8 @@ def add(
             _refuse_changes(existing[name, account], chosen_vis, publish_at, sound, (options or {}).get(name, {}))
     if post.source_path != source and file_changed(post.source_path, sha):  # moved since: any approval still holds
         post = ctx.posts.move(post.id, source, now)
+    if notes and notes != post.notes:  # the next draft is written from what the person says now
+        post = ctx.posts.set_notes(post.id, notes)
     prepared: tuple[Path, str] | None = None
     for name, account in accounts.items():
         if (name, account) in existing:

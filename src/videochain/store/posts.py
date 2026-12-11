@@ -50,6 +50,11 @@ class PostRepo:
             append(conn, None, now, "post_moved", {"post_id": post_id, "source": source.name})
         return self.get(post_id)
 
+    def set_notes(self, post_id: int, notes: str) -> PostRecord:
+        with self.db.tx() as conn:
+            conn.execute("UPDATE posts SET notes = ? WHERE id = ?", (notes, post_id))
+        return self.get(post_id)
+
     def by_hash(self, sha256: str) -> PostRecord | None:
         row = self.db.conn.execute("SELECT * FROM posts WHERE source_sha256 = ?", (sha256,)).fetchone()
         return PostRecord.of(row) if row else None

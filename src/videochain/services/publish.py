@@ -78,7 +78,9 @@ def resume(ctx: Context, target_id: int) -> TargetRecord:
         case State.PAUSED if target.paused_until and target.paused_until > now:
             return target
         case State.PAUSED if expired and not intent.checkpoint:  # nothing was sent: the person looks again
-            outcome = Outcome(error=TOO_OLD, release_reason="its approval ran out before anything was sent")
+            outcome = Outcome(
+                error=f"{TOO_OLD}: approve it again", release_reason="its approval ran out before anything was sent"
+            )
             return ctx.targets.apply(target_id, Event.NOT_POSTED, now, outcome=outcome)
         case State.PAUSED | State.PUBLISHING if expired:  # something was sent, weeks ago: never finish it unasked
             return _uncertain(ctx, target_id, TOO_OLD)

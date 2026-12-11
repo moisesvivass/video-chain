@@ -13,13 +13,14 @@ from tests.services.conftest import approved_target
 from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.gate import APPROVAL_LIFETIME
 from videochain.domain.models import Sound, Visibility
-from videochain.domain.states import State
+from videochain.domain.states import Event, State
 from videochain.services.add import add
 from videochain.services.approve import approve
 from videochain.services.context import Context, Refused
 from videochain.services.edit import cancel
 from videochain.services.publish import PROCESSING_LIMIT, publish, resolve
 from videochain.services.tick import tick
+from videochain.store.targets import NotEditable
 
 SIGNED_OUT = PlatformError(ErrorKind.AUTH, "the sign-in ended")
 
@@ -61,6 +62,22 @@ def test_a_paused_post_can_be_cancelled(ctx: Context, fake: FakePlatform, video:
     target_id = paused(ctx, fake, video, "before_session")
     assert cancel(ctx, target_id).state is State.CANCELLED
     assert ctx.targets.open_intent(target_id) is None
+
+
+def test_cancel_never_frees_an_upload_that_sent_something(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    """Even when another run sent it between `cancel` looking and writing."""
+    target_id = paused(ctx, fake, video, "mid_upload")
+    with pytest.raises(NotEditable):
+        ctx.targets.apply(target_id, Event.CANCEL, ctx.clock.now())
+    assert ctx.targets.open_intent(target_id) is not None
+
+
+def test_new_notes_replace_the_old_ones(ctx: Context, video: Path, tmp_path: Path) -> None:
+    approved_target(ctx, video)  # the post exists, with its first notes
+    post = add(ctx, video, {"fake": "acct"}, notes="New", visibility=None, sound=Sound.KEEP, work_dir=tmp_path)
+    assert post.notes == "New"
+    again(ctx, video, tmp_path)  # added with none: the notes stay
+    assert ctx.posts.get(post.id).notes == "New"
 
 
 def test_cancelling_a_half_sent_post_stops_it_and_asks_the_person(
