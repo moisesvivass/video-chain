@@ -296,10 +296,11 @@ def test_after_the_yes_the_page_follows_each_post_until_it_is_out(clock: Clock, 
         now[3] = Progress("done", "It is posted.", "https://www.youtube.com/watch?v=x")
         second = httpx.get(url).text
         assert 'href="https://www.youtube.com/watch?v=x"' in second and 'http-equiv="refresh"' in second
-        now[4] = Progress("done", "It is posted.", "javascript:alert(1)")
+        now[4] = Progress("done", "It is in your TikTok app.", "javascript:alert(1)", paste="Hi <b>you</b> #test")
         last = httpx.get(url).text
         assert "All set" in last and 'http-equiv="refresh"' not in last  # it stops asking once everything ended
         assert "javascript:" not in last  # only a web address is a link
+        assert "<p class=paste>Hi &lt;b&gt;you&lt;/b&gt; #test</p>" in last  # a draft's text to paste, escaped
         assert asked.count(3) == 2
         clock.now += EXPIRES_AFTER + 1
         assert httpx.get(url).status_code == 410

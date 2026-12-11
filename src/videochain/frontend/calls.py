@@ -19,6 +19,7 @@ from ..services.tick import publish_step, tick
 from ..store.lock import runner_lock
 from ..store.records import PostRecord, TargetRecord
 from .known import KNOWN
+from .screen import is_draft
 from .show import InputError, draft_lines, options_line, parse_option, parse_when, shown, table, when
 from .wiring import writer
 
@@ -270,12 +271,21 @@ def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = 
         return _text(
             f"Target {before.id} is already published ({state_label(ctx, before)}): {where}",
             "Nothing was uploaded again: each target goes out once.",
+            _paste(ctx, before),
         )
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
     head = f"Target {after.id} is {state_label(ctx, after)}. {after.remote_url or after.last_error or ''}".rstrip()
     nxt = NEXT.get(after.state)
-    return _text(head, note, nxt(say, str(after.id)) if nxt else "")
+    return _text(head, note, nxt(say, str(after.id)) if nxt else "", _paste(ctx, after))
+
+
+def _paste(ctx: Context, target: TargetRecord) -> str:
+    """For a draft sent to the network's app: its text, which the network would not take, for the person to paste."""
+    draft_ = ctx.targets.draft(target.id) if is_draft(target) else None
+    if draft_ is None or target.state not in (State.PUBLISHED, State.VERIFIED):
+        return ""
+    return f"The text to paste in the app (the draft carries none):\n{draft_.text}"
 
 
 def status_text(settings: Settings, ctx: Context, say: Say = as_command) -> str:
@@ -314,11 +324,14 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
 
 
 NOT_CHECKED = "live, not checked"
+IN_APP = "sent to the app as a draft"
 
 
 def state_label(ctx: Context, target: TargetRecord) -> str:
     """The state as a person should read it. A post the network will not show back (a private TikTok post,
     for one) is live but was compared with nothing, so it is not called verified."""
+    if target.state in (State.PUBLISHED, State.VERIFIED) and is_draft(target):
+        return IN_APP
     if target.state is State.VERIFIED:
         last = next((e for e in reversed(ctx.events.for_target(target.id)) if e.kind == "verified"), None)
         if last is not None and last.detail.get("checked") == []:

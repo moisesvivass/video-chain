@@ -5,6 +5,11 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+### Added
+
+- **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
+  you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

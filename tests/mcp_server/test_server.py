@@ -179,6 +179,14 @@ def test_the_approval_screen_shows_only_what_the_network_receives(
     assert "    Bake\tit" in preview
 
 
+def test_a_draft_sent_to_the_app_promises_no_audience(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Who sees a draft is chosen in the network's app, so the page neither says it nor warns it is public."""
+    monkeypatch.setattr("videochain.frontend.screen.is_draft", lambda _: True)
+    call(home, "add", file=str(clip), posts=[{"network": "local", "visibility": "public"}], notes="Bread")
+    shown = text(call(home, "show", target=1))
+    assert "seen by:    You choose, when you post it from the TikTok app" in shown and "Everyone" not in shown
+
+
 def test_text_pasted_with_windows_line_ends_is_not_refused(home: Path, clip: Path) -> None:
     call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
     call(home, "edit", target=1, text="Line one\r\nLine two")

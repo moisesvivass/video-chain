@@ -112,7 +112,7 @@ def test_it_is_a_platform_with_a_catalog_and_no_download(platform: TikTokPlatfor
 def test_oauth_spec() -> None:
     spec = tiktok.OAUTH
     assert (spec.pkce, spec.client_id_param, spec.scope_separator) == ("hex", "client_key", ",")
-    assert spec.scopes == ("video.publish", "video.list")
+    assert spec.scopes == ("video.publish", "video.upload", "video.list")
 
 
 def test_happy_path_queries_creator_inits_uploads_and_polls(
@@ -419,3 +419,43 @@ def test_the_review_says_what_people_can_do_with_the_post(platform: TikTokPlatfo
     some = platform.declares(tt_request(tmp_path, options={"disable_duet": "true", "is_aigc": "true"}))
     assert some[0].startswith("Comments and stitches are on") and some[1] == "Duets are off"
     assert some[2] == "Has the AI-made label"
+
+
+def test_a_draft_goes_to_the_inbox_with_the_file_alone(
+    platform: TikTokPlatform, fake: FakeTikTok, tmp_path: Path
+) -> None:
+    """The inbox init takes no post_info: TikTok sets the caption and privacy in its app."""
+    fake.statuses = [{"status": "PROCESSING_UPLOAD"}, {"status": "SEND_TO_USER_INBOX"}]
+    draft = tt_request(tmp_path, visibility=Visibility.PUBLIC, options={"inbox": "true"})
+    assert platform.validate(draft) == []
+    saved: list[Checkpoint] = []
+    assert platform.publish(draft, None, saved.append) == Processing("processing_upload")
+    assert fake.paths()[:3] == ["/v2/post/publish/creator_info/query/", "/v2/post/publish/inbox/video/init/", "/video/"]
+    assert body(fake.requests[1]) == {
+        "source_info": {"source": "FILE_UPLOAD", "video_size": 1000, "chunk_size": 1000, "total_chunk_count": 1}
+    }
+    assert platform.publish(draft, saved[-1], saved.append) == Published("v_pub_file~1", None)
+    assert platform.reconcile(draft, saved[-1]) == Found("v_pub_file~1")
+    assert "draft" in platform.declares(draft)[0]
+
+
+def test_a_draft_names_the_settings_the_app_must_be_given(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """The inbox takes no settings: a label the person asked for is not dropped without a word."""
+    options = {"inbox": "true", "is_aigc": "true", "disable_duet": "false", "disable_comment": "true"}
+    said = platform.declares(tt_request(tmp_path, options=options))
+    assert said[-1] == "Set these in the TikTok app yourself: the AI-generated label and comments off"
+    assert len(platform.declares(tt_request(tmp_path, options={"inbox": "true"}))) == 1
+
+
+def test_a_refusal_carries_its_hint_whatever_its_kind(
+    fake: FakeTikTok, platform: TikTokPlatform, tmp_path: Path
+) -> None:
+    fake.override[INIT] = err(403, "spam_risk_too_many_pending_share")
+    with pytest.raises(PlatformError) as caught:
+        platform.publish(tt_request(tmp_path), None, lambda _: None)
+    assert caught.value.kind is ErrorKind.LIMIT and "post or delete some there" in caught.value.reason
+
+
+def test_a_public_post_names_the_draft_as_the_way_out(platform: TikTokPlatform, tmp_path: Path) -> None:
+    (problem,) = platform.validate(tt_request(tmp_path, visibility=Visibility.PUBLIC))
+    assert "inbox=true" in problem.message

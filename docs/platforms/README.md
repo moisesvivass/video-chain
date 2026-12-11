@@ -11,3 +11,5 @@ checked against a real call before relying on it.
 | [Facebook Pages](facebook.md) | Yes (10 min to 29 days ahead for Reels) | Yes (rupload) | None for your own Page |
 | [TikTok](tiktok.md) | No | Yes (chunked) | Private only (`SELF_ONLY`) until the app is audited |
 | [Pinterest](pinterest.md) | No | Yes (to a signed S3 URL) | Trial access: Pins visible only to you |
+
+What each network would ask before one app could serve other people: [going-public.md](going-public.md).

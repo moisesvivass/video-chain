@@ -48,7 +48,7 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
-from ..frontend.screen import NETWORKS, review_screen, spoken_time
+from ..frontend.screen import NETWORKS, is_draft, review_screen, spoken_time
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -71,7 +71,8 @@ Write the texts yourself, in the language the person wants, from what they told 
 say only what they said about it. YouTube shows a title (up to 100 characters), a description and tags. Instagram
 and TikTok show only the text, up to 2,200 characters. Without a visibility each network gets its most private one.
 Instagram has no private posts, so tell the person their Reel will be public. TikTok lets a personal app post only
-privately, so do not offer a public one.
+privately, so do not offer a public one. To post publicly on TikTok, send it as a draft (the option inbox=true): it
+arrives in their TikTok app with the video only, and they paste the text and post it there, so give them the text.
 
 Only the person approves. Never answer, approve or click for them, and never open or read the approval page. Their
 yes on it is the only one needed, so do not ask again in the chat.
@@ -248,6 +249,10 @@ def post_progress(ctx: Context, target: TargetRecord, settings: Settings) -> Pro
     match target.state:
         case State.PUBLISHED | State.VERIFIED if time:
             return Progress("later", f"It is uploaded and goes out {time}.", link)
+        case State.PUBLISHED | State.VERIFIED if is_draft(target):
+            draft = ctx.targets.draft(target.id)
+            said = f"It is in your {network} app. Open it on your phone, paste this text and post it."
+            return Progress("done", said, paste=draft.text if draft else "")
         case State.PUBLISHED | State.VERIFIED:
             return Progress("done", "It is posted." if link else f"It is posted. Open {network} to see it.", link)
         case State.MISMATCH:

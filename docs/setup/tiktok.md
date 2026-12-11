@@ -32,6 +32,13 @@ unlikely to pass. So video-chain refuses a public TikTok post before you approve
 app, set `audited_app = true` (see [the settings](#settings-for-each-video)): each post can then be public when
 you choose `public` for it. The most private option stays the default.
 
+**Or send it as a draft.** With `inbox = "true"` (see [the settings](#settings-for-each-video)), video-chain sends
+the video to your TikTok app instead of posting it. TikTok notifies you on your phone; you open the draft, paste
+the text and choose who sees it, then post it there. Your account can stay public, and the post can be public. The
+draft carries the video only: TikTok takes no text with it and adds your app's name as a hashtag, so the approval
+page and the chat give you the text to paste. TikTok keeps at most 5 drafts waiting at a time. Tried on Dec 11 2026
+with an unaudited Sandbox app: the draft arrived in the test account's TikTok app.
+
 ## Before you start
 
 TikTok asks every app for three web addresses: a website, a Terms of Service page and a Privacy Policy page.
@@ -60,7 +67,8 @@ For the Sandbox the pages only need to exist. TikTok checks that you own them on
 4. **Add products**: **Login Kit** and **Content Posting API**.
    - Login Kit > Redirect URI > **Desktop** tab: `http://localhost:8765/callback`, exactly as written.
    - Content Posting API: turn on **Direct Post**. That adds the `video.publish` scope.
-5. **Add scopes**: `video.list` (the chain reads public posts back with it).
+5. **Add scopes**: `video.upload` (sends a draft to your TikTok app) and `video.list` (the chain reads public posts
+   back with it).
 6. Press **Apply changes**.
 7. **Sandbox settings > Target users > Add account**, and log in with the TikTok account that will post.
    A login with an account that is not a target user fails. **The account can take up to an hour to appear
@@ -112,5 +120,6 @@ Paste the client secret when asked, log in to TikTok in the browser, allow acces
 Set them in your settings file under `[platforms.tiktok.options]`, or for one video with
 `--option tiktok.NAME=VALUE` on `add`. In the chat, tell the agent. The settings are `is_aigc` (true when
 the video is made with AI), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false),
-`video_cover_timestamp_ms` (which millisecond of the video is the cover) and `audited_app` (true only if
-TikTok audited your app).
+`video_cover_timestamp_ms` (which millisecond of the video is the cover), `audited_app` (true only if
+TikTok audited your app) and `inbox` (true sends a draft to your TikTok app instead of posting; the other
+settings then do not apply, because you choose them in the app).
