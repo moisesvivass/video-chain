@@ -40,7 +40,7 @@ class Screen:
     public: bool
     when: str
     scheduled: bool
-    sound: str
+    muted: bool
     title: str
     text: str
     tags: tuple[str, ...]
@@ -53,6 +53,10 @@ class Screen:
     problems: tuple[Problem, ...] = ()
 
     @property
+    def sound(self) -> str:
+        return "Removed" if self.muted else "As in the video"
+
+    @property
     def lines(self) -> list[str]:
         return [
             f"Publish to {self.network}: {self.account}",
@@ -61,7 +65,7 @@ class Screen:
             f"  when:       {self.when}",
             f"  sound:      {self.sound}",
             *self.draft,
-            *(f"  you declare: {said}" for said in self.declares),
+            *(f"  setting:    {said}" for said in self.declares),
             *([f"  options:    {self.options}"] if self.options != "none" else []),
             *([f"  not sent:   {self.unsent}"] if self.unsent else []),
             *(f"  note: {note}" for note in self.notes),
@@ -84,7 +88,7 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
         public=request.visibility is Visibility.PUBLIC,
         when=_when(request.publish_at, tz, network, native=caps.native_schedule is not None),
         scheduled=request.publish_at is not None,
-        sound="Removed" if request.sound is Sound.MUTE else "As in the video",
+        muted=request.sound is Sound.MUTE,
         title=shown(draft.title) if "title" in caps.sends else "",
         text=shown(draft.text, allow="\n\t"),
         tags=tuple(shown(t) for t in draft.tags) if "tags" in caps.sends else (),
@@ -112,18 +116,15 @@ def _account(ctx: Context, target: TargetRecord) -> str:
 def _who(request: PublishRequest, *, native: bool) -> str:
     who = WHO[request.visibility]
     if native and request.publish_at is not None and request.visibility is Visibility.PUBLIC:
-        return f"{who}, from its time on (only you until then)"
+        return f"{who}, once it goes out (only you until then)"
     return who
 
 
 def _when(at: datetime | None, tz: ZoneInfo, network: str, *, native: bool) -> str:
     if at is None:
-        return "As soon as you approve it"
+        return "Right away"
     local = at.astimezone(tz)
-    said = f"{local:%A, %B} {local.day}, {local:%Y at %H:%M %Z}"
+    said = f"{local:%A, %B} {local.day}, {local:%Y} at {local.hour % 12 or 12}:{local:%M %p %Z}"
     if native:
         return said
-    return (
-        f"{said}, or the next time video-chain runs after that. {network} cannot schedule, so this computer "
-        "must be on, with your chat app open"
-    )
+    return f"{said}. Keep this computer on and your chat app open then: {network} cannot hold a post for later"

@@ -30,7 +30,8 @@ TROUBLESHOOTING = "https://github.com/moisesvivass/video-chain/blob/main/docs/tr
 # extension or a terminal, so the pages name none of them.
 BACK_TO_APP = "You can close this tab and go back to the app where you started."
 # not "connected": the keys are only checked after this page is shown
-CONNECTED_PAGE = f"Signed in. The app says whether it worked. {BACK_TO_APP}"
+CONNECTED_PAGE = f"You are signed in. The last step happens in the app. {BACK_TO_APP}"
+
 NOT_CONNECTED_PAGE = f"Not connected: no authorization came back. {BACK_TO_APP}"
 
 

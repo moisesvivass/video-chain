@@ -270,11 +270,11 @@ def test_a_client_with_no_card_opens_the_approval_page_and_only_the_page_approve
     assert call(home, "publish", target=1).is_error  # opening the page approves nothing
 
     page = httpx.get(url)
-    assert "Post this on this computer?" in page.text and "<video" in page.text
+    assert "Ready to post on this computer?" in page.text and "<video" in page.text
     digest = page.text.split('name="digest" value="', 1)[1].split('"', 1)[0]
     origin = url.split("/approve/", 1)[0]
     done = httpx.post(url, data={"decision": "approve", "digest": digest}, headers={"Origin": origin})
-    assert "going out now" in done.text
+    assert "posting now" in done.text
     assert "Target 1 is verified" in text(call(home, "publish", target=1))
 
 
@@ -403,9 +403,9 @@ def test_the_person_settles_an_uncertain_post_from_a_page(
     assert "uncertain" in text(call(home, "tick"))  # tick looked, and could not tell
     result = call(home, "resolve", target=1)
     assert not result.is_error and "opened in the person's browser" in text(result)
-    assert "so video-chain can check it" in _answer(opened[0], "found", "")  # an empty link changes nothing
+    assert "so it can be checked" in _answer(opened[0], "found", "")  # an empty link changes nothing
     result = call(home, "resolve", target=1)
-    assert "can be approved and published again" in _answer(opened[1], "not-posted")
+    assert "to post it again" in _answer(opened[1], "not-posted")
     assert "drafted" in text(call(home, "status"))
 
 
@@ -505,7 +505,7 @@ def test_the_yes_on_the_page_sends_the_post_with_nobody_going_back_to_ask(
     call(home, "draft", post=1)
     opened = _settle_page(monkeypatch)
     call(home, "approve", targets=[1])
-    assert "going out now" in _answer(opened[0], "approve")
+    assert "posting now" in _answer(opened[0], "approve")
     for _ in range(100):
         if "verified" in text(call(home, "status")):
             break
@@ -547,7 +547,7 @@ def test_a_scheduled_post_goes_out_at_its_time_with_nobody_asking(
     call(home, "draft", post=1)
     opened = _settle_page(monkeypatch)
     call(home, "approve", targets=[1])
-    assert "goes out at its time" in _answer(opened[0], "approve")
+    assert "scheduled. Keep this computer on" in _answer(opened[0], "approve")
     assert "queued" in text(call(home, "publish", target=1))
     send_due(home)
     assert "queued" in text(call(home, "status"))  # not before its time
@@ -620,7 +620,7 @@ def test_one_yes_sends_a_video_to_every_network(
     digests = re.findall(r'name="digest" value="(\w+)"', httpx.get(url).text)
     data = {"decision": "approve", "digest": digests}
     said = httpx.post(url, data=data, headers={"Origin": url.split("/approve/", 1)[0]}).text
-    assert len(digests) == 2 and said.count("going out now") == 2
+    assert len(digests) == 2 and said.count("posting now") == 2
     for target in (1, 2):
         assert f"Target {target} is verified" in text(call(home, "publish", target=target))
 

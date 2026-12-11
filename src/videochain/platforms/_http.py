@@ -106,7 +106,13 @@ def named(name: object, handle: object) -> str:
 
 def ai_label(options: Mapping[str, str], key: str) -> str:
     """What the review says about the platform's AI label, which is off unless the option turns it on."""
-    return "It is labelled as AI-made" if options.get(key) == "true" else "It is not labelled as AI-made"
+    return "Has the AI-made label" if options.get(key) == "true" else "No AI-made label"
+
+
+def cover(options: Mapping[str, str], key: str) -> tuple[str, ...]:
+    """The moment of the video picked as its cover, in milliseconds, when one was picked."""
+    at = options.get(key, "")
+    return (f"Cover: the video at {int(at) / 1000:g} seconds",) if at.isdigit() else ()
 
 
 def numeric_id(value: str, what: str) -> str:

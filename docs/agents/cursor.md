@@ -58,8 +58,8 @@ The secrets in this file are plain text. After you connect a network, delete its
 ## How approval works here
 
 When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
-and the exact post for each network, with two buttons: **Approve and post** and **Not now**. Approving posts it: there is
-nothing else to confirm. Ask the agent how it went to get the link.
+and the exact post for each network, with two buttons: **Post now** and
+**Not now**. Post now is your approval: there is nothing else to confirm. Ask the agent how it went to get the link.
 
 The app also asks before it uses a tool, depending on your run mode. Do not use "Run Everything" with
 video-chain.

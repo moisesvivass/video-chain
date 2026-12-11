@@ -32,7 +32,7 @@ from .. import __version__
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.gate import approval_expires
 from ..domain.states import State
-from ..frontend.approval_page import ApprovalPages, Post, Question
+from ..frontend.approval_page import DECLINE, ApprovalPages, Post, Question
 from ..frontend.calls import (
     add_video,
     cancel_target,
@@ -48,7 +48,7 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
-from ..frontend.screen import review_screen
+from ..frontend.screen import NETWORKS, review_screen
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -84,6 +84,11 @@ At the start of a chat, and after a scheduled time, call `tick`: it sends schedu
 continues paused uploads, reads published posts back, and looks for posts whose upload was interrupted. If a
 target is still `uncertain` after that, `resolve` asks the person in their browser whether the post is on
 the network; if one is `mismatch`, `accept` asks them whether to keep it as it is.
+Talk to the person like a helpful assistant would, in their own language and in everyday words. Say "your
+Instagram post", not "target 10"; say "it is posted" or "it goes out on Friday at 6", not a state. Keep target
+numbers, tool names, ids and the words target, draft, verified, uncertain and mismatch to yourself. Decide the
+small things (titles, hashtags, settings) and show the result; ask only what you cannot guess, one thing at a
+time. When something fails, say what it means for them and the one thing to do next.
 Never ask for, read or repeat API keys, client secrets, tokens or passwords: the person types them into
 the extension's settings or `videochain connect`, never into the chat."""
 
@@ -294,10 +299,10 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             holds = ctx.platform(record.platform).capabilities.native_schedule is not None
         start_sending(home, target)
         if record.publish_at is not None and holds:
-            return "It is uploading now, and the network publishes it at its time, even with this computer off."
+            return "uploading now. It goes out at its time, even if this computer is off."
         if record.publish_at is not None:
-            return "It goes out at its time, if this computer is on and your chat app is open."
-        return "It is going out now. Ask in the chat how it went, and you get the link."
+            return "scheduled. Keep this computer on and your chat app open at that time."
+        return "posting now. Ask for the link in the chat in a minute."
 
     pages = ApprovalPages(decide)
     jobs = JOBS
@@ -413,24 +418,25 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         whether the post is on the network. Only the person answers."""
         with opened(home) as (_, ctx):
             network = ctx.targets.get(target).platform
+        name = NETWORKS.get(network, network)
 
         def answer(choice: str, text: str) -> str:
             with opened(home) as (_, ctx):
                 found_id, link = find_post(ctx, target, text) if choice == "found" else (None, None)
                 after = resolve_service(ctx, target, remote_id=found_id, url=link)
             if after.state is State.PUBLISHED:
-                return f"Target {target} is marked as published. Go back to the chat."
-            return f"Target {target} can be approved and published again. Go back to the chat."
+                return "Good, it is marked as posted."
+            return "Thanks. Go back to the chat to post it again."
 
         question = Question(
-            title="Is this post on the network?",
-            lead=f"An upload to {network} was interrupted, and video-chain cannot tell whether it went out. "
-            f"Look on your {network} profile, then answer here.",
-            choices=(("found", "It is there"), ("not-posted", "It is not there")),
+            title=f"Did this get posted on {name}?",
+            lead=f"The upload was cut off, so we are not sure. Open {name}, look at your profile, and tell us "
+            "what you see.",
+            choices=(("found", "Yes, it is there"), ("not-posted", "No, it is not there")),
             answer=answer,
-            field="If it is there: paste its link"
-            + (" (a private TikTok post has none: leave this empty)" if network == "tiktok" else ""),
-            note='Answer "It is not there" only if you checked: video-chain may then post it again.',
+            field="If it is there, paste its link"
+            + (" (leave this empty if it is private: those have no link)" if network == "tiktok" else ""),
+            note="Please look first. If you say no, it can be posted again, and you could end up with two.",
         )
         return open_question(target, question, State.UNCERTAIN)
 
@@ -442,13 +448,13 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         def answer(choice: str, text: str) -> str:
             with opened(home) as (_, ctx):
                 accept_service(ctx, target)
-            return f"Target {target} is kept as it is on the network. Go back to the chat."
+            return "Good, it stays as it is."
 
         question = Question(
-            title="Keep this post as it is?",
-            lead="The post on the network differs from what you approved (the network may have changed it). "
-            "Check it there. If it is fine, keep it; otherwise edit or delete it on the network yourself.",
-            choices=(("accept", "Keep it as it is"),),
+            title="Your post looks different. Keep it?",
+            lead="It is live, but it is not exactly what you approved. Take a look at it there. If you like it, "
+            "keep it. If not, change it or delete it there yourself.",
+            choices=(("accept", "Keep it"), (DECLINE, "Not now")),
             answer=answer,
         )
         return open_question(target, question, State.MISMATCH)

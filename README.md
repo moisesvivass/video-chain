@@ -85,8 +85,8 @@ Before anything is published, video-chain shows you the exact post: the video, t
 text, who can see it and when it goes out. Only you can approve it. The AI cannot.
 
 You see it on **an approval page in your browser**. It opens on this computer, at an address that starts with
-`http://127.0.0.1`, and shows the video and the post, with two buttons: **Approve and post** and **Not now**.
-Approving posts it: there is nothing else to confirm. It waits 15 minutes; after that, ask for it again.
+`http://127.0.0.1`, and shows the video and the post, with two buttons: **Post now** and **Not now**.
+Post now is your approval: there is nothing else to confirm. It waits 15 minutes; after that, ask for it again.
 
 The approval covers that exact version. If the video, the text, the account, the visibility or the time
 changes afterwards, the approval is cancelled and you are asked again. An approval also runs out: after a

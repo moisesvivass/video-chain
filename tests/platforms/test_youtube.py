@@ -433,11 +433,11 @@ def test_the_review_names_the_channel_and_every_declaration() -> None:
     assert platform(channels).account_name() == "Bread (@bread)"
     assert platform(lambda request: httpx.Response(200, json={})).account_name() == ""  # no channel yet
     usual = platform(channels).declares(request())
-    assert "It has no paid promotion" in usual and "Your subscribers are notified" in usual
+    assert "No paid promotion" in usual and "Your subscribers get a notification" in usual
     changed = platform(channels).declares(
         request(options={"paid_placement": "true", "synthetic_media": "true", "category_id": "10"})
     )
-    assert "It includes a paid promotion" in changed and "Its category is YouTube's number 10" in changed
+    assert "Includes a paid promotion" in changed and "Category: YouTube's number 10" in changed
 
 
 def test_the_account_is_asked_once_while_a_person_waits() -> None:

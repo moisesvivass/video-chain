@@ -415,7 +415,7 @@ def test_a_public_post_is_stopped_before_anyone_approves_it(platform: TikTokPlat
 
 def test_the_review_says_what_people_can_do_with_the_post(platform: TikTokPlatform, tmp_path: Path) -> None:
     usual = platform.declares(tt_request(tmp_path))
-    assert usual[0].startswith("People can use comments, duets and stitches")
+    assert usual[0].startswith("Comments, duets and stitches are on")
     some = platform.declares(tt_request(tmp_path, options={"disable_duet": "true", "is_aigc": "true"}))
-    assert some[0].startswith("People can use comments and stitches") and some[1] == "Nobody can use duets"
-    assert some[2] == "It is labelled as AI-made"
+    assert some[0].startswith("Comments and stitches are on") and some[1] == "Duets are off"
+    assert some[2] == "Has the AI-made label"

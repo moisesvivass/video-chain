@@ -75,7 +75,7 @@ Check the result with `/mcp`, which opens its server manager.
 ## How approval works here
 
 When the agent calls `approve`, an approval page opens in your
-browser on this computer. Press Approve or Not now. We have not confirmed what Antigravity CLI does. Expect
+browser on this computer. Press Post now or Not now. We have not confirmed what Antigravity CLI does. Expect
 the approval page.
 
 Gemini CLI also asks you to confirm each tool before it runs. Do not set `"trust": true` for video-chain:

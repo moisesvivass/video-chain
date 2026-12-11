@@ -20,13 +20,13 @@ def screen(digest: str = "abc") -> Screen:
         account="Bread at home (@breadathome)",
         who="Everyone",
         public=True,
-        when="As soon as you approve it",
+        when="Right away",
         scheduled=False,
-        sound="As in the video",
+        muted=False,
         title="Bread <b>at</b> home",
         text="Line one\nLine two",
         tags=("bread",),
-        declares=("It is not made for kids",),
+        declares=("Not made for kids",),
         unsent="",
         notes=("A note",),
         file="clip.mp4",
@@ -87,18 +87,18 @@ def test_the_page_shows_the_review_escaped_and_approves_once(
     assert "Target 3 is approved." in done.text and decided == [(3, "abc123def456")]
     assert pages.wait(url, 0) is None  # spent: the code is gone
     again = post(pages, url, decision="approve", digest="abc123def456")
-    assert "already used or has expired" in again.text and len(decided) == 1
+    assert "already used or has closed" in again.text and len(decided) == 1
     assert httpx.get(url).status_code == 410
 
 
 def test_the_page_names_the_account_who_sees_it_and_every_declaration(pages: ApprovalPages, tmp_path: Path) -> None:
     page = httpx.get(pages.open([Post(3, screen())], tmp_path / "none.mp4")).text
-    for words in ("Post this on YouTube?", "Bread at home (@breadathome)", "Everyone", "It is not made for kids"):
+    for words in ("Ready to post on YouTube?", "Bread at home (@breadathome)", "Everyone", "Not made for kids"):
         assert words in page
     assert "class=open" in page  # a public post stands out
     quiet = replace(screen(), public=False, who="Only you", scheduled=True)
     page = httpx.get(pages.open([Post(3, quiet)], tmp_path / "none.mp4")).text
-    assert "class=open" not in page and ">Approve</button>" in page  # it does not go out on the spot
+    assert "class=open" not in page and ">Schedule</button>" in page  # it does not go out on the spot
 
 
 def test_another_site_cannot_approve(pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path) -> None:
@@ -134,7 +134,7 @@ def test_a_page_for_another_review_approves_nothing(
 def test_not_now_approves_nothing(pages: ApprovalPages, decided: list[tuple[int, str]], tmp_path: Path) -> None:
     url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
     declined = post(pages, url, decision="decline", digest="abc")
-    assert "Not approved" in declined.text and decided == []
+    assert "Nothing was posted" in declined.text and decided == []
     assert pages.wait(url, 0) is None
 
 
@@ -144,7 +144,7 @@ def test_an_unanswered_page_expires(
     url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
     clock.now += EXPIRES_AFTER + 1
     late = post(pages, url, decision="approve", digest="abc")
-    assert "expired" in late.text and decided == []
+    assert "has closed" in late.text and decided == []
 
 
 def test_a_newer_page_withdraws_the_older_one(
@@ -165,7 +165,7 @@ def test_a_refusal_from_the_chain_is_shown_and_nothing_is_approved(tmp_path: Pat
     try:
         url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
         answer = post(pages, url, decision="approve", digest="abc")
-        assert "Not approved: the target changed" in answer.text
+        assert "not posted. The target changed" in answer.text
     finally:
         pages.close()
 
@@ -200,10 +200,10 @@ def test_a_wrong_link_does_not_use_up_the_page(pages: ApprovalPages, tmp_path: P
 
     question = Question("Is it there?", "Look.", (("found", "It is there"),), answer, field="Its link")
     url = pages.ask(3, screen(), tmp_path / "none.mp4", question)
-    assert "Go back to the question" in post(pages, url, decision="found", digest="abc", text="wrong").text
+    assert "Go back to try again" in post(pages, url, decision="found", digest="abc", text="wrong").text
     asked = httpx.get(url).text
     assert "Bread at home (@breadathome)" in asked  # enough to recognise the post
-    assert "As soon as you approve it" not in asked and "press Not now" not in asked  # it is past approving
+    assert "Right away" not in asked and "Press Not now" not in asked  # it is past approving
     assert "Found it." in post(pages, url, decision="found", digest="abc", text="right").text
     assert "already used" in httpx.get(url).text
 
@@ -222,13 +222,13 @@ def test_one_page_asks_about_every_network_and_each_can_be_left_out(
 ) -> None:
     url = three(pages, tmp_path)
     page = httpx.get(url).text
-    assert "Post this on YouTube, Instagram and TikTok?" in page and "Approve and post" in page
-    assert "Everyone can see it on YouTube, Instagram and TikTok" in page  # before any scrolling
+    assert "Ready to post on YouTube, Instagram and TikTok?" in page and "Post and schedule" in page
+    assert "Everyone will be able to see it on YouTube, Instagram and TikTok" in page  # before any scrolling
     assert page.count('type="checkbox"') == 3 and page.count(" checked>") == 3
     headers = {"Origin": pages.origin}
     done = httpx.post(url, data={"decision": "approve", "digest": ["aaa", "ccc"]}, headers=headers).text
     assert decided == [(3, "aaa"), (5, "ccc")]
-    assert "YouTube: Target 3 is approved." in done and "Instagram: left out" in done
+    assert "YouTube: Target 3 is approved." in done and "Instagram: skipped" in done
 
 
 def test_no_network_ticked_approves_nothing_and_the_page_still_works(
@@ -237,7 +237,7 @@ def test_no_network_ticked_approves_nothing_and_the_page_still_works(
     url = three(pages, tmp_path)
     headers = {"Origin": pages.origin}
     assert "tick at least one" in httpx.post(url, data={"decision": "approve"}, headers=headers).text
-    assert decided == [] and "Post this on" in httpx.get(url).text
+    assert decided == [] and "Ready to post on" in httpx.get(url).text
 
 
 def test_a_code_the_page_did_not_show_approves_none_of_them(
@@ -259,7 +259,7 @@ def test_one_network_refused_does_not_stop_the_others(tmp_path: Path) -> None:
         url = three(pages, tmp_path)
         data = {"decision": "approve", "digest": ["aaa", "bbb", "ccc"]}
         done = httpx.post(url, data=data, headers={"Origin": pages.origin}).text
-        assert "Instagram: Not approved: the target changed" in done
+        assert "Instagram: not posted. The target changed" in done
         assert "YouTube: It is going out now." in done and "TikTok: It is going out now." in done
     finally:
         pages.close()

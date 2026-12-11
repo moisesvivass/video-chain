@@ -19,6 +19,8 @@ What changed in each version, for the people who use video-chain. The format fol
 
 - **One page for all networks.** A video for YouTube, Instagram and TikTok is approved once. Untick a network to
   leave it out.
+- **The pages speak plainly.** They show your post, where it goes, who sees it and one button, with no technical
+  words. The agent is told to talk the same way.
 - **Approving on the page posts it.** You no longer go back to the chat to ask for it.
 - The timezone can be left empty: video-chain uses your computer's.
 - Connecting tells you the name of the account it connected, and follows you if you signed in to another one.

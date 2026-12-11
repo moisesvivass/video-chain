@@ -187,7 +187,7 @@ again.
 
 **Why.** You approve on a page in your browser, not in the chat.
 **What to do.** Look at your browser: a tab opened at an address that starts with `http://127.0.0.1`. Check
-the post there and press **Approve and post** or **Not now**. If no tab opened, ask the agent to open the approval
+the post there and press **Post now** or **Not now**. If no tab opened, ask the agent to open the approval
 page. From a terminal, `videochain approve TARGET` always works.
 
 ### The agent says a sign-in or an upload is "still" going
@@ -296,9 +296,9 @@ you exported it again, it is a new post to approve.
 and settles most of them.
 
 - If one is still **uncertain**, ask the agent to resolve it. A page opens in your browser. Look on your
-  profile on that network, then answer there: "It is there" (paste the post's link; a private
-  TikTok post has none, so leave it empty) or "It is not there".
-  Answer "It is not there" only after checking, because video-chain may then post it again.
+  profile on that network, then answer there: "Yes, it is there" (paste the post's link; a private
+  TikTok post has none, so leave it empty) or "No, it is not there".
+  Answer no only after checking, because video-chain may then post it again.
 - For a **mismatch**, ask the agent to accept it. A page opens in your browser. Keep the post if it is fine;
   otherwise edit or delete it on the network yourself.
 

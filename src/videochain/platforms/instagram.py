@@ -29,7 +29,7 @@ from ..domain.models import (
     Visibility,
 )
 from ..domain.rules import not_yes_no
-from ._http import REASON_MAX, ai_label, bearer, by_status, numeric_id
+from ._http import REASON_MAX, ai_label, bearer, by_status, cover, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
 
 BOOL_OPTIONS = ("share_to_feed", "is_ai_generated")
@@ -99,10 +99,11 @@ class InstagramPlatform(GraphPlatform):
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         options = request.options
         return (
-            "It is shown in the Reels tab only"
+            "Shows only in your Reels tab"
             if options.get("share_to_feed") == "false"
-            else "It can also be shown in the feed",
+            else "Can show in the feed as well as in Reels",
             ai_label(options, "is_ai_generated"),
+            *cover(options, THUMB_OPTION),
         )
 
     def publish(

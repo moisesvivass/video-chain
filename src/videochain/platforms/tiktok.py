@@ -41,6 +41,7 @@ from ._http import (
     Unmapped,
     ai_label,
     bearer,
+    cover,
     json_body,
     named,
     read_range,
@@ -258,9 +259,10 @@ class TikTokPlatform:
         off = [what for what, key in INTERACTIONS if options.get(key) == "true"]
         on = [what for what, key in INTERACTIONS if what not in off]
         return (
-            *([f"People can use {_and(on)}, unless your TikTok settings turn them off"] if on else []),
-            *([f"Nobody can use {_and(off)}"] if off else []),
+            *([f"{_and(on).capitalize()} are on, unless your TikTok settings turn them off"] if on else []),
+            *([f"{_and(off).capitalize()} are off"] if off else []),
             ai_label(options, "is_aigc"),
+            *cover(options, COVER_OPTION),
         )
 
     def publish(

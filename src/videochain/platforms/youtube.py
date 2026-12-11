@@ -214,17 +214,15 @@ class YouTubePlatform:
         options = request.options
         category = options.get("category_id", DEFAULT_CATEGORY)
         return (
-            "It is made for kids" if _flag(options, "made_for_kids", default=False) else "It is not made for kids",
-            "It has realistic altered or AI-made content"
+            "Made for kids" if _flag(options, "made_for_kids", default=False) else "Not made for kids",
+            "Has AI-made or altered scenes that look real"
             if _flag(options, "synthetic_media", default=False)
-            else "It has no realistic altered or AI-made content",
-            "It includes a paid promotion"
-            if _flag(options, "paid_placement", default=False)
-            else "It has no paid promotion",
-            "Your subscribers are notified"
+            else "No AI-made or altered scenes that look real",
+            "Includes a paid promotion" if _flag(options, "paid_placement", default=False) else "No paid promotion",
+            "Your subscribers get a notification"
             if _flag(options, "notify_subscribers", default=True)
-            else "Your subscribers are not notified",
-            "Its category is " + ("People & Blogs" if category == DEFAULT_CATEGORY else f"YouTube's number {category}"),
+            else "Your subscribers do not get a notification",
+            "Category: " + ("People & Blogs" if category == DEFAULT_CATEGORY else f"YouTube's number {category}"),
         )
 
     # publish

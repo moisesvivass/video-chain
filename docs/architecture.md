@@ -116,7 +116,7 @@ These live in code and are tested. They are not instructions to a model.
    - The command `videochain approve` refuses without an interactive terminal and asks for a short code
      typed back.
    - The MCP `approve` tool opens an approval page in the person's browser, served on `127.0.0.1`, with
-     Approve and Not now buttons. The yes starts the upload, so nobody asks twice. One page can ask about
+     Post now and Not now buttons. The yes starts the upload, so nobody asks twice. One page can ask about
      every network of one video; each post keeps its own digest and can be left out.
    - With `--approval-cards`, the tool asks the chat app to show a card instead (MCP form elicitation). The
      app answers it, so it is opt-in, and never offered to an agent that connects over HTTP.

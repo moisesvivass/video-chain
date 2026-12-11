@@ -29,7 +29,7 @@ def browser() -> Iterator[Any]:
 
 @pytest.mark.parametrize(
     ("button", "title", "approved"),
-    [("Approve and post", "Approved", [(3, "abc")]), ("Not now", "Not approved", [])],
+    [("Post now", "All set", [(3, "abc")]), ("Not now", "Nothing was posted", [])],
 )
 def test_both_buttons_work_in_a_real_browser(
     browser: Any, tmp_path: Path, button: str, title: str, approved: list[tuple[int, str]]
@@ -78,8 +78,8 @@ def test_a_network_unticked_in_a_real_browser_is_left_out(browser: Any, tmp_path
         tab = browser.new_page()
         tab.goto(pages.open(posts, tmp_path / "none.mp4"))
         tab.get_by_label("Instagram", exact=True).uncheck()
-        tab.get_by_role("button", name="Approve and post").click()
-        assert tab.get_by_role("heading", level=1).inner_text() == "Approved"
+        tab.get_by_role("button", name="Post now").click()
+        assert tab.get_by_role("heading", level=1).inner_text() == "All set"
         assert decided == [3]
     finally:
         pages.close()
@@ -96,6 +96,6 @@ def test_enter_on_a_network_box_approves_nothing(browser: Any, tmp_path: Path) -
         tab.get_by_label("Instagram", exact=True).press("Enter")
         tab.wait_for_timeout(500)
         assert decided == []
-        assert tab.get_by_role("button", name="Approve and post").is_visible()
+        assert tab.get_by_role("button", name="Post now").is_visible()
     finally:
         pages.close()

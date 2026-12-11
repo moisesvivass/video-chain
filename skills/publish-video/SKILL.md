@@ -8,7 +8,9 @@ description: Publishes one finished video to the person's own YouTube, Instagram
 video-chain posts one finished video to the person's own accounts through each network's official API.
 Nothing goes out until the person approves the exact post. Each post goes out once.
 
-Use the video-chain tools for every step. Go one step at a time and say what happened after each one.
+Use the video-chain tools for every step, and talk like a helpful assistant, in the person's language. Say "your
+Instagram post", not "target 10"; say "it is posted", not "verified". Decide the small things yourself (titles,
+hashtags, settings), show the result, and ask one thing at a time.
 
 ## Three rules
 
