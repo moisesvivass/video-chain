@@ -63,7 +63,7 @@ Google allows for desktop clients without registering it.
 > **Using the desktop extension? Stop here.** In Claude Desktop, open **Settings > Extensions >
 > video-chain**, paste the two values into **YouTube: client ID** and **YouTube: client secret**, and save.
 > Then ask in the chat: "connect my YouTube". Read [the screens you will see](#the-screens-you-will-see-when-you-connect)
-> below, then go back to [the extension guide](desktop-extension.md#5-check-the-setup-and-connect-your-accounts).
+> below, then go back to [the extension guide](desktop-extension.md#4-check-the-setup-and-connect-your-accounts).
 > Steps 4 and 5 on this page are for the command line.
 
 ## The screens you will see when you connect

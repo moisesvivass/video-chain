@@ -15,7 +15,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser("init", help="write a settings file to start from")
     p.add_argument("--timezone", default="UTC", help="your timezone, like America/Toronto (default UTC)")
     p.set_defaults(func=init)
-    p = sub.add_parser("doctor", help="check ffmpeg, settings, secrets and each platform")
+    p = sub.add_parser("doctor", help="check settings, secrets and each platform")
     p.add_argument("--json", action="store_true", help="machine-readable output, for agents")
     p.set_defaults(func=doctor)
 

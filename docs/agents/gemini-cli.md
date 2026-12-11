@@ -12,7 +12,6 @@ Not run by us yet. The settings below follow Google's documentation.
 
 - Gemini CLI or Antigravity CLI, signed in.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads).
-- [ffmpeg](../setup/ffmpeg.md).
 - A developer app for each network you post to: [YouTube](../setup/youtube.md),
   [Instagram](../setup/meta.md), [TikTok](../setup/tiktok.md).
 

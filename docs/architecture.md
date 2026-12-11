@@ -29,7 +29,7 @@ Each layer imports only from the layers above it in this list. A test checks thi
 |---|---|---|
 | `videochain.domain` | Types, the target state machine, the approval digest, error kinds, the gate decision, credential shapes and paste checks, and the protocols other layers implement (`Platform`, `TokenProvider`, `Clock`) | No |
 | `videochain.store` | SQLite: one repository per aggregate (posts, targets with drafts, approvals and intents, events) | Disk |
-| `videochain.media` | ffprobe/ffmpeg, preparing a file for a platform, the masters folder | Disk, processes |
+| `videochain.media` | Reading a video and preparing it for a platform (PyAV, which carries the ffmpeg libraries), the masters folder | Disk |
 | `videochain.auth` | Secret storage (OS keyring) and the OAuth loopback flow; implements `TokenProvider` | Keyring, network |
 | `videochain.platforms` | One adapter per platform implementing `Platform`; shared HTTP helpers in `_http.py`. Adapters get tokens, the clock and the HTTP client injected; they never import `auth` or `store` | Network |
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |

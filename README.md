@@ -23,7 +23,8 @@ video and reads the post back from the network to check that it matches what you
 
 ## Get started in 3 steps
 
-This is the way with no terminal: the desktop extension for Claude Desktop, on Windows or a Mac.
+This is the way with no terminal: the desktop extension for Claude Desktop, on Windows or on a Mac
+with Apple silicon (M1 or newer) and macOS 14 or newer.
 
 1. **Download** the extension:
    [video-chain.mcpb](https://github.com/moisesvivass/video-chain/releases/latest/download/video-chain.mcpb).
@@ -37,12 +38,8 @@ This is the way with no terminal: the desktop extension for Claude Desktop, on W
 You need no Python and no other install for these three steps. The first start downloads what the extension
 needs, so keep the internet on and give it a few minutes.
 
-Before your first post you also need two things, and the setup tells you when each is missing:
-
-- **ffmpeg**, a free program that reads your videos. Installing it is the one step that needs a terminal:
-  [one line, with the exact clicks](docs/setup/ffmpeg.md).
-- **Your own developer app on each network** you post to. This is the slow part. You do it once per network,
-  and the table below says how long each takes.
+Before your first post you also need **your own developer app on each network** you post to. This is the slow
+part. You do it once per network, and the table below says how long each takes.
 
 The full walk-through is [docs/setup/desktop-extension.md](docs/setup/desktop-extension.md). Start with
 YouTube alone: it is the shortest setup and has the fewest limits.
@@ -112,8 +109,8 @@ The full statement is [PRIVACY.md](PRIVACY.md). How your keys and approvals are 
 ## Troubleshooting
 
 [docs/troubleshooting.md](docs/troubleshooting.md) lists what can go wrong, why, and what to do: the
-extension does not install, ffmpeg is not found, YouTube asks you to sign in again every week, a TikTok
-post is not visible, no approval page opened, and more.
+extension does not install, YouTube asks you to sign in again every week, a TikTok post is not visible, no
+approval page opened, and more.
 
 ## What has been tested
 
@@ -178,8 +175,7 @@ An agent that may run any command on your computer could type the terminal appro
 
 ### Try it in five minutes, with no accounts
 
-You need Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) (a tool that installs Python projects) and
-ffmpeg ([how to install it](docs/setup/ffmpeg.md)).
+You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/), a tool that installs Python projects.
 
 ```
 git clone https://github.com/moisesvivass/video-chain
@@ -189,8 +185,8 @@ uv run videochain init --timezone America/Toronto
 uv run videochain doctor
 ```
 
-`init` creates your settings file and prints where it is. `doctor` checks that ffmpeg, your settings and
-your computer's password store are all in order, and tells you how to fix whatever is not.
+`init` creates your settings file and prints where it is. `doctor` checks that your settings and your
+computer's password store are in order, and tells you how to fix whatever is not.
 
 Run every `uv run videochain` command from inside the `video-chain` folder. From anywhere else, uv answers
 "program not found".
@@ -198,7 +194,7 @@ Run every `uv run videochain` command from inside the `video-chain` folder. From
 If you have no video at hand, this makes an 8-second vertical test clip:
 
 ```
-ffmpeg -f lavfi -i testsrc=size=1080x1920:rate=30:d=8 -f lavfi -i sine=frequency=440:duration=8 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
+uv run python scripts/make_clip.py test.mp4
 ```
 
 Then take it through the five steps, publishing to the `local` platform:
@@ -333,7 +329,7 @@ music, so treat it as a last resort.
 | Command | What it does |
 |---|---|
 | `init` | Creates a settings file to start from |
-| `doctor` | Checks ffmpeg, your settings, the password store and each platform, and says how to fix what is missing |
+| `doctor` | Checks your settings, the password store and each platform, and says how to fix what is missing |
 | `connect NAME` | Connects a platform account, or stores your Anthropic key |
 | `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
 | `draft POST` | Writes the first drafts for a video |
@@ -360,9 +356,8 @@ uv sync --locked
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q
 ```
 
-The tests take under a minute, and the ones that need ffmpeg are skipped if it is not installed. Every
-change to `main` goes through a pull request. Continuous integration runs the tests on Windows, macOS and
-Linux, scans the history for leaked keys, and checks the dependencies for known vulnerabilities.
+The tests take about two minutes and need nothing else installed. Every change to `main` goes through a pull
+request. Continuous integration runs the tests on Windows, macOS and Linux, scans the history for leaked keys, and checks the dependencies for known vulnerabilities.
 
 [docs/architecture.md](docs/architecture.md) explains how the code is built and why,
 [docs/decisions/](docs/decisions/) records the choices that shaped it, and [TESTING.md](TESTING.md) is a

@@ -9,6 +9,7 @@ authors = [{ name = "Moises Vivas" }]
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.18.0",
+    "av>=19.0.2",
     "httpx>=0.29.0",
     "keyring>=25.7.0",
     "mcp>=2.3.0",
@@ -44,7 +45,6 @@ ignore = ["S101"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-markers = ["ffmpeg: needs ffmpeg and ffprobe on PATH"]
 
 [tool.mypy]
 python_version = "3.12"

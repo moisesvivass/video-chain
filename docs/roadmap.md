@@ -152,8 +152,8 @@ dropped. Nothing here is worked on while it is parked.
 - Dec 9 2026, decide before step 8: does each person keep using their own developer apps, or does
   video-chain get shared, audited apps so a newcomer only connects their accounts? Today someone who finds
   the project can try it only by creating a developer app per network (two to three hours for three
-  networks), which loses many people who are not technical. Since Dec 10 2026 the desktop extension removes
-  the terminal from everything except installing ffmpeg, but not the developer apps. Shared apps are far
+  networks), which loses many people who are not technical. Since Dec 11 2026 the desktop extension needs
+  no terminal at all, but it still needs the developer apps. Shared apps are far
   easier to start with but make the chain a hosted product: a server, platform reviews, and holding other
   people's tokens. Either way needs a decision record replacing 0005. The repository is public now.
 - Dec 9 2026: Pinterest, live. Needs a test-account app with Trial access (Pinterest's approval is slow),

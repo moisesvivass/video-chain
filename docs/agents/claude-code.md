@@ -7,7 +7,6 @@ Claude the steps to publish a video.
 
 - Claude Code 2.1.323 or later. Check with `claude --version`.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). The plugin runs video-chain with it.
-- [ffmpeg](../setup/ffmpeg.md).
 - A developer app for each network you post to: [YouTube](../setup/youtube.md),
   [Instagram](../setup/meta.md), [TikTok](../setup/tiktok.md).
 

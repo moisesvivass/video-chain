@@ -4,15 +4,14 @@ You install video-chain as an extension in Claude Desktop, then ask in the chat:
 YouTube and TikTok". Nothing goes out until you approve the exact post, and each post goes out once. It runs
 on your own computer, so your sign-ins and keys stay there.
 
-The extension works in **Claude Desktop on Windows and on a Mac**. It does not work in the Claude website,
-the phone app, or other desktop chat apps. For other apps, see [the agent guides](../agents/README.md).
+The extension works in **Claude Desktop on Windows and on a Mac** with Apple silicon (M1 or newer) and
+macOS 14 or newer. It does not work in the Claude website, the phone app, or other desktop chat apps. For other apps, see [the agent guides](../agents/README.md).
 
 ## How long it takes
 
 | Part | Time | Terminal? |
 |---|---|---|
 | Install the extension and fill in its form | 5 to 10 minutes, mostly waiting | No |
-| Install ffmpeg | 5 minutes | Yes, one pasted line |
 | Create your developer app for YouTube | About 20 minutes | No |
 | Create your developer app for Instagram | About 30 minutes, more if your Instagram is a personal account | No |
 | Create your developer app for TikTok | About 30 minutes, more if you have no website | No |
@@ -51,19 +50,14 @@ you can fill in one network now and the others later.
 |---|---|
 | **video-chain folder** | Where it keeps your settings and the list of your posts. Keep the default. |
 | **Your timezone** | A name from the timezone list, written exactly like `America/Toronto` or `Europe/Madrid`. Not `EST`, not `Toronto`, not `GMT-5`. It is used for scheduled times. |
-| **YouTube: client ID** and **client secret** | From step 4, the [YouTube guide](youtube.md) |
-| **Instagram: Meta app ID** and **app secret** | From step 4, the [Instagram guide](meta.md) |
-| **TikTok: client key** and **client secret** | From step 4, the [TikTok guide](tiktok.md) |
+| **YouTube: client ID** and **client secret** | From step 3, the [YouTube guide](youtube.md) |
+| **Instagram: Meta app ID** and **app secret** | From step 3, the [Instagram guide](meta.md) |
+| **TikTok: client key** and **client secret** | From step 3, the [TikTok guide](tiktok.md) |
 
 The values go from this form straight to video-chain. They never pass through the chat, so the AI never sees
 them.
 
-## 3. Install ffmpeg
-
-ffmpeg is a free program that reads your videos. Installing it is the one step that needs a terminal: you
-paste one line. Follow [Install ffmpeg](ffmpeg.md), then quit Claude completely and open it again.
-
-## 4. Create a developer app for each network
+## 3. Create a developer app for each network
 
 Each network asks you to create your own free developer app. It gives you two values to paste into the form
 from step 2. Follow one guide at a time:
@@ -75,7 +69,7 @@ from step 2. Follow one guide at a time:
 Each guide has a box that says **Using the desktop extension? Stop here.** Stop at that box and come back
 to this page. The rest of each guide is for the command line.
 
-## 5. Check the setup and connect your accounts
+## 4. Check the setup and connect your accounts
 
 Start a new chat and ask:
 
@@ -99,7 +93,7 @@ what to click.
 moved the secret into your computer's password store (Windows Credential Manager or the macOS Keychain), so
 the form does not need to hold a second copy. Leave the client ID, app ID and client key fields filled in.
 
-## 6. Publish a video
+## 5. Publish a video
 
 Ask in the chat, with the video's full path and a line about what the video is:
 

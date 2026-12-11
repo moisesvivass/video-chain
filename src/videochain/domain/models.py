@@ -30,7 +30,7 @@ type Checkpoint = Mapping[str, str | int]
 
 @dataclass(frozen=True)
 class MediaInfo:
-    """What ffprobe says about a file."""
+    """What a video file is."""
 
     duration_s: float
     width: int

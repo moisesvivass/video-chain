@@ -19,7 +19,7 @@ from videochain.frontend.calls import add_video
 from videochain.frontend.known import safe_output
 from videochain.frontend.show import options_line
 from videochain.frontend.wiring import chain_for
-from videochain.media.ffmpeg import MediaError
+from videochain.media.files import MediaError
 
 
 def run(home: Path, *argv: str) -> int:
@@ -151,7 +151,7 @@ def test_errors_are_one_plain_line(home: Path, capsys: pytest.CaptureFixture[str
 def test_doctor_json_reports_each_check(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(home, "doctor", "--json")
     names = {c["name"] for c in json.loads(capsys.readouterr().out)}
-    assert {"python", "ffmpeg", "settings", "database", "local"} <= names
+    assert {"python", "settings", "database", "local"} <= names
 
 
 def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatch) -> None:

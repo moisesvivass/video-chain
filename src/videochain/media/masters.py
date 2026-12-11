@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ..domain.models import MediaInfo
-from .ffmpeg import VIDEO_SUFFIXES
+from .files import VIDEO_SUFFIXES
 
 DURATION_TOLERANCE_S = 0.6
 

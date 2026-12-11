@@ -27,7 +27,6 @@ settings to paste, how to check it works, and what to do when it does not.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), which downloads and runs video-chain.
 - [Git](https://git-scm.com/downloads), which uv uses to fetch it from GitHub. Claude Code's plugin does
   not need this.
-- [ffmpeg](../setup/ffmpeg.md), which reads your videos.
 - A developer app for each network you post to: [YouTube](../setup/youtube.md),
   [Instagram](../setup/meta.md), [TikTok](../setup/tiktok.md).
 

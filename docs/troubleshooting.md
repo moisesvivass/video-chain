@@ -58,17 +58,6 @@ again. On a work network, try from home.
 
 ## Setting up
 
-### ffmpeg was not found
-
-**Why.** ffmpeg is not installed, or Claude was already open when you installed it. Claude only notices
-newly installed programs when it starts.
-**What to do.** Follow [Install ffmpeg](setup/ffmpeg.md). Then quit Claude completely (on Windows:
-right-click the Claude icon near the clock and choose **Quit**; on a Mac: **Cmd+Q**) and open it again.
-
-On a Mac it may still be missing after a correct install, because apps opened from the Dock do not always
-see the folder Homebrew installs into. We have not confirmed this either way. If it happens to you, please
-[tell us](https://github.com/moisesvivass/video-chain/issues) which Mac you have.
-
 ### Every request fails with "unknown timezone"
 
 **Why.** The timezone in the form was not a name from the timezone list, for example `EST` or `Toronto`.

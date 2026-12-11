@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from ..media.ffmpeg import VIDEO_SUFFIXES
+from ..media.files import VIDEO_SUFFIXES
 from .show import InputError
 
 SHOWN = 50

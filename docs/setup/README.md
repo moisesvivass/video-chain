@@ -8,12 +8,10 @@ Pick the way you use video-chain, then do the guides in order, and only for what
 | Another chat app or agent | [The agent guides](../agents/README.md), then the guides below. |
 | The command line | The guides below, in order. |
 
-1. [ffmpeg](ffmpeg.md). Required: video-chain uses it to read and prepare your videos. It is the one step
-   that needs a terminal.
-2. One network at a time: [YouTube](youtube.md) (about 20 minutes), [Instagram and Facebook](meta.md)
+1. One network at a time: [YouTube](youtube.md) (about 20 minutes), [Instagram and Facebook](meta.md)
    (about 30 minutes), [TikTok](tiktok.md) (about 30 minutes), [Pinterest](pinterest.md) (command line
    only). Each guide may take longer the first time. Start with YouTube.
-3. [Claude drafts](anthropic.md). Optional and command line only: without it, your own notes become the
+2. [Claude drafts](anthropic.md). Optional and command line only: without it, your own notes become the
    first draft, or your agent writes the text.
 
 If something does not work, see [troubleshooting](../troubleshooting.md).

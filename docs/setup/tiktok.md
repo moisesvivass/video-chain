@@ -74,7 +74,7 @@ For the Sandbox the pages only need to exist. TikTok checks that you own them on
 > video-chain**, paste the two values into **TikTok: client key** and **TikTok: client secret**, and save.
 > Then ask in the chat: "connect my TikTok". In the browser tab, log in with the account you added as a
 > target user and allow access. Then go back to
-> [the extension guide](desktop-extension.md#5-check-the-setup-and-connect-your-accounts). Step 2 on this
+> [the extension guide](desktop-extension.md#4-check-the-setup-and-connect-your-accounts). Step 2 on this
 > page is for the command line.
 
 ## 2. Tell the chain (command line)

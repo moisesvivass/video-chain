@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..domain.models import Sound, Visibility
 from ..domain.states import EDITABLE, State
-from ..media.ffmpeg import video_path
+from ..media.files import video_path
 from ..media.prepare import prepare
 from ..media.probe import file_changed, probe, sha256_file
 from ..store.records import PostRecord, TargetRecord
