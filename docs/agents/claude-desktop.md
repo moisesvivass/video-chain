@@ -13,9 +13,9 @@ version:
 
 ## How approval works here
 
-Claude Desktop does not show approval cards for desktop extensions today. When the agent calls `approve`,
-an approval page opens in your browser on this computer. It shows the video and the exact post. Press
-Approve or Not now.
+When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
+and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
+Then go back to the chat and say you approved it.
 
 ## Check it works
 

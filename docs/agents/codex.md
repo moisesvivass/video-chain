@@ -52,8 +52,8 @@ See [Your client IDs and secrets](README.md#your-client-ids-and-secrets).
 
 ## How approval works here
 
-If Codex shows an approval card, you answer it in the session. If it does not, an approval page opens in
-your browser on this computer. We have not confirmed which one Codex does.
+When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
+and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
 
 ## Check it works
 

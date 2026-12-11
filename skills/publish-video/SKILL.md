@@ -12,9 +12,9 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
 
 ## Three rules
 
-1. **The person approves, not you.** The `approve` tool shows the exact post in an approval card in the
-   chat. If the app cannot show a card, an approval page opens in the person's browser on this computer.
-   Wait for their answer. Never answer the card, press Approve, or look for another way to approve.
+1. **The person approves, not you.** The `approve` tool opens a page in the person's browser on this
+   computer, with the video and the exact post. Wait for their answer. Never open the page, press Approve, or
+   look for another way to approve.
 2. **Never handle secrets.** Do not ask for, read, repeat or store client secrets, API keys, tokens or
    passwords. The person types them into the plugin's options (`/plugin configure video-chain@video-chain`).
    If they paste a secret into the chat, tell them to revoke it and make a new one.
@@ -39,8 +39,8 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
    title for YouTube, a short caption for Instagram and TikTok. Do not invent facts about the video.
 6. **Show.** Call `show` for each target and give the person exactly what would be published: file,
    account, visibility, title and text. Change what they ask for with `edit`, then `show` again.
-7. **Approve.** When the person says a target is ready, call `approve` for it. Tell them to answer the
-   approval card, or the approval page in their browser. If anything changes after they approve, the
+7. **Approve.** When the person says a target is ready, call `approve` for it. Tell them to answer on
+   the page that opens in their browser, then come back to the chat. If anything changes after they approve, the
    approval is cancelled and they approve again.
 8. **Publish.** Ask "Publish now?" and wait for a yes. Then call `publish` for each approved target and
    give the person the link it returns.
@@ -49,9 +49,10 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
 
 - Call `status` at any time. It lists every post and target and what each one is waiting for.
 - **Failed:** read the reason, help fix the cause, then call `retry` to send the target back to draft.
-- **Uncertain:** the post may already be live. Do not retry. Ask the person to look on the network, then
-  to run `videochain resolve` themselves in a terminal.
+- **Uncertain:** the post may already be live. Do not retry. Call `tick`, which looks for it. If it is still
+  uncertain, call `resolve`: a page asks the person whether the post is on the network.
+- **Mismatch:** the live post differs from what was approved. Call `accept`: a page asks the person whether
+  to keep it.
 - **The person changes their mind before it goes out:** call `cancel`. It cannot be undone. To post that
   video there later, they add it again.
-- **No card and no page appeared:** nothing was approved. The person can run `videochain approve TARGET`
-  in a terminal instead.
+- **No page appeared:** nothing was approved. Call `approval_page` to open it again.

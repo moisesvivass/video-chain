@@ -12,8 +12,8 @@ A video goes through five steps:
 1. **Add.** The chain reads the file with ffprobe and creates one target for each platform the person chose.
 2. **Draft.** Each target gets a draft, written by an AI writer or taken from the person's notes. Every edit
    is stored as a new version, never written over the old one.
-3. **Approve.** A person approves each target: on an approval card in the chat, on the approval page in
-   their browser, or at an interactive terminal. Nothing else can approve (rule 4).
+3. **Approve.** A person approves each target: on the approval page in their browser, at an interactive
+   terminal, or on a card in the chat if they turned cards on. Nothing else can approve (rule 4).
 4. **Publish.** The gate checks that the approval is still current and that no upload is already open,
    then hands the target to the platform's adapter.
 5. **Verify.** The chain reads the post back from the platform and compares it with what was approved.
@@ -109,10 +109,10 @@ These live in code and are tested. They are not instructions to a model.
    never from the model or from a tool argument (decision 0006):
    - The command `videochain approve` refuses without an interactive terminal and asks for a short code
      typed back.
-   - The MCP `approve` tool asks the chat app to show an approval card (MCP form elicitation). The answer
-     comes back through the app's own interface.
-   - When the app cannot show a card, the tool opens an approval page in the person's browser, served on
-     `127.0.0.1`, with Approve and Not now buttons.
+   - The MCP `approve` tool opens an approval page in the person's browser, served on `127.0.0.1`, with
+     Approve and Not now buttons.
+   - With `--approval-cards`, the tool asks the chat app to show a card instead (MCP form elicitation). The
+     app answers it, so it is opt-in, and never offered to an agent that connects over HTTP.
 
    Every way shows the same review screen and approves the digest of exactly what was shown (rule 3).
    There is no flag or environment variable that bypasses it. Coding agents are told never to approve

@@ -1,6 +1,6 @@
 # 0006: A person approves every post, in the chat or in the browser
 
-Supersedes [0004](0004-person-approves.md).
+Supersedes [0004](0004-person-approves.md). Changed on Dec 10 2026 (0.2.1): see the last section.
 
 **Context.** Decision 0004 made `approve` an interactive terminal command with a code typed back. That
 holds for a person who lives in a terminal. It fails for the people the chain is now built for: a creator
@@ -34,3 +34,9 @@ The approval page is a small web server on the person's computer, which is new s
 loopback only, and it must accept an answer only from its own page. A card can time out before a slow
 reader answers, and the person has to ask again. Every post still needs a person once, and batch approval
 is still not offered.
+
+**Changed in 0.2.1: the page is the default, and the card is opt-in.** An audit showed that the card is
+answered by the client, not by a person: a program holding an agent key in HTTP mode accepted its own card
+and published. Local apps can also be set to accept cards with nobody there. So `approve` opens the page
+everywhere. A person who trusts their app can start the server with `--approval-cards`; over HTTP a card is
+never offered. `resolve` and `accept` are tools since 0.2.0, and ask on the same kind of page.

@@ -52,19 +52,19 @@ scripts and coding agents from approving by accident, or because some text they 
 strong speed bump, not a lock: a program that controls your terminal could still type the code. Keep that in
 mind if you let an agent run commands on your computer unattended.
 
-**On an approval card in the chat.** Through the MCP server (`videochain-mcp`), the `approve` tool does not
-approve anything by itself. It asks the chat app to show the person an approval card (MCP form elicitation)
-with exactly what the review screen shows, plus the start of the approval fingerprint. The answer comes from
-the person, through the app's own interface, and the AI model cannot give it. Only an accepted card with the
-box ticked approves, and only for the exact post on that card: if the target changes before the answer, the
-card changes and the person is asked again. A card that closes unanswered is not an approval.
-
-**On an approval page in the browser.** When the chat app cannot show a card, the `approve` tool opens a
-page in the person's browser on this computer (`http://127.0.0.1:<port>/...`). It shows the video and the
+**On an approval page in the browser.** This is the default. Through the MCP server (`videochain-mcp`), the
+`approve` tool does not approve anything by itself: it opens a page in the person's browser on this computer
+(`http://127.0.0.1:<port>/...`). It shows the video and the
 same review screen, with two buttons: Approve and Not now. The page is served only on the loopback address,
 so it cannot be reached from the network. Rules 1 and 2 under "Where it is going" apply to it. The tool
 never accepts an approval as an argument, so the model has no value it could send in place of the person's
 click.
+
+**On an approval card in the chat, only if you turn it on.** Started with `--approval-cards`, the server asks
+the chat app to show a card (MCP form elicitation) instead of opening the page. Know what that rests on: the
+card is answered by the app, not by you directly, and an app or a hook can be set to accept it with nobody
+there. Turn it on only in an app you trust to wait for you. Only an accepted card with the box ticked
+approves, and only the exact post on it. Agents that connect over the network never get a card.
 
 All three rest on the person being the one who answers. A chat app built to answer cards on its own, or a
 program that controls your browser or your terminal, could approve without you. Use video-chain with chat
@@ -77,7 +77,10 @@ By default the MCP server talks only to the app that started it, on this compute
 also serves it over HTTP on `127.0.0.1`, for agents that cannot start a local program. Every request must
 carry an agent key that you make with `videochain agents add NAME`: one key per agent, each revocable alone
 with `videochain agents revoke NAME`, and stored only as a SHA-256 fingerprint. Treat a key like a password:
-anyone who holds it can add, draft and publish what you have approved. Each key is rate limited, and every
+anyone who holds it can list your posts and the videos in your videos folder, add one of those videos, write
+and change drafts, cancel a post that has not gone out, open approval pages on your computer, and publish what
+you have approved. It cannot approve, sign in to a network, or reach a file outside the videos folder. (In
+0.2.0 a key could approve by answering its own card: use 0.2.1 or later.) Each key is rate limited, and every
 request is written to `agent-audit.log` without keys or content.
 
 A cloud agent can reach it only if you open a tunnel from the internet to that port yourself. That is your

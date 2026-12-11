@@ -37,9 +37,9 @@ The numbered rules in `docs/architecture.md` ("The rules the code enforces") are
   reason, the database or printed output. Tokens go in headers. One documented exception: TikTok's
   short-lived pre-signed `upload_url` is kept in the checkpoint, because a resume without it would post twice.
 - A way to approve without a person (decision 0006). The command line needs the code typed at an
-  interactive terminal. The MCP `approve` tool may take its answer only from the approval card (form
-  elicitation) or from the approval page. Flag any approval that comes from a tool argument, a flag, an env
-  var, a default, or a client that cannot show the card and gets anything but a refusal or the page.
+  interactive terminal. The MCP `approve` tool may take its answer only from the approval page, or from a
+  card (form elicitation) when the person started the server with `--approval-cards`. Flag any approval that
+  comes from a tool argument, an env var or a default, and any card offered to a client over HTTP.
 - An approval page reachable from anywhere but `127.0.0.1`, or one whose Approve action another website,
   a script or the model could trigger: it must accept only a request that comes from its own page.
 - An import that breaks the layer table in `tests/test_architecture.py`.
