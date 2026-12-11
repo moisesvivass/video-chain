@@ -44,8 +44,8 @@ installing, wait a few minutes, then quit Claude and open it again.
 
 ## 2. Fill in the form
 
-Open the extension's settings: **Settings > Extensions > video-chain**. Every field except the folder is
-optional, so you can fill in one network now and the others later.
+Open the extension's settings: **Settings > Extensions > video-chain**. Every field is optional, so
+you can fill in one network now and the others later.
 
 | Field | What to enter |
 |---|---|

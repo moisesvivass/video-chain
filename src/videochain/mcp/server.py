@@ -80,6 +80,11 @@ the network; if one is `mismatch`, `accept` asks them whether to keep it as it i
 Never ask for, read or repeat API keys, client secrets, tokens or passwords: the person types them into
 the extension's settings or `videochain connect`, never into the chat."""
 
+REMOTE_NOTE = """
+You are reaching the person's computer over the network, so two steps differ. You cannot see their files:
+call `videos` and pass `add` a file name from it, never a path. And you cannot `connect` a network: the
+person does that on their own computer. Pages open in the browser of that computer, not where you run."""
+
 TOOLS = frozenset(
     {
         "setup",
@@ -175,7 +180,8 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     itself proves nothing, so it never gets a card, it can only add videos from the videos folder, and
     signing in to a network stays with the person."""
     cards = cards and not remote
-    server = MCPServer("video-chain", instructions=INSTRUCTIONS, version=__version__)
+    instructions = INSTRUCTIONS + REMOTE_NOTE if remote else INSTRUCTIONS
+    server = MCPServer("video-chain", instructions=instructions, version=__version__)
 
     @server.tool(annotations=LOCAL)
     def setup() -> str:

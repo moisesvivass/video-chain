@@ -24,6 +24,7 @@ from mcp_types import ElicitResult
 from tests.cli.test_cli import run
 from videochain.auth.agent_keys import PREFIX, AgentKeyError, AgentKeys
 from videochain.mcp.http import AUDIT_FILE, Gate, allowed_hosts, http_app
+from videochain.mcp.server import build
 
 
 def test_a_key_is_shown_once_and_only_its_hash_is_kept(tmp_path: Path) -> None:
@@ -166,6 +167,7 @@ def test_no_key_can_approve_even_if_its_client_answers_every_card(
 
 
 def test_a_key_reaches_only_the_videos_folder_and_starts_no_sign_in(home: Path, clip: Path) -> None:
+    assert "never a path" in (build(home, remote=True).instructions or "")
     with serving(home) as (url, key):
         add, connect = remotely(
             url,
