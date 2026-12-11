@@ -107,8 +107,8 @@ Put the finished video in your videos folder: `Videos/video-chain` in your home 
 tool and picks the video by name.
 
 Then talk to the agent as usual: "Post the bread video on YouTube and TikTok, private". It adds the video,
-writes the text, and asks to approve. The approval page opens on your computer. You approve there, and the
-agent publishes.
+writes the text, and asks to approve. The approval page opens on your computer. You approve there, and it goes
+out. The agent then gives you the link.
 
 ## What protects you
 

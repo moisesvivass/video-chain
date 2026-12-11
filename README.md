@@ -56,7 +56,7 @@ video-chain is an MCP server. MCP is an open standard, so the same tools work in
 | Gemini CLI | A local MCP server in its settings file | [docs/agents/gemini-cli.md](docs/agents/gemini-cli.md) |
 | Cursor | A local MCP server in its settings | [docs/agents/cursor.md](docs/agents/cursor.md) |
 | Codex | A local MCP server in its settings file | [docs/agents/codex.md](docs/agents/codex.md) |
-| Cloud agents (Grok, Meta Muse and others) | HTTP mode, protected by a token you create | [docs/agents/remote-agents.md](docs/agents/remote-agents.md), [docs/agents/http-mode.md](docs/agents/http-mode.md) |
+| Cloud agents (Grok, Meta Muse and others) | HTTP mode, protected by a key you create for each agent | [docs/agents/remote-agents.md](docs/agents/remote-agents.md), [docs/agents/http-mode.md](docs/agents/http-mode.md) |
 
 All the agent guides are listed in [docs/agents/README.md](docs/agents/README.md). Only the Claude Desktop
 row needs no terminal. The other rows ask you to type a command or edit a settings file.
@@ -70,7 +70,7 @@ would like.
 |---|---|---|---|---|
 | **YouTube** | About 20 minutes | A Google account with a YouTube channel, and a free Google Cloud project of your own | The video is private unless you ask for public or unlisted. Public works from your own unverified project: YouTube lifted that lock on Nov 2 2026. YouTube can also schedule the video itself. | In Google's console you must press **Publish app**. If the app stays in **Testing**, Google ends your sign-in every 7 days. One project can upload 100 videos a day. |
 | **Instagram** | About 30 minutes, plus the account chores if you have a personal account | An Instagram professional account (Business or Creator), linked to a Facebook Page, and a Meta developer app | The Reel is public at once. Instagram has no private posts. | You need the Facebook Page even if you never use it. You connect again every 90 days. Not confirmed yet: whether people with no role on your Meta app can see a Reel posted while the app is in development mode. |
-| **TikTok** | About 30 minutes, plus a small website with terms and privacy pages | A TikTok account and a TikTok developer app | The post arrives private. Only you see it, under the lock tab on your profile. | It stays private until TikTok audits your app, and your TikTok account must be set to private while you post. TikTok's audit is for apps made for many people, not for a personal tool. Treat TikTok as a test for now. |
+| **TikTok** | About 30 minutes, plus a small website with terms and privacy pages | A TikTok account and a TikTok developer app | The post arrives private. Only you see it, under the lock tab on your profile. | It stays private until TikTok audits your app, and your TikTok account must be set to private while you post. TikTok's audit is for apps made for many people, not for a personal tool. video-chain refuses a public TikTok post before you approve it. Treat TikTok as a test for now. |
 
 The setup guides: [YouTube](docs/setup/youtube.md), [Instagram](docs/setup/meta.md),
 [TikTok](docs/setup/tiktok.md). Setting up all three takes two to three hours in total, done once.
@@ -85,8 +85,8 @@ Before anything is published, video-chain shows you the exact post: the video, t
 text, who can see it and when it goes out. Only you can approve it. The AI cannot.
 
 You see it on **an approval page in your browser**. It opens on this computer, at an address that starts with
-`http://127.0.0.1`, and shows the video and the post, with two buttons: **Approve and allow publishing** and
-**Not now**. It waits 15 minutes; after that, ask for it again.
+`http://127.0.0.1`, and shows the video and the post, with two buttons: **Approve and post** and **Not now**.
+Approving posts it: there is nothing else to confirm. It waits 15 minutes; after that, ask for it again.
 
 The approval covers that exact version. If the video, the text, the account, the visibility or the time
 changes afterwards, the approval is cancelled and you are asked again. An approval also runs out: after a
@@ -307,7 +307,7 @@ publishes it at that moment, even if your computer is off by then. A scheduled Y
 at its time, so it needs `--visibility public`.
 
 Instagram, TikTok and Pinterest cannot schedule through their APIs. For them the target waits on your
-computer, and `uv run videochain tick` publishes it once the time has come. To make that automatic, have
+computer. From a chat app, video-chain sends it at its time while that app is open. From the command line, `uv run videochain tick` publishes it once the time has come. To make that automatic, have
 your system run `tick` every few minutes (Task Scheduler on Windows, cron or launchd on macOS and Linux).
 For those platforms the computer has to be on at the scheduled time.
 
@@ -345,7 +345,7 @@ music, so treat it as a last resort.
 | `status` | Lists every video and where it stands on each platform |
 | `catalog` | Lists your recent posts on each platform, matched to your masters |
 | `fetch PLATFORM POST_ID` | Downloads one of your own posts when you have no master |
-| `token` | Creates the token that protects HTTP mode |
+| `agents` | Adds, lists or revokes the keys that let a cloud agent in through HTTP mode |
 
 `uv run videochain COMMAND --help` explains the options of any command.
 

@@ -13,6 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import platformdirs
+import tzlocal
 
 from ..domain.credentials import secret_kind
 
@@ -135,6 +136,15 @@ def zone(name: str) -> ZoneInfo | None:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: characters no file name may have
         return None
+
+
+def local_zone() -> str:
+    """The name of this computer's own timezone, or UTC when the system does not say."""
+    try:
+        name = tzlocal.get_localzone_name()
+    except (LookupError, ValueError, OSError):  # LookupError: a system timezone with no known name
+        return "UTC"
+    return name if name and zone(name) else "UTC"
 
 
 def _unknown_timezone(name: object) -> ConfigError:

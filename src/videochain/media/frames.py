@@ -16,6 +16,8 @@ _TURN = {90: "cclock", 270: "clock"}  # degrees counterclockwise to the transpos
 
 def frames(source: Path, duration_s: float, count: int, out_dir: Path) -> list[Path]:
     """`count` JPEG frames spread evenly over the video, avoiding the very first and last moments."""
+    if not count:  # a writer that looks at no pictures: the file is not even opened
+        return []
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     with opened(source) as (container, stream):

@@ -53,6 +53,12 @@ class LocalPlatform:
     def validate(self, request: PublishRequest) -> list[Problem]:
         return []
 
+    def account_name(self) -> str:
+        return f"the folder {self.export_dir}"
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        return ()
+
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
     ) -> PublishResult:

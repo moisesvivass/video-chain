@@ -38,6 +38,16 @@ class Platform(Protocol):
         """Platform-specific problems, without any network call."""
         ...
 
+    def account_name(self) -> str:
+        """The connected account by the name a person knows it by, asked of the platform once,
+        with no retries (a person is waiting); "" when the platform will not say."""
+        ...
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        """What the post states about itself besides its text, in plain words, defaults included: the person
+        answers for these declarations, so the review shows every one."""
+        ...
+
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
     ) -> PublishResult:

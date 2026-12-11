@@ -39,11 +39,7 @@ class Jobs:
     def run(self, key: str, work: Callable[[], str], *, running: str) -> str:
         """The result of `work` for `key`: a finished job's result, or a new job's if it ends within the wait.
         Otherwise `running`, and the job goes on. Errors from the job are raised here, once."""
-        with self._lock:
-            job = self._jobs.get(key)
-            if job is None or (job.done.is_set() and self._clock() - job.ended > KEEP_RESULT):
-                job = self._jobs[key] = _Job()
-                threading.Thread(target=self._work, args=(job, work), name=f"job-{key}", daemon=True).start()
+        job = self._job(key, work, keep=KEEP_RESULT)
         if not job.done.wait(self._wait()):
             return running
         with self._lock:
@@ -52,6 +48,20 @@ class Jobs:
         if job.error is not None:
             raise job.error
         return job.result
+
+    def start(self, key: str, work: Callable[[], str]) -> None:
+        """Start `work` for `key` without waiting, unless it is running. An older answer nobody read gives way
+        to the new one: it is about a moment that has passed."""
+        self._job(key, work, keep=0)
+
+    def _job(self, key: str, work: Callable[[], str], *, keep: float) -> _Job:
+        """The job for `key`: the one running, the one that ended within `keep` seconds, or a new one."""
+        with self._lock:
+            job = self._jobs.get(key)
+            if job is None or (job.done.is_set() and self._clock() - job.ended >= keep):
+                job = self._jobs[key] = _Job()
+                threading.Thread(target=self._work, args=(job, work), name=f"job-{key}", daemon=True).start()
+            return job
 
     def _work(self, job: _Job, work: Callable[[], str]) -> None:
         try:

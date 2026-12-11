@@ -15,9 +15,11 @@ import os
 import sys
 import webbrowser
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from threading import Event, Lock, Thread
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import AcceptedElicitation, Elicit, ElicitationResult, MCPServer, Resolve
@@ -27,7 +29,7 @@ from mcp_types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .. import __version__
-from ..config.settings import Settings, default_home, form_home, load
+from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.states import State
 from ..frontend.approval_page import ApprovalPages, Question
 from ..frontend.calls import (
@@ -37,7 +39,6 @@ from ..frontend.calls import (
     edit_target,
     publish_target,
     retry_target,
-    review_screen,
     status_text,
     target_text,
     tick_text,
@@ -46,6 +47,7 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
+from ..frontend.screen import Screen, review_screen
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -65,14 +67,15 @@ characters), a description and tags; Instagram and TikTok take only the text, up
 Check each target with `show`. Then `approve` asks the person: a page opens in their browser with the video
 and exactly what will be published (or a card in their chat app, if they turned cards on). Only the person
 can answer: never answer, approve or click for them, and never try to open or read the approval page
-yourself. If they saw nothing, `approval_page` opens the page again. Once a target is approved, `publish`
-sends it; on a target already in progress it continues the upload and then reads the post back. Each target
-goes out once: publishing it again uploads nothing, and adding the same file again makes no second copy.
+yourself. If they saw nothing, `approval_page` opens the page again. A post approved on the page goes out by
+itself: call `publish` to see how it ended and give the person the link. After a card or a terminal approval,
+`publish` sends it. On a target already in progress it continues the upload and then reads the post back. Each
+target goes out once: publishing it again uploads nothing, and adding the same file again makes no second copy.
 `retry` sends a failed target back to drafted once its cause is fixed. Unless the person picks a visibility,
 each network gets its most private one; Instagram has no private posts, so tell the person before publishing
 that a Reel will be public.
-An approval is the person's yes: `publish` right after it, unless they asked to wait; the next `tick` also
-sends an approved target that has no time. To post later, set its time with `edit` before they approve. If
+An approval is the person's only yes: there is nothing more to ask. The next `tick` also sends an approved
+target that has no time. To post later, set its time with `edit` before they approve. If
 they change their mind before it goes out, `cancel` stops it; adding the video again starts it over.
 At the start of a chat, and after a scheduled time, call `tick`: it sends scheduled posts whose time came,
 continues paused uploads, reads published posts back, and looks for posts whose upload was interrupted. If a
@@ -108,6 +111,8 @@ TOOLS = frozenset(
 )
 JOB_WAIT = 40.0  # seconds a long tool call waits before answering "still running" (chat apps stop near 60)
 JOBS = Jobs(lambda: JOB_WAIT)  # one per process: a second server for the same home sees the same jobs
+DUE_EVERY = 60.0  # seconds between looks for a scheduled post whose time came
+SENDING = Lock()  # posts approved one after another wait their turn, instead of finding the run lock taken
 CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
 ARGUMENT = {"draft": "post"}  # every other tool takes a target
 
@@ -131,14 +136,13 @@ def shows_cards(call: Call) -> bool:
 @dataclass(frozen=True)
 class Review:
     target: int
-    digest: str
-    lines: list[str]
+    screen: Screen
     video: Path
 
     @property
     def card(self) -> str:
         """The card's text: the approval code first, so a cut card still names what is approved."""
-        return "\n".join([f"Approve exactly this? (approval {self.digest[:12]})", *self.lines])
+        return "\n".join([f"Approve exactly this? (approval {self.screen.digest[:12]})", *self.screen.lines])
 
 
 def as_tool(name: str, arg: str = "") -> str:
@@ -154,6 +158,7 @@ Visibility = Literal["public", "unlisted", "private"]
 TargetId = Annotated[int, Field(description="The target's number, as `status` lists it")]
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+ASKS = ToolAnnotations(read_only_hint=True, open_world_hint=True)  # reads the account's name on the network
 LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 # Posting on a person's real account cannot be taken back by the chain: marked destructive so a client that
 # approves tools on its own still asks first. It never uploads a target twice, so calling it again is safe.
@@ -173,6 +178,46 @@ def opened(home: Path) -> Iterator[tuple[Settings, Context]]:
             yield settings, ctx
     except KNOWN as err:
         raise ToolError(str(err)) from None
+
+
+def send(home: Path, target: int) -> str:
+    """Take an approved target one step: upload it, or continue it and read it back."""
+    try:
+        with SENDING, opened(home) as (settings, ctx):
+            return publish_target(settings, ctx, target, say=as_tool)
+    except ToolError:
+        raise
+    except Exception as err:  # only its type: the message may hold request data
+        raise ToolError(
+            f"something unexpected happened ({type(err).__name__}). Call {as_tool('tick')}, and if the "
+            f"target is uncertain after that, {as_tool('resolve', str(target))}"
+        ) from None
+
+
+def start_sending(home: Path, target: int) -> None:
+    JOBS.start(f"{home}|publish:{target}", partial(send, home, target))
+
+
+def send_due(home: Path) -> None:
+    """Start what the person already approved and is due by now: a post whose time came, on a network that
+    cannot schedule, and one the network was still processing. Nothing here needs, or asks for, a decision."""
+    if not (home / CONFIG_NAME).exists():
+        return  # nothing is set up yet, and this is not the moment to do it
+    with opened(home) as (_, ctx):
+        now = ctx.clock.now()
+        waiting = ctx.targets.in_states(State.QUEUED)
+        due = [t.id for t in waiting if t.publish_at is None or t.publish_at <= now]
+        due += [t.id for t in ctx.targets.in_states(State.PROCESSING)]
+    for target in due:
+        start_sending(home, target)
+
+
+def keep_sending(home: Path, stop: Event) -> None:
+    """`send_due` every minute for as long as the app keeps this server running, so a scheduled post goes out
+    at its time and not at the next chat. What fails is left for `tick`, which tells the person."""
+    while not stop.wait(DUE_EVERY):
+        with suppress(Exception):
+            send_due(home)
 
 
 def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer:
@@ -220,10 +265,18 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         )
 
     def decide(target: int, digest: str) -> str:
-        """The page's Approve button: approve exactly the digest the page showed, from the page's own thread."""
+        """The page's Approve button: approve exactly the digest the page showed, from the page's own thread.
+        That yes is the only one, so the post starts on its way here, with nobody having to go back and ask."""
         with opened(home) as (_, ctx):
             approve_service(ctx, target, shown_digest=digest)
-        return f"Target {target} is approved. Go back to the chat and ask to publish it."
+            record = ctx.targets.get(target)
+            holds = ctx.platform(record.platform).capabilities.native_schedule is not None
+        start_sending(home, target)
+        if record.publish_at is not None and holds:
+            return "It is uploading now, and the network publishes it at its time, even with this computer off."
+        if record.publish_at is not None:
+            return "It goes out at its time, if this computer is on and your chat app is open."
+        return "It is going out now. Ask in the chat how it went, and you get the link."
 
     pages = ApprovalPages(decide)
     jobs = JOBS
@@ -235,11 +288,11 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             record = ctx.targets.get(target)
             if already_approved(record):
                 raise ToolError(f"target {target} is already approved: {as_tool('publish', str(target))} sends it")
-            digest, lines, problems = review_screen(ctx, record, settings.timezone)
+            screen = review_screen(ctx, record, settings.timezone)
             video = ctx.request_for(record).file
-        if problems:
-            raise ToolError("\n".join([*lines, f"Fix the problems with {as_tool('edit')} first."]))
-        return Review(target, digest, lines, video)
+        if screen.problems:
+            raise ToolError("\n".join([*screen.lines, f"Fix the problems with {as_tool('edit')} first."]))
+        return Review(target, screen, video)
 
     def ask_approval(shown: Annotated[Review, Resolve(review)], call: Call) -> Elicit[Approval] | InBrowser:
         """The browser page, or the approval card when the person turned cards on, the chat app can show one
@@ -249,7 +302,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         return InBrowser()
 
     def open_page(shown: Review) -> str:
-        url = pages.open(shown.target, shown.digest, shown.lines, shown.video)
+        url = pages.open(shown.target, shown.screen, shown.video)
         if not webbrowser.open(url):
             raise ToolError(
                 "could not open a browser on this computer, so nothing was approved: the person approves it with "
@@ -257,8 +310,9 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             )
         return (
             f"An approval page for target {shown.target} opened in the person's browser, with the video and exactly "
-            "what will be published. Ask them to approve it there (the page works for 15 minutes), then call "
-            f"{as_tool('publish', str(shown.target))}. Do not open or read the page yourself."
+            "what will be published. Ask them to approve it there (the page works for 15 minutes) and to tell you "
+            f"when they did. It goes out by itself then: {as_tool('publish', str(shown.target))} says how it "
+            "ended. Do not open or read the page yourself."
         )
 
     @server.tool(annotations=LOCAL)
@@ -269,7 +323,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     ) -> str:
         """Ask the person to approve one target. A page opens in their browser with the video and exactly what
         will be published, or their chat app shows a card if they turned cards on. Only they can answer.
-        Nothing is published here; `publish`, or the next `tick`, does that once it is approved."""
+        Approved on the page, it goes out by itself; after a card, `publish` sends it."""
         if isinstance(answer, AcceptedElicitation) and isinstance(answer.data, InBrowser):
             return open_page(shown)
         if not (isinstance(answer, AcceptedElicitation) and isinstance(answer.data, Approval) and answer.data.approve):
@@ -278,7 +332,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
                 f"approval card, {as_tool('approval_page', str(target))} opens the approval page in their browser."
             )
         with opened(home) as (_, ctx):
-            approve_service(ctx, target, shown_digest=shown.digest)  # refusals become ToolErrors in `opened`
+            approve_service(ctx, target, shown_digest=shown.screen.digest)  # refusals become ToolErrors in `opened`
         return f"Approved. Publish it with {as_tool('publish', str(target))}."
 
     @server.tool(annotations=LOCAL)
@@ -292,9 +346,9 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             record = ctx.targets.get(target)
             if record.state is not needs:
                 raise ToolError(f"target {target} is {record.state.value}, not {needs.value}: nothing to settle")
-            _, lines, _ = review_screen(ctx, record, settings.timezone)
+            screen = review_screen(ctx, record, settings.timezone)
             video = ctx.request_for(record).file
-        url = pages.ask(target, lines, video, question)
+        url = pages.ask(target, screen, video, question)
         if not webbrowser.open(url):
             raise ToolError(f"could not open a browser on this computer, so target {target} stays as it is")
         return (
@@ -310,7 +364,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         already approved."""
 
         def everything_due() -> str:
-            with opened(home) as (settings, ctx):
+            with SENDING, opened(home) as (settings, ctx):
                 return tick_text(settings, ctx)
 
         return jobs.run(
@@ -372,7 +426,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             networks = ", ".join(sorted(settings.platforms)) or "none"
             return f"{status_text(settings, ctx, say=as_tool)}\n\nNetworks enabled: {networks}"
 
-    @server.tool(annotations=READ)
+    @server.tool(annotations=ASKS)
     def show(target: TargetId) -> str:
         """One target: its settings, draft and history, and exactly what would be published, with anything that
         stops it from going out."""
@@ -381,13 +435,13 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             record = ctx.targets.get(target)
             if record.state is not State.DRAFTED:
                 return shown
-            _, preview, problems = review_screen(ctx, record, settings.timezone)
+            screen = review_screen(ctx, record, settings.timezone)
             step = (
                 "Fix the problems with `edit` first."
-                if problems
+                if screen.problems
                 else f"To publish it, the person approves it with {as_tool('approve', str(target))}."
             )
-            return "\n".join([shown, "\nWhat would be published", *preview, step])  # the draft as is
+            return "\n".join([shown, "\nWhat would be published", *screen.lines, step])  # the draft as is
 
     @server.tool(annotations=LOCAL)
     def add(
@@ -489,24 +543,12 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     @server.tool(annotations=OUTWARD)
     def publish(target: TargetId) -> str:
         """Publish a target the person approved, or continue one in progress. It never uploads the same target
-        twice. The approval is the person's yes: publish then, unless they asked you to wait. A large upload
+        twice. Call it after the person approves: it sends the post, or says how it went if it is out. A large upload
         goes on after this answers; call it again in a minute to see how it ended."""
-
-        def send() -> str:
-            try:
-                with opened(home) as (settings, ctx):
-                    return publish_target(settings, ctx, target, say=as_tool)
-            except ToolError:
-                raise
-            except Exception as err:  # only its type: the message may hold request data
-                raise ToolError(
-                    f"something unexpected happened ({type(err).__name__}). Call {as_tool('tick')}, and if the "
-                    f"target is uncertain after that, {as_tool('resolve', str(target))}"
-                ) from None
 
         return jobs.run(
             f"{home}|publish:{target}",
-            send,
+            partial(send, home, target),
             running=f"Target {target} is still uploading. Call {as_tool('publish', str(target))} again in a "
             "minute to see how it ended; it never uploads it twice.",
         )
@@ -534,6 +576,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     safe_output()
     home = form_home(args.home) if args.home is not None else default_home()
+    Thread(target=keep_sending, args=(home, Event()), name="scheduled-posts", daemon=True).start()
     if not args.http:
         build(home, cards=args.approval_cards).run("stdio")
         return 0

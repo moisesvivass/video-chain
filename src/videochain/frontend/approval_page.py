@@ -26,12 +26,14 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
+
+from .screen import Screen
 
 EXPIRES_AFTER = 15 * 60  # seconds an unanswered page stays valid
 MAX_FORM = 2048  # bytes: the form holds a choice, the digest and at most one short line of text
@@ -42,6 +44,7 @@ _RANGE = re.compile(r"bytes=(\d*)-(\d*)$")
 Decide = Callable[[int, str], str]
 """Approve target N for digest D, and return a sentence for the person. Raises on a refusal."""
 
+AGAIN = "To see the post again, go back to the chat and ask for a new approval page."
 DECLINE = "decline"  # the choice every question has: change nothing
 
 
@@ -57,13 +60,14 @@ class Question:
     done_title: str = "Done"
     field: str | None = None  # the label of an optional one-line text box
     note: str = ""
+    approval: bool = False  # it asks for a yes before posting, so the page says all that yes covers
 
 
 @dataclass
 class Pending:
     target: int
     digest: str
-    lines: list[str]
+    screen: Screen
     video: Path
     expires: float
     question: Question
@@ -86,25 +90,24 @@ class ApprovalPages:
         assert self._server is not None
         return f"http://127.0.0.1:{self._server.server_address[1]}"
 
-    def open(self, target: int, digest: str, lines: list[str], video: Path) -> str:
+    def open(self, target: int, screen: Screen, video: Path) -> str:
         """Register an approval page for exactly this review and return its address. Any earlier page for
         the same target is withdrawn, so only the newest review can be approved."""
         question = Question(
-            title="Approve this post?",
-            lead="This is exactly what will be published. Nothing goes out until you approve it here. Once you do, "
-            "it goes out at its time, or as soon as video-chain runs if it has none.",
-            choices=(("approve", "Approve and allow publishing"), (DECLINE, "Not now")),
-            answer=lambda choice, text: self._decide(target, digest),
+            title=f"Post this on {screen.network}?",
+            lead="This is exactly what goes out. Nothing is posted until you approve it here, and if anything "
+            "changes after that, you are asked again.",
+            choices=(("approve", "Approve" if screen.scheduled else "Approve and post"), (DECLINE, "Not now")),
+            answer=lambda choice, text: self._decide(target, screen.digest),
             done_title="Approved",
-            note=f"Approval code {digest[:12]}. If anything changes before it goes out, this approval is "
-            "cancelled and you are asked again.",
+            approval=True,
+            note=f"This page works for {EXPIRES_AFTER // 60} minutes. Approval code {screen.digest[:12]}.",
         )
-        return self.ask(target, lines, video, question, digest)
+        return self.ask(target, screen, video, question)
 
-    def ask(self, target: int, lines: list[str], video: Path, question: Question, digest: str = "") -> str:
+    def ask(self, target: int, screen: Screen, video: Path, question: Question) -> str:
         """Register a page that asks the person `question` about a target, and return its address."""
         self._start()
-        digest = digest or secrets.token_hex(16)
         code = secrets.token_urlsafe(32)
         with self._lock:
             self._drop_expired()
@@ -113,7 +116,7 @@ class ApprovalPages:
                     pending.outcome = "replaced by a newer page"
                     pending.done.set()
                     del self._pending[old]
-            self._pending[code] = Pending(target, digest, lines, video, self._clock() + EXPIRES_AFTER, question)
+            self._pending[code] = Pending(target, screen.digest, screen, video, self._clock() + EXPIRES_AFTER, question)
         return f"{self.origin}/approve/{code}"
 
     def wait(self, url: str, timeout: float) -> str | None:
@@ -165,9 +168,9 @@ class ApprovalPages:
         with self._lock:
             self._drop_expired()
             pending = self._pending.pop(code, None)
-        no = "Not approved" if pending is None or pending.question.done_title == "Approved" else "Nothing changed"
+        no = "Not approved" if pending is None or pending.question.approval else "Nothing changed"
         if pending is None or pending.outcome is not None:
-            return no, "This page was already used or has expired. Nothing changed."
+            return no, f"This page was already used or has expired. Nothing changed. {AGAIN}"
         if not secrets.compare_digest(digest, pending.digest):
             pending.outcome = "the page did not match the review"
             pending.done.set()
@@ -175,7 +178,7 @@ class ApprovalPages:
         if choice == DECLINE:
             pending.outcome = "declined"
             pending.done.set()
-            return no, "Nothing changed, and nothing was published. You can close this tab."
+            return no, "Nothing changed, and nothing was published."
         try:
             said = pending.question.answer(choice, text)
         except Exception as err:  # a refusal from the chain, shown to the person in plain words
@@ -225,7 +228,7 @@ class _Handler(BaseHTTPRequestHandler):
         if len(parts) >= 2 and parts[0] == "approve":
             pending = self.owner._take(parts[1])
             if pending is None:
-                self._page(HTTPStatus.GONE, "This approval page has expired or was already used.", [])
+                self._page(HTTPStatus.GONE, "This page has expired or was already used", [AGAIN])
                 return
             if len(parts) == 2:
                 self._review(parts[1], pending)
@@ -286,40 +289,39 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _page(self, status: HTTPStatus, title: str, paragraphs: list[str], body: str = "") -> None:
         nonce = secrets.token_urlsafe(16)
-        text = "".join(f"<p>{html.escape(p)}</p>" for p in paragraphs)
-        content = f"<h1>{html.escape(title)}</h1>{text}{body}"
-        document = _DOCUMENT.format(nonce=nonce, title=html.escape(title), body=content)
+        text = "".join(f"<p>{_e(p)}</p>" for p in paragraphs)
+        content = f"<main><h1>{_e(title)}</h1>{text}{body}</main>"
+        document = _DOCUMENT.format(nonce=nonce, title=_e(title), body=content)
         self._send(status, document.encode("utf-8"), "text/html; charset=utf-8", nonce, {})
 
     def _review(self, code: str, pending: Pending) -> None:
         nonce = secrets.token_urlsafe(16)
+        question, screen = pending.question, pending.screen
         video = ""
         if pending.video.is_file():
-            video = f'<video src="/approve/{html.escape(code)}/video" controls playsinline preload="metadata"></video>'
-        facts = "\n".join(html.escape(line) for line in pending.lines)
-        digest = html.escape(pending.digest)
-        question = pending.question
+            video = (
+                f'<div class=watch><video src="/approve/{_e(code)}/video" controls playsinline preload="metadata">'
+                f"</video><p class=small>If it does not play here, open this file: {_e(screen.file)}</p></div>"
+            )
         box = ""
         if question.field:
             box = (
-                f"<label class=field>{html.escape(question.field)}"
+                f"<label class=field>{_e(question.field)}"
                 f'<input type="text" name="text" maxlength="{MAX_TEXT}" autocomplete="off"></label>'
             )
         buttons = "".join(
-            f'<button name="decision" value="{html.escape(value)}" class={"yes" if i == 0 else "no"}>'
-            f"{html.escape(label)}</button>"
+            f'<button name="decision" value="{_e(value)}" class={"yes" if i == 0 else "no"}>{_e(label)}</button>'
             for i, (value, label) in enumerate(question.choices)
         )
-        note = f"<p class=small>{html.escape(question.note)}</p>" if question.note else ""
+        note = f"<p class=small>{_e(question.note)}</p>" if question.note else ""
         body = (
-            f"<h1>{html.escape(question.title)}</h1>"
-            f"<p class=lead>{html.escape(question.lead)}</p>"
-            f"{video}<pre>{facts}</pre>"
-            f'<form method="post" action="/approve/{html.escape(code)}">'
-            f'<input type="hidden" name="digest" value="{digest}">{box}{buttons}'
-            f"</form>{note}"
+            f"<main{' class=review' if video else ''}>{video}<div>"
+            f"<h1>{_e(question.title)}</h1><p class=lead>{_e(question.lead)}</p>{_facts(screen, question.approval)}"
+            f'<form method="post" action="/approve/{_e(code)}">'
+            f'<input type="hidden" name="digest" value="{_e(pending.digest)}">{box}{buttons}'
+            f"</form>{note}</div></main>"
         )
-        document = _DOCUMENT.format(nonce=nonce, title=html.escape(question.title), body=body)
+        document = _DOCUMENT.format(nonce=nonce, title=_e(question.title), body=body)
         self._send(HTTPStatus.OK, document.encode("utf-8"), "text/html; charset=utf-8", nonce, {})
 
     def _video(self, path: Path) -> None:
@@ -364,32 +366,90 @@ class _Handler(BaseHTTPRequestHandler):
 
 _DOCUMENT = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="same-origin"><title>{title} · video-chain</title>
+<meta name="referrer" content="same-origin"><title>{title} - video-chain</title>
 <style nonce="{nonce}">
-:root {{ color-scheme: light dark; --ink: #17202a; --paper: #f6f7f9; --card: #ffffff; --line: #d9dde3;
-  --go: #0b6e4f; --go-ink: #ffffff; --muted: #5b6573; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --ink: #e8ebef; --paper: #12161b; --card: #1b2128;
-  --line: #2d3540; --go: #2fae7f; --go-ink: #06140e; --muted: #9aa4b1; }} }}
+:root {{ color-scheme: light dark; --ink: #14211b; --paper: #f7f9f8; --muted: #52635a; --line: #cfdad4;
+  --go: #0b6e4f; --go-ink: #ffffff; --open: #fff0cf; --open-ink: #5a3a00; }}
+@media (prefers-color-scheme: dark) {{ :root {{ --ink: #e9f0ec; --paper: #111815; --muted: #a0b2a8;
+  --line: #2f3c36; --go: #4cc596; --go-ink: #05140d; --open: #4a3510; --open-ink: #ffe2a6; }} }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; background: var(--paper); color: var(--ink);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
-main {{ max-width: 720px; margin: 32px auto; padding: 28px; background: var(--card);
-  border: 1px solid var(--line); border-radius: 14px; }}
-h1 {{ margin: 0 0 8px; font-size: 26px; }}
-.lead {{ margin: 0 0 20px; color: var(--muted); }}
-video {{ display: block; max-width: 100%; max-height: 60vh; margin: 0 auto 20px; border-radius: 10px;
-  background: #000; }}
-pre {{ white-space: pre-wrap; word-break: break-word; background: var(--paper); border: 1px solid var(--line);
-  border-radius: 10px; padding: 16px; font: 14px/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace; }}
-form {{ display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0 8px; }}
-button {{ font: inherit; font-weight: 600; padding: 12px 20px; border-radius: 10px; cursor: pointer;
-  border: 1px solid var(--line); background: var(--card); color: var(--ink); }}
-button.yes {{ background: var(--go); border-color: var(--go); color: var(--go-ink); }}
-button:focus-visible {{ outline: 3px solid var(--go); outline-offset: 2px; }}
-.small {{ color: var(--muted); font-size: 14px; }}
+body {{ margin: 0; background: var(--paper); color: var(--ink); overflow-wrap: break-word;
+  font: 17px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }}
+main {{ max-width: 620px; margin: 0 auto; padding: 48px 24px 0; }}
+main.review {{ max-width: 1040px; display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 24px 56px; align-items: start; }}
+.watch {{ position: sticky; top: 24px; }}
+video {{ display: block; width: 100%; max-height: calc(100vh - 130px); border-radius: 6px; background: #000; }}
+h1 {{ margin: 0 0 12px; font: 600 38px/1.12 "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system,
+  Roboto, sans-serif; letter-spacing: -0.02em; text-wrap: balance; }}
+h2 {{ margin: 36px 0 8px; font-size: 17px; font-weight: 600; }}
+p {{ margin: 0 0 12px; }}
+.lead {{ color: var(--muted); max-width: 60ch; }}
+dl {{ display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 24px; margin: 24px 0 0; }}
+dt {{ color: var(--muted); }}
+dd {{ margin: 0; font-weight: 600; }}
+dd.open span {{ background: var(--open); color: var(--open-ink); padding: 3px 8px;
+  border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }}
+.post {{ border-left: 3px solid var(--line); padding-left: 18px; max-width: 65ch; }}
+.post .title {{ font-size: 20px; line-height: 1.3; font-weight: 600; }}
+.post .text {{ white-space: pre-wrap; }}
+ul {{ margin: 0 0 12px; padding-left: 20px; }}
+details {{ margin-top: 24px; color: var(--muted); font-size: 15px; }}
+summary {{ cursor: pointer; }}
+details ul {{ margin-top: 8px; }}
+form {{ position: sticky; bottom: 0; display: flex; gap: 12px; flex-wrap: wrap; margin: 32px 0 0; padding: 16px 0;
+  background: var(--paper); border-top: 1px solid var(--line); }}
+button {{ font: inherit; font-weight: 600; min-height: 48px; padding: 10px 24px; border-radius: 6px;
+  cursor: pointer; border: 1px solid var(--muted); background: transparent; color: var(--ink); }}
+button.yes {{ background: var(--go); border-color: var(--go); color: var(--go-ink); padding: 10px 36px; }}
+button:focus-visible, summary:focus-visible, input:focus-visible {{ outline: 3px solid var(--go);
+  outline-offset: 2px; }}
+.small {{ color: var(--muted); font-size: 14px; margin: 10px 0 24px; }}
 label.field {{ display: flex; flex-direction: column; gap: 6px; width: 100%; font-weight: 600; }}
-input[type=text] {{ font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
-  background: var(--paper); color: var(--ink); }}
+input[type=text] {{ font: inherit; min-height: 48px; padding: 10px 12px; border-radius: 6px;
+  border: 1px solid var(--muted); background: transparent; color: var(--ink); }}
+@media (max-width: 760px) {{
+  main, main.review {{ display: block; padding: 24px 18px 0; }}
+  .watch {{ position: static; margin-bottom: 24px; }}
+  video {{ max-height: 42vh; }}
+  h1 {{ font-size: 30px; }}
+  dl {{ grid-template-columns: minmax(0, 1fr); gap: 0; }}
+  dd {{ margin-bottom: 12px; }}
+  button {{ flex: 1; }}
+}}
 </style></head>
-<body><main>{body}</main></body></html>
+<body>{body}</body></html>
 """
+
+
+def _e(value: object) -> str:
+    return html.escape(str(value))
+
+
+def _list(items: Iterable[str]) -> str:
+    return "<ul>" + "".join(f"<li>{_e(item)}</li>" for item in items) + "</ul>"
+
+
+def _facts(screen: Screen, approval: bool) -> str:
+    """Where it goes and who sees it, then the post as it will read, then what it declares. A question about
+    a post already approved needs only enough to recognise it."""
+    rows = [("Account", screen.account, ""), ("Who can see it", screen.who, " class=open" if screen.public else "")]
+    if approval:
+        rows += [("When", screen.when, ""), ("Sound", screen.sound, "")]
+    if approval and screen.options != "none":
+        rows.append(("Settings", screen.options, ""))
+    facts = "".join(f"<dt>{name}</dt><dd{mark}><span>{_e(value)}</span></dd>" for name, value, mark in rows)
+    title = f"<p class=title>{_e(screen.title)}</p>" if screen.title else ""
+    text = f"<p class=text>{_e(screen.text)}</p>" if screen.text else "<p class=text>(no text)</p>"
+    tags = f"<p>Tags: {_e(', '.join(screen.tags))}</p>" if screen.tags else ""
+    unsent = f"<p class=small>Not sent: {_e(screen.unsent)}.</p>" if approval and screen.unsent else ""
+    declares = ""
+    if approval and screen.declares:
+        declares = (
+            f"<h2>What you tell {_e(screen.network)} about it</h2>{_list(screen.declares)}"
+            "<p class=small>If any of this is wrong, press Not now and say so in the chat.</p>"
+        )
+    notes = ""
+    if approval and screen.notes:
+        notes = f"<details><summary>Good to know about {_e(screen.network)}</summary>{_list(screen.notes)}</details>"
+    return f"<dl>{facts}</dl><h2>The post</h2><div class=post>{title}{text}{tags}</div>{unsent}{declares}{notes}"

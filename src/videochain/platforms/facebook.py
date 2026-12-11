@@ -26,7 +26,7 @@ from ..domain.models import (
     Visibility,
 )
 from ..domain.rules import not_yes_no
-from ._http import bearer, numeric_id
+from ._http import ai_label, bearer, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, pages, rupload
 
 FACEBOOK = "https://www.facebook.com"
@@ -96,6 +96,9 @@ class FacebookPlatform(GraphPlatform):
             out.append(Problem("media", f"{media.fps:g} fps is outside 24 to 60 fps"))
         out.extend(not_yes_no(request.options, ("is_ai_generated",)))
         return out
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        return (ai_label(request.options, "is_ai_generated"),)
 
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]

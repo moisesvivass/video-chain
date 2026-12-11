@@ -5,6 +5,33 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- **No ffmpeg to install.** video-chain reads videos by itself, so the desktop extension needs no terminal at all.
+- **A new approval page.** The video next to the post, the account by its real name, who can see it, when it goes
+  out, and everything the post declares (made for kids, AI-made, paid promotion) in plain words.
+- **Scheduled Instagram and TikTok posts go out at their time** while your chat app is open. Before, they waited
+  for the next chat.
+
+### Changed
+
+- **Approving on the page posts it.** You no longer go back to the chat to ask for it.
+- The timezone can be left empty: video-chain uses your computer's.
+- Connecting tells you the name of the account it connected, and follows you if you signed in to another one.
+- A public TikTok post is refused before you approve it, because TikTok only takes private posts from a personal
+  app. If TikTok audited yours, set `audited_app`.
+- On a Mac, the guides now ask for Apple silicon (M1 or newer) and macOS 14 or newer.
+
+### Fixed
+
+- **A post approved for one account is never sent to another** you connected afterwards.
+- Two posts approved one after another both go out.
+- With a wrong client secret, the sign-in tab no longer says "Connected", and Instagram's error now says what to do.
+- The guides describe what happens today: Google's "Access blocked" page, the 15 minutes the page waits, and the
+  command that adds video-chain to Claude Code by hand, which did not work as written.
+
 ## [0.2.2] - 2026-12-11
 
 ### Fixed

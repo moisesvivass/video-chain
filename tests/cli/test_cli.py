@@ -96,7 +96,7 @@ def test_options_are_shown_on_show_and_on_the_review_screen(
     as_person(monkeypatch)
     assert run(home, "approve", "1") == 0
     screen = capsys.readouterr().out
-    assert "options:    none" in screen
+    assert "options:" not in screen
     assert "\n  title:      " in screen and "['" not in screen  # one line per field, not a list
 
 

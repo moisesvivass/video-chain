@@ -423,3 +423,30 @@ def test_a_chunk_that_arrived_before_the_error_is_not_sent_again(fake: FakeYouTu
         "vid1", "https://www.youtube.com/watch?v=vid1"
     )
     assert fake.sessions == 1
+
+
+def test_the_review_names_the_channel_and_every_declaration() -> None:
+    def channels(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/channels") and request.url.params["part"] == "snippet"
+        return httpx.Response(200, json={"items": [{"snippet": {"title": "Bread", "customUrl": "@bread"}}]})
+
+    assert platform(channels).account_name() == "Bread (@bread)"
+    assert platform(lambda request: httpx.Response(200, json={})).account_name() == ""  # no channel yet
+    usual = platform(channels).declares(request())
+    assert "It has no paid promotion" in usual and "Your subscribers are notified" in usual
+    changed = platform(channels).declares(
+        request(options={"paid_placement": "true", "synthetic_media": "true", "category_id": "10"})
+    )
+    assert "It includes a paid promotion" in changed and "Its category is YouTube's number 10" in changed
+
+
+def test_the_account_is_asked_once_while_a_person_waits() -> None:
+    calls: list[httpx.Request] = []
+
+    def down(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(503)
+
+    with pytest.raises(PlatformError):
+        platform(down).account_name()
+    assert len(calls) == 1

@@ -40,3 +40,8 @@ answered by the client, not by a person: a program holding an agent key in HTTP 
 and published. Local apps can also be set to accept cards with nobody there. So `approve` opens the page
 everywhere. A person who trusts their app can start the server with `--approval-cards`; over HTTP a card is
 never offered. `resolve` and `accept` are tools since 0.2.0, and ask on the same kind of page.
+
+**Changed in 0.3: approving on the page posts it.** Before, the person approved and then went back to the chat to
+ask for the post, which added a second yes that decided nothing. The page's button now starts the upload (or
+leaves the post waiting for its time). The answer is still bound to the digest of what was shown. A card or a
+terminal approval still needs `publish` after it.

@@ -5,7 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from videochain.config.settings import CONFIG_NAME, ConfigError, load, parse, secret_lines, set_value, write_template
+from videochain.config.settings import (
+    CONFIG_NAME,
+    ConfigError,
+    load,
+    local_zone,
+    parse,
+    secret_lines,
+    set_value,
+    write_template,
+    zone,
+)
 
 
 def test_the_template_loads_as_written(tmp_path: Path) -> None:
@@ -224,3 +234,13 @@ def test_a_file_written_another_way_is_refused_not_guessed_at(tmp_path: Path) ->
     with pytest.raises(ConfigError, match="safely"):
         set_value(tmp_path, (), "timezone", "America/Toronto")
     assert file.read_text(encoding="utf-8") == text
+
+
+def test_this_computers_timezone_is_a_name_the_settings_take(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert zone(local_zone()) is not None
+
+    def unknown() -> str:
+        raise LookupError
+
+    monkeypatch.setattr("videochain.config.settings.tzlocal.get_localzone_name", unknown)
+    assert local_zone() == "UTC"

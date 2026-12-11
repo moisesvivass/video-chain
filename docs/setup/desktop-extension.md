@@ -49,13 +49,16 @@ you can fill in one network now and the others later.
 | Field | What to enter |
 |---|---|
 | **video-chain folder** | Where it keeps your settings and the list of your posts. Keep the default. |
-| **Your timezone** | A name from the timezone list, written exactly like `America/Toronto` or `Europe/Madrid`. Not `EST`, not `Toronto`, not `GMT-5`. It is used for scheduled times. |
+| **Your timezone** | Leave it empty to use your computer's own. To use another, write its name from the [timezone list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), exactly like `America/Toronto` or `Europe/Madrid`. Not `EST`, not `GMT-5`. It is used for scheduled times. |
 | **YouTube: client ID** and **client secret** | From step 3, the [YouTube guide](youtube.md) |
 | **Instagram: Meta app ID** and **app secret** | From step 3, the [Instagram guide](meta.md) |
 | **TikTok: client key** and **client secret** | From step 3, the [TikTok guide](tiktok.md) |
 
 The values go from this form straight to video-chain. They never pass through the chat, so the AI never sees
 them.
+
+If the chat later says a field is empty and you did fill it in, quit Claude completely and open it again: the
+form is read when the extension starts.
 
 ## 3. Create a developer app for each network
 
@@ -82,8 +85,9 @@ Then, for each network whose keys you entered, ask:
 > Connect my YouTube
 
 A browser tab opens on the network's sign-in page. Sign in with the account you post from and accept what it
-asks. The tab then says you can close it, and the chat says the account is connected. Take your time, but
-finish within five minutes: after that the sign-in is dropped and you ask again.
+asks. **Then go back to the chat and say you finished.** Claude answers with the name of the account it
+connected: check that it is the one you post from. Take your time, but finish within five minutes: after that
+the sign-in is dropped and you ask again.
 
 On the Google sign-in, expect a warning screen that says **Google hasn't verified this app**. That is normal
 for an app you made yourself. The [YouTube guide](youtube.md#the-screens-you-will-see-when-you-connect) says
@@ -114,12 +118,13 @@ Claude adds the video, writes a title and caption for each network, and shows yo
 change.
 
 **Then you approve.** For each network, video-chain shows you the exact post: the video, the account, the
-title, the text, who can see it and when. It opens by itself in your browser, at an address that starts with
-`http://127.0.0.1`, with two buttons: **Approve and allow publishing** and **Not now**. The page waits 15
-minutes; after that, ask Claude to show it again.
+title, the text, who can see it, when, and what the post declares (made for kids, AI-made, and so on). It
+opens by itself in your browser, at an address that starts with `http://127.0.0.1`, with two buttons:
+**Approve and post** and **Not now**. The page waits 15 minutes; after that, ask Claude to show it again.
 
-Approving does not publish yet. Go back to the chat and say "approved, publish it". Claude publishes and
-gives you the link to each post. If anything about the post changes after you approve, the approval is
+**Approving posts it.** There is nothing else to confirm. Go back to the chat and ask how it went: Claude gives
+you the link. YouTube and TikTok take a minute or two to process a video, so the first answer may be that it
+is still processing. If anything about the post changes after you approve, the approval is
 cancelled and you are asked again.
 
 Where to look afterwards:
@@ -134,8 +139,9 @@ You can ask for a time: "publish it on YouTube tomorrow at 18:00, public".
 
 - **YouTube** schedules by itself. video-chain uploads the video now and YouTube publishes it at that time,
   even if your computer is off.
-- **Instagram and TikTok** cannot schedule through their APIs. The post waits on your computer. It goes out
-  only when you ask Claude to publish it again after its time, with your computer on.
+- **Instagram and TikTok** cannot schedule through their APIs. The post waits on your computer, and
+  video-chain sends it at its time **if the computer is on and Claude is open**. If not, it goes out the next
+  time you open Claude, up to a day late. After that, you are asked to approve it again.
 
 ## When a post needs you
 

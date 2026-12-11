@@ -18,7 +18,8 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
 2. **Never handle secrets.** Do not ask for, read, repeat or store client secrets, API keys, tokens or
    passwords. The person types them into the plugin's options (`/plugin configure video-chain@video-chain`).
    If they paste a secret into the chat, tell them to revoke it and make a new one.
-3. **Ask before `publish`.** It posts on the person's real account and cannot be taken back from here.
+3. **One yes is enough, and it is the one on the page.** Approving there posts it. Never ask "shall I publish?"
+   after it, and never call the post done before `publish` says so.
 
 ## The flow
 
@@ -32,7 +33,7 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
 4. **Ask about visibility, per network.** Unless the person picks one, each network gets its most private
    setting. Ask what they want for each network before you write anything:
    - YouTube: public, unlisted or private.
-   - TikTok: a personal developer app can only post privately. The person makes it public in the TikTok app.
+   - TikTok: a personal developer app can only post privately. A public TikTok post is refused.
    - Instagram: a Reel is always public. Say so before they approve.
 5. **Write the captions.** Ask what the video is about if you do not know. Call `draft` to start the text,
    then write a title and caption for each network and save each one with `edit`. Fit each network: a clear
@@ -40,10 +41,10 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
 6. **Show.** Call `show` for each target and give the person exactly what would be published: file,
    account, visibility, title and text. Change what they ask for with `edit`, then `show` again.
 7. **Approve.** When the person says a target is ready, call `approve` for it. Tell them to answer on
-   the page that opens in their browser, then come back to the chat. If anything changes after they approve, the
+   the page that opens in their browser, and that approving posts it. If anything changes after they approve, the
    approval is cancelled and they approve again.
-8. **Publish.** The approval is the person's yes. Call `publish` for each approved target and give the person
-   the link it returns. If they want it to go out later, set its time with `edit` before they approve: an
+8. **Report.** An approved post goes out by itself. When the person is back, call `publish` for each target to
+   see how it ended, and give them the link. If it is still processing, call it again in a minute. If they want it to go out later, set its time with `edit` before they approve: an
    approved target with no time also goes out on the next `tick`.
 
 ## When something goes wrong

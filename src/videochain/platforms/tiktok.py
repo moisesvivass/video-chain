@@ -36,7 +36,18 @@ from ..domain.models import (
 from ..domain.oauth import OAuthSpec
 from ..domain.ports import TokenProvider
 from ..domain.rules import not_yes_no
-from ._http import Api, Unmapped, bearer, json_body, read_range, reason_of, retry_after, video_content_type
+from ._http import (
+    Api,
+    Unmapped,
+    ai_label,
+    bearer,
+    json_body,
+    named,
+    read_range,
+    reason_of,
+    retry_after,
+    video_content_type,
+)
 
 OAUTH = OAuthSpec(
     authorize_url="https://www.tiktok.com/v2/auth/authorize/",
@@ -65,6 +76,8 @@ PRIVACY = {Visibility.PUBLIC: "PUBLIC_TO_EVERYONE", Visibility.PRIVATE: "SELF_ON
 VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 BOOL_OPTIONS = ("disable_comment", "disable_duet", "disable_stitch", "is_aigc")
 COVER_OPTION = "video_cover_timestamp_ms"
+AUDITED_OPTION = "audited_app"  # read here only, never sent
+INTERACTIONS = (("comments", "disable_comment"), ("duets", "disable_duet"), ("stitches", "disable_stitch"))
 CREATOR_SETTINGS = (
     ("comment_disabled", "disable_comment"),
     ("duet_disabled", "disable_duet"),
@@ -131,6 +144,10 @@ def _chunks(size: int) -> tuple[int, int]:
     return CHUNK, size // CHUNK
 
 
+def _and(words: list[str]) -> str:
+    return " and ".join(filter(None, (", ".join(words[:-1]), words[-1])))
+
+
 def _utf16_len(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
@@ -163,16 +180,16 @@ class TikTokPlatform:
     """Direct Post to TikTok.
 
     Option keys read from `request.options`: `disable_comment`, `disable_duet`, `disable_stitch`, `is_aigc`
-    ("true" or "false") and `video_cover_timestamp_ms` (an integer). The caption is the draft text; TikTok has
-    no separate title. Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`, `username`; the chunks are
-    recomputed from the file's size."""
+    and `audited_app` ("true" or "false"), and `video_cover_timestamp_ms` (an integer). The caption is the draft
+    text; TikTok has no separate title. Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`, `username`;
+    the chunks are recomputed from the file's size."""
 
     name = "tiktok"
     capabilities = Capabilities(
         visibilities=frozenset(PRIVACY),
         native_schedule=None,
         readback_fields=frozenset({"text", "duration_s"}),
-        options=frozenset({*BOOL_OPTIONS, COVER_OPTION}),
+        options=frozenset({*BOOL_OPTIONS, COVER_OPTION, AUDITED_OPTION}),
         limits=Limits(max_duration_s=600, max_bytes=4 * 1024 * MIB, text_max=CAPTION_MAX),
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
@@ -219,10 +236,32 @@ class TikTokPlatform:
         if len(request.draft.text) <= CAPTION_MAX < _utf16_len(request.draft.text):
             out.append(Problem("text", f"the caption is over {CAPTION_MAX} UTF-16 units (emoji count twice)"))
         options = request.options
-        out.extend(not_yes_no(options, BOOL_OPTIONS))
+        if request.visibility is Visibility.PUBLIC and options.get(AUDITED_OPTION) != "true":
+            out.append(
+                Problem(
+                    "visibility",
+                    "TikTok lets an app it has not audited post only privately, and a personal app is never audited: "
+                    f"choose private ({AUDITED_OPTION}=true if TikTok did audit your app)",
+                )
+            )
+        out.extend(not_yes_no(options, (*BOOL_OPTIONS, AUDITED_OPTION)))
         if COVER_OPTION in options and not options[COVER_OPTION].isdigit():
             out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out
+
+    def account_name(self) -> str:
+        creator = self._post(CREATOR_INFO, idempotent=True, retry=False)
+        return named(creator.get("creator_nickname"), creator.get("creator_username"))
+
+    def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        options = request.options
+        off = [what for what, key in INTERACTIONS if options.get(key) == "true"]
+        on = [what for what, key in INTERACTIONS if what not in off]
+        return (
+            *([f"People can use {_and(on)}, unless your TikTok settings turn them off"] if on else []),
+            *([f"Nobody can use {_and(off)}"] if off else []),
+            ai_label(options, "is_aigc"),
+        )
 
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]

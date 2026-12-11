@@ -6,11 +6,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from ..config.settings import Settings
-from ..domain.digest import approval_digest
-from ..domain.models import Problem, Sound, Visibility
+from ..domain.models import Sound, Visibility
 from ..domain.states import State
 from ..services.add import add
 from ..services.context import Context
@@ -70,7 +68,7 @@ def add_video(
         raise InputError("name at least one platform")
     unknown = [n for n in names if n not in settings.platforms]
     if unknown:
-        raise InputError(f"not enabled in {settings.file}: {', '.join(unknown)}")
+        raise InputError(f"connect {' and '.join(unknown)} first: not set up in {settings.file}")
     per_platform: dict[str, dict[str, str]] = {}
     for text in options:
         name, value = parse_option(text)
@@ -240,27 +238,6 @@ def _approve_again(after: TargetRecord) -> str:
 def _text(*lines: str) -> str:
     """The lines that say something, one per line."""
     return "\n".join(shown(line, allow="\n\t") for line in lines if line)
-
-
-def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> tuple[str, list[str], list[Problem]]:
-    """The digest of exactly what is shown, the lines to show, and what stops it from going out."""
-    request = ctx.request_for(target)
-    problems = ctx.problems(request, ctx.clock.now())
-    caps, draft = ctx.platform(target.platform).capabilities, request.draft
-    unsent = [f for f, value in (("title", draft.title), ("tags", draft.tags)) if value and f not in caps.sends]
-    lines = [
-        f"Publish to {target.platform} ({target.account_id})",
-        f"  file:       {shown(str(request.file))}",
-        f"  visibility: {request.visibility.value}",
-        f"  sound:      {request.sound.value}",
-        f"  when:       {when(request.publish_at, tz)}",
-        f"  options:    {options_line(request.options)}",
-        *draft_lines(draft, 10, caps.sends),
-        *([f"  not sent:   {' and '.join(unsent)} ({target.platform} takes only what is shown)"] if unsent else []),
-        *(f"  note: {note}" for note in caps.notes),
-        *(f"  problem with {p.field}: {p.message}" for p in problems),
-    ]
-    return approval_digest(request), lines, problems
 
 
 def event_note(detail: Mapping[str, Any]) -> str:

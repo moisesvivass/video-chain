@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,8 +19,9 @@ from mcp_types import CallToolResult, ElicitResult, TextContent
 
 from tests.cli.test_cli import as_person, run
 from videochain.config.settings import load
-from videochain.frontend.wiring import chain_for
-from videochain.mcp.server import as_tool, build
+from videochain.frontend.wiring import SystemClock, chain_for
+from videochain.mcp.background import KEEP_RESULT, Jobs
+from videochain.mcp.server import as_tool, build, send_due
 from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.local import LocalPlatform
 from videochain.platforms.tiktok import TikTokPlatform
@@ -132,7 +135,7 @@ def test_an_agent_takes_a_video_to_published_and_the_person_approves(
 
 def test_a_refusal_comes_back_in_plain_words(home: Path, clip: Path) -> None:
     result = call(home, "add", file=str(clip), networks=["myspace"])
-    assert result.is_error and "not enabled" in text(result) and "myspace" in text(result)
+    assert result.is_error and "connect myspace first" in text(result) and "myspace" in text(result)
 
 
 def test_an_edit_cancels_nothing_it_should_not(home: Path, clip: Path) -> None:
@@ -176,7 +179,7 @@ def test_the_approval_screen_shows_only_what_the_network_receives(
     call(home, "edit", target=1, title="Sourdough", tags=["bread"], text="Bake\tit")
     preview = text(call(home, "show", target=1)).split("What would be published")[1]
     assert "title:" not in preview and "tags:" not in preview
-    assert "not sent:   title and tags (local takes only what is shown)" in preview
+    assert "not sent:   title and tags (this computer takes only what is shown)" in preview
     assert "    Bake\tit" in preview
 
 
@@ -233,7 +236,7 @@ def test_approving_in_the_chat_shows_the_person_the_exact_post(home: Path, clip:
     result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
     assert not result.is_error and "Approved" in text(result)
     (card,) = cards
-    assert "Publish to local" in card and "title:      Bread at home" in card and "approval " in card
+    assert "Publish to this computer" in card and "title:      Bread at home" in card and "approval " in card
     assert "Target 1 is verified" in text(call(home, "publish", target=1))
 
 
@@ -264,11 +267,11 @@ def test_a_client_with_no_card_opens_the_approval_page_and_only_the_page_approve
     assert call(home, "publish", target=1).is_error  # opening the page approves nothing
 
     page = httpx.get(url)
-    assert "Approve this post?" in page.text and "<video" in page.text
+    assert "Post this on this computer?" in page.text and "<video" in page.text
     digest = page.text.split('name="digest" value="', 1)[1].split('"', 1)[0]
     origin = url.split("/approve/", 1)[0]
     done = httpx.post(url, data={"decision": "approve", "digest": digest}, headers={"Origin": origin})
-    assert "Target 1 is approved" in done.text
+    assert "going out now" in done.text
     assert "Target 1 is verified" in text(call(home, "publish", target=1))
 
 
@@ -441,8 +444,6 @@ def test_a_long_upload_answers_before_the_chat_app_gives_up(
 
 
 def test_jobs_hand_an_error_over_once() -> None:
-    from videochain.mcp.background import Jobs
-
     jobs = Jobs(lambda: 5.0)
 
     def broken() -> str:
@@ -455,8 +456,6 @@ def test_jobs_hand_an_error_over_once() -> None:
 
 def test_a_finished_job_nobody_collected_does_not_answer_a_new_request() -> None:
     import threading
-
-    from videochain.mcp.background import KEEP_RESULT, Jobs
 
     now, wait, gate = [0.0], [0.0], threading.Event()
     jobs = Jobs(lambda: wait[0], clock=lambda: now[0])
@@ -493,3 +492,89 @@ def test_a_cancelled_video_can_be_added_again_from_the_chat(home: Path, clip: Pa
     assert "cancelled" in text(call(home, "cancel", target=1))
     assert "target 1: local, private, new" in text(call(home, "add", file=str(clip), networks=["local"]))
     assert not call(home, "draft", post=1).is_error
+
+
+def test_the_yes_on_the_page_sends_the_post_with_nobody_going_back_to_ask(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    opened = _settle_page(monkeypatch)
+    call(home, "approve", target=1)
+    assert "going out now" in _answer(opened[0], "approve")
+    for _ in range(100):
+        if "verified" in text(call(home, "status")):
+            break
+        time.sleep(0.1)
+    assert "verified" in text(call(home, "status"))  # no `publish` was called
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_posts_approved_one_after_another_all_go_out(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second waits for the first, instead of finding the run lock taken."""
+
+    second = clip.with_name("second.mp4")
+    second.write_bytes(clip.read_bytes() + b"\0")
+    slow = LocalPlatform.publish
+
+    def slowly(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(0.5)
+        return slow(*args, **kwargs)
+
+    monkeypatch.setattr(LocalPlatform, "publish", slowly)
+    opened = _settle_page(monkeypatch)
+    for post, file in enumerate((clip, second), 1):
+        call(home, "add", file=str(file), networks=["local"], notes="Bread")
+        call(home, "draft", post=post)
+        call(home, "approve", target=post)
+    for url in opened:
+        _answer(url, "approve")
+    assert "Target 2 is verified" in text(call(home, "publish", target=2))
+    assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_a_scheduled_post_goes_out_at_its_time_with_nobody_asking(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    # like Instagram and TikTok, which cannot hold a post until its time
+    monkeypatch.setattr(LocalPlatform, "capabilities", replace(LocalPlatform.capabilities, native_schedule=None))
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread", at="2099-01-01 10:00")
+    call(home, "draft", post=1)
+    opened = _settle_page(monkeypatch)
+    call(home, "approve", target=1)
+    assert "goes out at its time" in _answer(opened[0], "approve")
+    assert "queued" in text(call(home, "publish", target=1))
+    send_due(home)
+    assert "queued" in text(call(home, "status"))  # not before its time
+    late = datetime(2099, 1, 1, tzinfo=UTC) + timedelta(days=1)
+    monkeypatch.setattr(SystemClock, "now", lambda self: late)
+    send_due(home)
+    for _ in range(100):
+        if "verified" in text(call(home, "status")):
+            break
+        time.sleep(0.1)
+    assert "verified" in text(call(home, "status"))
+
+
+def test_looking_for_due_posts_sets_nothing_up(tmp_path: Path) -> None:
+    send_due(tmp_path / "home")
+    assert not (tmp_path / "home").exists()
+
+
+def test_a_new_start_does_not_wait_for_an_old_answer_to_be_read() -> None:
+    """A failed post fixed and approved again goes out, also when nobody read why the first try failed."""
+    jobs = Jobs(lambda: 5.0)
+    ran: list[str] = []
+
+    def work(name: str) -> str:
+        ran.append(name)
+        return name
+
+    jobs.start("publish", lambda: work("first"))
+    while not jobs._jobs["publish"].done.is_set():
+        time.sleep(0.01)
+    jobs.start("publish", lambda: work("second"))
+    assert jobs.run("publish", lambda: work("third"), running="still") == "second"
+    assert ran == ["first", "second"]

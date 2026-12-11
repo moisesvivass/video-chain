@@ -19,10 +19,16 @@ from videochain.frontend.onboard import (
     setup_text,
 )
 from videochain.frontend.wiring import app_secret_name, writer
+from videochain.platforms.instagram import InstagramPlatform
 from videochain.platforms.registry import KITS
 from videochain.recipe.brief import RecipeError
 from videochain.services.connect import Connected
 from videochain.services.context import Refused
+
+
+@pytest.fixture(autouse=True)
+def _this_computers_timezone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("videochain.frontend.onboard.local_zone", lambda: "America/Halifax")
 
 
 def test_the_settings_folder_is_started_once_with_the_timezone(tmp_path: Path) -> None:
@@ -77,7 +83,7 @@ def test_a_field_left_empty_in_the_desktop_app_counts_as_empty(tmp_path: Path) -
     }
     with pytest.raises(Refused, match=r'"YouTube: client ID" is empty'):
         connect_network(tmp_path / "home", "youtube", unset)
-    assert str(load(tmp_path / "home").timezone) == "UTC"
+    assert str(load(tmp_path / "home").timezone) == "America/Halifax"
 
 
 def test_a_table_turned_off_by_hand_is_not_written_twice(tmp_path: Path) -> None:
@@ -93,13 +99,13 @@ def test_a_table_turned_off_by_hand_is_not_written_twice(tmp_path: Path) -> None
 
 @pytest.mark.parametrize("typed", ["Toronto", "EST5", "GMT-5", 'UTC"\n[platforms.evil]'])
 def test_a_mistyped_timezone_in_the_form_does_not_lock_the_install(tmp_path: Path, typed: str) -> None:
-    """The form's timezone is free text. One nobody knows never reaches the file: UTC is used, and `setup`
+    """The form's timezone is free text. One nobody knows never reaches the file: this computer's is used, and `setup`
     says so in plain words."""
     home, env = tmp_path / "home", {"VIDEOCHAIN_TIMEZONE": typed}
     assert ensure_settings(home, env)
-    assert str(load(home).timezone) == "UTC"
+    assert str(load(home).timezone) == "America/Halifax"
     shown = setup_text(home, env)
-    assert "is not one I know, so I am using UTC" in shown
+    assert "is not one I know, so I am using America/Halifax" in shown
     assert "Use a name like America/Toronto in the extension's settings." in shown
     assert "\n[platforms.evil]" not in shown  # what was typed cannot fake a line of the answer
 
@@ -125,16 +131,16 @@ def test_a_timezone_changed_in_the_form_later_is_used(tmp_path: Path) -> None:
 
 def test_an_install_locked_by_an_older_version_opens_again(tmp_path: Path) -> None:
     """Older versions wrote the form's timezone unchecked, and then nothing loaded. The file is repaired:
-    with the form's value once it is a real one, with UTC until then."""
+    with the form's value once it is a real one, with this computer's until then."""
     home = tmp_path / "home"
     ensure_settings(home, {})
     file = home / "config.toml"
-    locked = file.read_text(encoding="utf-8").replace('timezone = "UTC"', 'timezone = "Toronto"')
+    locked = file.read_text(encoding="utf-8").replace('timezone = "America/Halifax"', 'timezone = "Toronto"')
     file.write_text(locked, encoding="utf-8")
     with pytest.raises(ConfigError, match="unknown timezone"):
         load(home)
-    assert "so I am using UTC" in setup_text(home, {"VIDEOCHAIN_TIMEZONE": "Toronto"})
-    assert str(load(home).timezone) == "UTC"
+    assert "so I am using America/Halifax" in setup_text(home, {"VIDEOCHAIN_TIMEZONE": "Toronto"})
+    assert str(load(home).timezone) == "America/Halifax"
     file.write_text(locked, encoding="utf-8")
     ensure_settings(home, {"VIDEOCHAIN_TIMEZONE": "America/Toronto"})
     assert str(load(home).timezone) == "America/Toronto"
@@ -297,3 +303,20 @@ def test_a_missing_anthropic_key_names_no_terminal_command(tmp_path: Path) -> No
     with pytest.raises(RecipeError, match="no Anthropic key yet: connect claude first") as refusal:
         writer(load(home))
     assert "videochain" not in str(refusal.value)
+
+
+def test_connecting_names_the_account_and_follows_the_one_the_person_ticked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    ensure_settings(home, {})
+    form = {env_name("instagram", "CLIENT_ID"): "1234", env_name("instagram", "CLIENT_SECRET"): "made-up"}
+    monkeypatch.setattr(InstagramPlatform, "account_name", lambda self: f"Account {self.account_id}")
+    signs_in(monkeypatch, Connected("instagram", "111"), Connected("instagram", "222"))
+    said = connect_network(home, "instagram", form)
+    assert said.startswith("Connected instagram: Account 111.") and "covers 2 accounts" in said
+    signs_in(monkeypatch, Connected("instagram", "222"))  # they ticked only the other one
+    said = connect_network(home, "instagram", form)
+    assert said == "Connected instagram: Account 222." and load(home).platforms["instagram"].account == "222"
+    signs_in(monkeypatch, Connected("instagram", "111"), Connected("instagram", "222"))
+    assert "Account 222." in connect_network(home, "instagram", form)  # the one in use stays

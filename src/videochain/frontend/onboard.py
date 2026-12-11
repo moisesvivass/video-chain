@@ -16,13 +16,24 @@ from pathlib import Path
 from typing import Literal, get_args
 
 from ..auth.secrets import open_store
-from ..config.settings import CONFIG_NAME, ConfigError, Settings, from_text, load, set_value, write_template, zone
+from ..config.settings import (
+    CONFIG_NAME,
+    ConfigError,
+    Settings,
+    from_text,
+    load,
+    local_zone,
+    set_value,
+    write_template,
+    zone,
+)
+from ..domain.errors import PlatformError
 from ..platforms.registry import KITS
 from ..services.context import Refused
 from .doctor import checks
 from .form import TIMEZONE_ENV, client_id_for, env_name, setting
 from .show import shown
-from .wiring import app_secret_name, sign_in
+from .wiring import app_secret_name, chain_for, sign_in
 
 Network = Literal["youtube", "instagram", "tiktok"]
 NETWORKS: tuple[str, ...] = get_args(Network)
@@ -48,12 +59,12 @@ def ensure_settings(home: Path, env: Mapping[str, str]) -> bool:
     was just written.
 
     The form's timezone is free text, so it is checked before it goes anywhere near the file: a name nobody
-    knows (`Toronto`, `GMT-5`) is left out and UTC is used. A known one wins over the file's, so changing it
-    in the form later works."""
+    knows (`Toronto`, `GMT-5`) is left out and this computer's own is used, as for an empty one. A known one
+    wins over the file's, so changing it in the form later works."""
     typed = setting(env, TIMEZONE_ENV)
     wanted = typed if zone(typed) else ""
     if not (home / CONFIG_NAME).exists():
-        write_template(home, wanted or "UTC")
+        write_template(home, wanted or local_zone())
         return True
     _keep_timezone_usable(home, wanted)
     return False
@@ -61,12 +72,12 @@ def ensure_settings(home: Path, env: Mapping[str, str]) -> bool:
 
 def _keep_timezone_usable(home: Path, wanted: str) -> None:
     """Put the form's timezone in the settings file when it differs. A file whose own timezone nobody knows
-    (older versions wrote the form's value unchecked) is set to UTC, since nothing loads until it is fixed.
+    (older versions wrote the form's value unchecked) is set to this computer's, since nothing loads until it is fixed.
     A file that cannot be changed safely is left alone: `load` then says what is wrong with it."""
     try:
         current = tomllib.loads((home / CONFIG_NAME).read_text(encoding="utf-8")).get("timezone")
         usable = current is None or (isinstance(current, str) and zone(current) is not None)
-        if target := wanted or ("" if usable else "UTC"):
+        if target := wanted or ("" if usable else local_zone()):
             set_value(home, (), "timezone", target)
     except (tomllib.TOMLDecodeError, ConfigError):
         return
@@ -103,6 +114,8 @@ def setup_text(home: Path, env: Mapping[str, str] = os.environ) -> str:
     lines += [f"  {'ok' if c.ok else 'missing'}  {c.name}: {c.detail}" for c in found if c.name not in KITS]
     if note := timezone_note(settings, env):
         lines.append(f"  note  timezone: {note}")
+    else:
+        lines.append(f"  ok  timezone: {settings.timezone}, for scheduled times")
     for network in NETWORKS:
         if network in connected:
             lines.append(f"  ok  {network}: connected")
@@ -152,12 +165,33 @@ def connect_network(home: Path, network: str, env: Mapping[str, str] = os.enviro
         raise Refused(
             NO_INSTAGRAM if network == "instagram" else f"Signed in, but no {network} account came back: connect again."
         )
-    turned_on = platform is None and enable_platform(settings, network, client_id, mine[0].account_id)
+    ids = [c.account_id for c in mine]
+    # The account in use stays, unless this sign-in no longer covers it: then the person chose another one.
+    account = platform.account if platform and platform.account in ids else ids[0]
+    turned_on = platform is None and enable_platform(settings, network, client_id, account)
+    moved = platform is not None and platform.account != account
+    if moved and not set_value(home, ("platforms", network), "account", account):
+        raise ConfigError(
+            f'you are signed in to another account: set `account = "{account}"` for {network} in {settings.file}'
+        )
     updated = platform is not None and platform.client_id != client_id and _keep_client_id(home, network, client_id)
-    named = ", ".join(f"{c.account_id} {c.label}".strip() for c in mine)
     after = " It is turned on in your settings." if turned_on else ""
     after += " Its client ID in your settings was updated to the one you signed in with." if updated else ""
-    return f"Connected {network}: {named}.{after}"
+    if len(ids) > 1:
+        after += (
+            f" That sign-in covers {len(ids)} accounts and posts go to this one only. If it is not the one the "
+            f"person wants, connect {network} again and tick only the right one on the network's page."
+        )
+    return f"Connected {network}: {_account_name(home, network) or account}.{after}"
+
+
+def _account_name(home: Path, network: str) -> str:
+    """The account posts now go to, by the name a person knows it by; "" when the network will not say."""
+    try:
+        with chain_for(load(home)) as ctx:
+            return shown(ctx.platform(network).account_name())
+    except PlatformError:
+        return ""
 
 
 def _keep_client_id(home: Path, network: str, client_id: str) -> bool:

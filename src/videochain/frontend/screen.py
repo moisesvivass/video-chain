@@ -1,0 +1,129 @@
+"""The review screen: exactly what one target will publish, worked out once and shown three ways (the
+browser page, the chat app's card and the terminal), so every way of approving says the same thing."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from ..domain.digest import approval_digest
+from ..domain.errors import PlatformError
+from ..domain.models import Problem, PublishRequest, Sound, Visibility
+from ..services.context import Context
+from ..store.records import TargetRecord
+from .show import draft_lines, options_line, shown
+
+NETWORKS = {
+    "youtube": "YouTube",
+    "instagram": "Instagram",
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "pinterest": "Pinterest",
+    "local": "this computer",
+}
+WHO = {
+    Visibility.PRIVATE: "Only you",
+    Visibility.UNLISTED: "Anyone with the link",
+    Visibility.PUBLIC: "Everyone",
+}
+
+
+@dataclass(frozen=True)
+class Screen:
+    """Every value is ready to show: hidden characters are written out, so none can fake a line."""
+
+    digest: str
+    network: str
+    account: str
+    who: str
+    public: bool
+    when: str
+    scheduled: bool
+    sound: str
+    title: str
+    text: str
+    tags: tuple[str, ...]
+    declares: tuple[str, ...]
+    unsent: str
+    notes: tuple[str, ...]
+    file: str
+    options: str
+    draft: tuple[str, ...]  # the same title, tags and text as lines, for the terminal and the card
+    problems: tuple[Problem, ...] = ()
+
+    @property
+    def lines(self) -> list[str]:
+        return [
+            f"Publish to {self.network}: {self.account}",
+            f"  file:       {self.file}",
+            f"  seen by:    {self.who}",
+            f"  when:       {self.when}",
+            f"  sound:      {self.sound}",
+            *self.draft,
+            *(f"  you declare: {said}" for said in self.declares),
+            *([f"  options:    {self.options}"] if self.options != "none" else []),
+            *([f"  not sent:   {self.unsent}"] if self.unsent else []),
+            *(f"  note: {note}" for note in self.notes),
+            *(f"  problem with {p.field}: {p.message}" for p in self.problems),
+        ]
+
+
+def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
+    """What would be published, with the digest of exactly that and whatever stops it from going out."""
+    request = ctx.request_for(target)
+    platform = ctx.platform(target.platform)
+    caps, draft = platform.capabilities, request.draft
+    network = NETWORKS.get(target.platform, target.platform)
+    unsent = [f for f, value in (("title", draft.title), ("tags", draft.tags)) if value and f not in caps.sends]
+    return Screen(
+        digest=approval_digest(request),
+        network=network,
+        account=_account(ctx, target),
+        who=_who(request, native=caps.native_schedule is not None),
+        public=request.visibility is Visibility.PUBLIC,
+        when=_when(request.publish_at, tz, network, native=caps.native_schedule is not None),
+        scheduled=request.publish_at is not None,
+        sound="Removed" if request.sound is Sound.MUTE else "As in the video",
+        title=shown(draft.title) if "title" in caps.sends else "",
+        text=shown(draft.text, allow="\n\t"),
+        tags=tuple(shown(t) for t in draft.tags) if "tags" in caps.sends else (),
+        declares=platform.declares(request),
+        unsent=f"{' and '.join(unsent)} ({network} takes only what is shown)" if unsent else "",
+        notes=caps.notes,
+        file=shown(str(request.file)),
+        options=options_line(request.options),
+        draft=tuple(draft_lines(draft, 10, caps.sends)),
+        problems=tuple(ctx.problems(request, ctx.clock.now())),
+    )
+
+
+def _account(ctx: Context, target: TargetRecord) -> str:
+    """The account by the name a person knows it by, asked of the network now: the settings only hold an id,
+    and the sign-in may have been to another channel than they think."""
+    known = shown(target.account_id)
+    try:
+        name = ctx.platform(target.platform).account_name()
+    except PlatformError as err:
+        return f"{known} (its name could not be checked: {shown(err.reason)})"
+    return shown(name) or known
+
+
+def _who(request: PublishRequest, *, native: bool) -> str:
+    who = WHO[request.visibility]
+    if native and request.publish_at is not None and request.visibility is Visibility.PUBLIC:
+        return f"{who}, from its time on (only you until then)"
+    return who
+
+
+def _when(at: datetime | None, tz: ZoneInfo, network: str, *, native: bool) -> str:
+    if at is None:
+        return "As soon as you approve it"
+    local = at.astimezone(tz)
+    said = f"{local:%A, %B} {local.day}, {local:%Y at %H:%M %Z}"
+    if native:
+        return said
+    return (
+        f"{said}, or the next time video-chain runs after that. {network} cannot schedule, so this computer "
+        "must be on, with your chat app open"
+    )

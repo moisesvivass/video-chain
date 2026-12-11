@@ -35,9 +35,9 @@ Each layer imports only from the layers above it in this list. A test checks thi
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |
 | `videochain.services` | One module per use case: add, draft, edit, approve, publish, verify, tick, catalog, connect, plus the shared `context`. `resolve` is a function in `services.publish`, and `doctor` lives in `frontend`. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
 | `videochain.config` | The settings file: parsing, validation, the template. Refuses a settings file that holds a secret, and a settings folder git would track | Disk |
-| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on, the `doctor` checks, and setting up from a chat (`onboard`) | Via the layers above |
+| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on, the review screen (`screen`: one description of a post that the page, the card and the terminal all show), the `doctor` checks, and setting up from a chat (`onboard`) | Via the layers above |
 | `videochain.cli` | Argument parsing and printing only; each command calls one function of `frontend` | Terminal |
-| `videochain.mcp` | The MCP server (`videochain-mcp`): tools for an agent over the same `frontend` calls. It never imports `cli`. `approve` is a tool that puts the post in front of the person and takes only the person's answer. `resolve` and `accept` are not tools | stdio, or HTTP on `127.0.0.1` with `--http` |
+| `videochain.mcp` | The MCP server (`videochain-mcp`): tools for an agent over the same `frontend` calls. It never imports `cli`. `approve`, `resolve` and `accept` are tools that put a page in front of the person and take only the person's answer | stdio, or HTTP on `127.0.0.1` with `--http` |
 
 ## Target states
 
@@ -100,12 +100,12 @@ These live in code and are tested. They are not instructions to a model.
 1. **The chain never starts a second upload for a target.** The gate writes an intent row before the
    adapter is called. A partial unique index (`target_id WHERE released_at IS NULL`) makes a second open
    intent impossible. An intent is released only when an error proves nothing was posted, when a paused target
-   that had sent nothing is cancelled or its approval runs out, or when a person runs
-   `videochain resolve --not-posted`. This cannot survive the database being deleted, and the docs
+   that had sent nothing is cancelled or its approval runs out, or when a person
+   says the post is not there (`resolve`). This cannot survive the database being deleted, and the docs
    say so.
 2. **Uncertain is its own state.** An error that does not prove nothing was posted makes the target
    `uncertain`. The chain asks the platform (`reconcile`). Found means published. Not found or cannot tell
-   is never permission to retry: a person decides with `videochain resolve`.
+   is never permission to retry: a person decides with `resolve`.
 3. **The approval is bound to a digest.** The digest (versioned, over a canonical JSON) covers the
    prepared file's hash, the draft version and text, the account id, the visibility, the schedule and the
    sound decision. The gate recomputes it before publishing and refuses if it changed. Publish and resume
@@ -116,7 +116,7 @@ These live in code and are tested. They are not instructions to a model.
    - The command `videochain approve` refuses without an interactive terminal and asks for a short code
      typed back.
    - The MCP `approve` tool opens an approval page in the person's browser, served on `127.0.0.1`, with
-     Approve and Not now buttons.
+     Approve and Not now buttons. The yes starts the upload, so nobody asks twice.
    - With `--approval-cards`, the tool asks the chat app to show a card instead (MCP form elicitation). The
      app answers it, so it is opt-in, and never offered to an agent that connects over HTTP.
 
@@ -142,7 +142,8 @@ These live in code and are tested. They are not instructions to a model.
 7. **The state row is the source of truth.** Every state change and its event are written in one
    transaction. The events table is append-only, enforced by SQLite triggers.
 8. **One runner at a time.** `publish` and `tick` take a lock, so a scheduled `tick` and a manual run
-   never act on the same target together.
+   never act on the same target together. The MCP server looks every minute for approved posts whose time came
+   (`send_due`) and sends them through the same path.
 9. **Time is injected.** The clock is a parameter everywhere; schedules are stored in UTC and shown in the
    person's timezone.
 10. **Verify allows for delay.** Platforms show changes with a delay, so verify retries for a window
@@ -155,7 +156,9 @@ Each adapter declares what its platform can do, so the review screen and `doctor
 - `visibilities`: which visibilities a post can have with this app (for example, only private for an
   unaudited TikTok app).
 - `native_schedule`: the API can schedule a post. When it cannot, the target waits as `queued` and
-  `videochain tick` publishes it when it is due (the computer must be on).
+  it goes out when it is due, sent by the running MCP server or by `videochain tick` (the computer must be on).
+- `account_name()`: the account as a person knows it, asked of the network, so the review names the real one.
+- `declares(request)`: what the post declares on this platform, in plain words.
 - `readback_fields`: which fields verify can compare.
 - `limits`: duration, size and text lengths.
 

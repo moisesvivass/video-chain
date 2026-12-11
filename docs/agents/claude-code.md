@@ -58,7 +58,8 @@ Then type `/reload-plugins`.
 ## How approval works here
 
 When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
-and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
+and the exact post, with two buttons: **Approve and post** and **Not now**. Approving posts it: there is
+nothing else to confirm. Ask the agent how it went to get the link.
 
 Claude Code can also show the post on a card in the chat, but a hook can accept a card with nobody there, so
 cards are off. To turn them on, add the server by hand (below) with `--approval-cards` at the end.
@@ -84,8 +85,11 @@ Uninstalling the plugin removes the dependencies. It keeps `~/video-chain`.
 You can add the server by hand. You then have no skill and no settings form.
 
 ```
-claude mcp add --scope user --transport stdio --env VIDEOCHAIN_HOME=~/video-chain --env VIDEOCHAIN_TIMEZONE=America/Toronto video-chain -- uvx --from git+https://github.com/moisesvivass/video-chain videochain-mcp
+claude mcp add --scope user --transport stdio video-chain --env VIDEOCHAIN_HOME=~/video-chain --env VIDEOCHAIN_TIMEZONE=America/Toronto -- uvx --from git+https://github.com/moisesvivass/video-chain videochain-mcp
 ```
+
+Keep the name `video-chain` before the first `--env`: after it, Claude Code reads the name as one more
+variable and refuses the command.
 
 This form also needs [Git](https://git-scm.com/downloads). For each network, add its client ID and secret
 the same way: `--env VIDEOCHAIN_YOUTUBE_CLIENT_ID=...` and `--env VIDEOCHAIN_YOUTUBE_CLIENT_SECRET=...`

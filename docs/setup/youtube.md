@@ -38,8 +38,9 @@ This is the screen Google shows you when you sign in to your own app.
 6. Open **Audience** in the left menu and press **Publish app**, then confirm. The status must read
    **In production**.
 
-**Do not skip step 6.** While the app is in **Testing**, Google ends your sign-in 7 days after you allow it,
-and every upload after that fails until you connect again. An app in production that only you use needs no
+**Do not skip step 6.** While the app is in **Testing**, Google shows **Access blocked** instead of its sign-in
+to any account that is not on the app's list of test users, yours included. And for one that is, it ends the
+sign-in after 7 days. An app in production that only you use needs no
 review by Google. Google shows a warning that the app is unverified when you sign in, which is expected for
 your own app.
 
@@ -77,7 +78,8 @@ Whether you connect from the chat or from the command line, a browser tab opens 
 3. On the next screen, **tick both boxes**: upload videos, and view your YouTube account. video-chain
    needs the second one to read the post back and check it. If you leave one unticked, the connection
    fails.
-4. Click **Continue**. The tab says you can close it.
+4. Click **Continue**. Then go back to where you started: it says whether it worked, and the name of the
+   channel it connected.
 
 ## 4. Tell the chain (command line)
 
@@ -107,7 +109,7 @@ hidden, so nothing shows). Run `uv run videochain connect youtube --new-secret` 
 uv run videochain add VIDEO.mp4 --to youtube --visibility private
 uv run videochain draft 1
 uv run videochain approve 1     # type the code it shows to approve exactly what you read
-uv run videochain publish 1     # uploads; YouTube then processes the video
+uv run videochain publish 1     # uploads (a terminal approval does not send it); YouTube then processes it
 uv run videochain publish 1     # a minute later: continues it, reads it back, marks it verified
 ```
 `videochain tick` does the same for every target that is due.

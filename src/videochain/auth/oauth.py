@@ -24,11 +24,13 @@ from ..domain.oauth import REDIRECT_PATH, REDIRECT_PORT, OAuthSpec
 from .tokens import TokenSet
 
 TIMEOUT = timedelta(minutes=5)
+TROUBLESHOOTING = "https://github.com/moisesvivass/video-chain/blob/main/docs/troubleshooting.md"
 
 # What the browser tab says after the sign-in. The person may have started from a chat app, a desktop
 # extension or a terminal, so the pages name none of them.
 BACK_TO_APP = "You can close this tab and go back to the app where you started."
-CONNECTED_PAGE = f"Connected. {BACK_TO_APP}"
+# not "connected": the keys are only checked after this page is shown
+CONNECTED_PAGE = f"Signed in. The app says whether it worked. {BACK_TO_APP}"
 NOT_CONNECTED_PAGE = f"Not connected: no authorization came back. {BACK_TO_APP}"
 
 
@@ -121,7 +123,11 @@ def wait_for_code(expected_state: str, timeout: timedelta = TIMEOUT, port: int =
             server.shutdown()
             server.server_close()
     if not answers:
-        raise PlatformError(ErrorKind.AUTH, "no answer came back from the browser in time: try again")
+        raise PlatformError(
+            ErrorKind.AUTH,
+            "no answer came back from the browser in time: try again. If the network showed an error page instead "
+            f"of its sign-in, look it up in {TROUBLESHOOTING}",
+        )
     result = answers[0]
     refusal = _refusal(result)
     if refusal:
@@ -215,17 +221,24 @@ def post_token(
         body = None
     data: dict[str, Any] = body if isinstance(body, dict) else {}
     if response.status_code >= 400 or ("error" in data and "access_token" not in data):
-        error = data.get("error")
-        raise _token_failure(response.status_code, error if isinstance(error, str) else None)
+        raise _token_failure(response.status_code, _error_code(data.get("error")))
     return data
 
 
 # What a person can do about each OAuth error code (RFC 6749 section 5.2), in plain words.
 _TOKEN_HINTS = {
-    "invalid_client": "The app's client secret (or client ID) looks wrong: connect again with --new-secret.",
+    "invalid_client": "The app's client secret (or client ID) looks wrong. Paste both again in the extension's "
+    "settings, save, and connect again (in a terminal: `videochain connect NAME --new-secret`).",
     "unauthorized_client": "The app is not allowed this sign-in: check its type and settings in the developer console.",
     "invalid_grant": "The sign-in expired or was already used: connect again.",
 }
+
+
+def _error_code(error: object) -> str | None:
+    """The OAuth error code. Meta sends an object instead, where only the words tell a wrong secret apart."""
+    if isinstance(error, dict):
+        return "invalid_client" if "client secret" in str(error.get("message", "")).lower() else None
+    return error if isinstance(error, str) else None
 
 
 def _token_failure(status: int, error: str | None) -> PlatformError:
