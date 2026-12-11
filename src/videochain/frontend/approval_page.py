@@ -298,7 +298,7 @@ class ApprovalPages:
         pending.done.set()
 
 
-def _security_headers(nonce: str) -> dict[str, str]:
+def security_headers(nonce: str) -> dict[str, str]:
     return {
         "Content-Security-Policy": (
             f"default-src 'none'; style-src 'nonce-{nonce}'; media-src 'self'; img-src 'self'; "
@@ -391,7 +391,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: HTTPStatus, body: bytes, content_type: str, nonce: str, extra: dict[str, str]) -> None:
         self.send_response(status)
-        for name, value in {**_security_headers(nonce), **extra}.items():
+        for name, value in {**security_headers(nonce), **extra}.items():
             self.send_header(name, value)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -489,7 +489,7 @@ class _Handler(BaseHTTPRequestHandler):
             extra["Content-Range"] = f"bytes {start}-{end}/{size}"
         length = end - start + 1
         self.send_response(status)
-        for name, value in {**_security_headers(nonce), **extra}.items():
+        for name, value in {**security_headers(nonce), **extra}.items():
             self.send_header(name, value)
         self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
         self.send_header("Content-Length", str(length))

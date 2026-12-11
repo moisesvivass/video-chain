@@ -77,18 +77,20 @@ in the agent every time.
 ## 4. Add the connector in your agent
 
 The connector address is your tunnel address plus `/mcp`, for example
-`https://your-name.ngrok-free.app/mcp`. The key goes in as a bearer token: a header named `Authorization`
-with the value `Bearer vck_...`.
+`https://your-name.ngrok-free.app/mcp`. Agents connect in one of two ways:
 
-**Claude (claude.ai, Claude Desktop, and Claude Duet).** Settings > Connectors > Add custom connector.
-Give it the name video-chain and the address. Put the key in the connector's request header or API key
-setting. Claude Duet uses the connectors on your Claude account; this has not been tested with Duet yet,
-so if Duet does not list video-chain, check Duet's own connector settings. Claude asks before each tool;
-leave `publish` on "ask every time".
+- **The agent asks only for the address** (Claude, Claude Duet, Meta Muse). When you add it, the agent opens
+  a video-chain page in your browser: "Let Claude use video-chain?". It names the site the agent signs in from.
+  Type the key you made for that agent and press **Allow**. That is the only place the key goes.
+- **The agent has a field for a header or token** (Grok, Manus, Poke, Lindy, Perplexity). The key goes in as a
+  bearer token: a header named `Authorization` with the value `Bearer vck_...`.
 
-**Meta Muse.** Ask Muse in the chat to add a custom connector for an MCP server, and give it the address.
-When it asks for authentication, enter the key in its connector form, not in the chat. Muse asks you before
-every action that writes or publishes.
+**Claude (claude.ai, Claude Desktop, and Claude Duet).** Settings > Connectors > Add custom connector. Give it
+the name video-chain and the address, then allow it on the page that opens. Claude Duet uses the connectors on
+your Claude account. Claude asks before each tool; leave `publish` on "ask every time".
+
+**Meta Muse.** Settings > Connectors > Add custom connector, with the address, then allow it on the page that
+opens. Muse asks you before every action that writes or publishes.
 
 **Grok.** grok.com/connectors > New connector > Custom. Give it the address and, if it offers a header,
 the key.
@@ -96,11 +98,29 @@ the key.
 **Manus, Poke, Lindy, Perplexity.** Each has an "add MCP server by URL" form with a place for a bearer
 token or header. Use the address and the key.
 
-**ChatGPT and the Gemini app** only accept connectors that sign in with OAuth. video-chain does not offer
-OAuth yet, so they cannot use HTTP mode today. ChatGPT's desktop app can use video-chain on your own computer
-instead: see [chatgpt.md](chatgpt.md).
+**ChatGPT and the Gemini app** only accept connectors that sign in with OAuth. video-chain offers it, as for
+Claude, but neither has been tried with it yet. ChatGPT's desktop app can also use video-chain on your own
+computer: see [chatgpt.md](chatgpt.md).
 
-## 5. Use it
+## 5. Approve where you are
+
+By default the approval page opens on your computer. To approve in the agent's own chat instead, on your
+phone or anywhere, trust that agent with the approval card:
+
+```
+videochain agents trust Duet
+```
+
+Its app then shows you the card, and you answer it. Give this only to an agent whose app shows the card to you
+and never answers it by itself. `videochain agents trust Duet --off` brings the page back. A new key for the agent
+starts without it.
+
+Where the card shows: in a normal Claude chat on the web, the desktop app and the phone app, with the
+video-chain connector on (tested Dec 2026). Agent views such as Claude Duet or Cowork do not show cards yet,
+so the call waits there until it times out. Let the agent prepare the post, then ask in a normal Claude chat:
+"Use video-chain: ask me to approve the TikTok draft of my-video."
+
+## 6. Use it
 
 Put the finished video in your videos folder: `Videos/video-chain` in your home folder (or the folder in
 `VIDEOCHAIN_VIDEOS`). An agent in the cloud cannot see your files, so it lists that folder with the `videos`
@@ -113,13 +133,23 @@ out. The agent then gives you the link.
 ## What protects you
 
 - The server listens on `127.0.0.1` only. Nothing reaches it except through your tunnel.
-- Every request needs a valid key. A missing or wrong key gets `401` and nothing else.
+- Every request needs a valid key, or a sign-in made with one. A missing or wrong key gets `401` and nothing
+  else.
+- A sign-in needs the agent's key, typed on video-chain's own page. That page runs no script and cannot be
+  shown inside another site. It takes no answer sent from another site and ends after five wrong keys.
+- A key is tied to the site its agent first signed in from. If a page made by someone else would send it
+  anywhere else, the sign-in is refused. To move an agent, revoke its key and make a new one.
+- Revoking a key, or making a new one, ends every sign-in made with it at once. Sign-ins last an hour and
+  renew themselves. A renewal token that is used twice ends the whole sign-in.
+- The sign-in pages, and requests without a key, have their own limits for each sender. A stranger who floods
+  them cannot crowd out your agents.
 - Requests are accepted only for `127.0.0.1`, `localhost` and the public name you gave (DNS rebinding).
 - Each key may make 120 requests a minute, so a looping agent cannot burn your networks' daily limits.
 - `agent-audit.log` in the settings folder records each request: time, agent name, path and result. It
   never holds keys, video text or anything you sent.
 - Approval happens only on your computer's browser, at a one-time address the agent never sees.
-- Keys are stored as SHA-256 fingerprints in `agent-keys.json`. A copy of that file is useless to a thief.
+- Keys are stored as SHA-256 fingerprints in `agent-keys.json`, and sign-in tokens likewise in
+  `agent-sign-ins.json`. A copy of either file is useless to a thief.
 
 ## Turning it off
 

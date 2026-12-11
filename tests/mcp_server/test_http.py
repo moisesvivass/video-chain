@@ -95,6 +95,44 @@ def test_a_looping_agent_is_slowed_down(tmp_path: Path) -> None:
     assert codes == [200, 200, 200, 429, 429]
 
 
+def test_a_stranger_cannot_crowd_out_the_sign_in_or_the_agents(tmp_path: Path) -> None:
+    gate = Gate(_ok, AgentKeys(tmp_path), tmp_path / AUDIT_FILE, clock=lambda: 0.0, sign_in_app=_ok)
+
+    def ask(path: str, sender: str) -> int:
+        async def go() -> int:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=gate), base_url="http://127.0.0.1") as c:
+                return (await c.post(path, headers={"CF-Connecting-IP": sender})).status_code
+
+        return asyncio.run(go())
+
+    flood = [ask("/register", "203.0.113.9") for _ in range(31)]
+    assert flood[-2:] == [200, 429]
+    assert ask("/register", "198.51.100.4") == 200 and ask("/token", "203.0.113.9") == 200
+    assert {ask("/mcp", "203.0.113.9") for _ in range(121)} == {401, 429}  # answered, then slowed, not logged
+    assert (tmp_path / AUDIT_FILE).read_text(encoding="utf-8").count("POST /mcp 401") == 120
+
+
+def test_a_faked_sender_address_still_meets_a_limit_and_quiet_senders_are_forgotten(tmp_path: Path) -> None:
+    """Behind a tunnel other than Cloudflare's, anyone can set CF-Connecting-IP: a new one each time gets a new
+    bucket, but never past the cap on everyone together."""
+    now = [0.0]
+    gate = Gate(_ok, AgentKeys(tmp_path), tmp_path / AUDIT_FILE, clock=lambda: now[0], sign_in_app=_ok)
+
+    async def flood() -> list[int]:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=gate), base_url="http://127.0.0.1") as c:
+            return [
+                (await c.post("/register", headers={"CF-Connecting-IP": f"10.0.{i // 250}.{i % 250}"})).status_code
+                for i in range(301)
+            ]
+
+    answers = asyncio.run(flood())
+    assert answers[:300] == [200] * 300 and answers[300] == 429
+    now[0] = 120.0  # everyone went quiet
+    for i in range(1001):
+        gate._allowed(f"sender {i}", 1)
+    assert len(gate.recent) < 1010
+
+
 def test_the_audit_log_names_the_agent_never_the_key_or_content(tmp_path: Path) -> None:
     gate, key = _gate(tmp_path)
     _post(gate, {"Authorization": f"Bearer {key}"})
@@ -164,6 +202,39 @@ def test_no_key_can_approve_even_if_its_client_answers_every_card(
         approve, publish = remotely(url, key, ("approve", {"targets": [1]}), ("publish", {"targets": [1]}), yes=True)
     assert "approval page" in approve and len(opened) == 1 and opened[0] not in approve
     assert '"isError": true' in publish or '"is_error": true' in publish
+
+
+def test_an_agent_the_person_trusts_approves_with_a_card_and_only_that_one(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The card goes where the person is, in the agent's own chat, but only for an agent they trust with it:
+    another agent on the same server still gets the page."""
+    run(home, "add", str(clip), "--to", "local", "--notes", "Bread")
+    run(home, "draft", "1")
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda page: opened.append(page) or True)
+    with serving(home) as (url, key):
+        keys = AgentKeys(home)
+        other = keys.add("Muse")
+        keys.trust("Duet", True)
+        (untrusted,) = remotely(url, other, ("approve", {"targets": [1]}), yes=True)
+        approve, publish = remotely(url, key, ("approve", {"targets": [1]}), ("publish", {"targets": [1]}), yes=True)
+    assert "approval page" in untrusted and len(opened) == 1  # Muse: the page, as before
+    assert "Approved. Publish it" in approve and len(opened) == 1  # Duet: the card, no page
+    assert '"isError": false' in publish or '"is_error": false' in publish
+
+
+def test_trust_is_given_and_taken_back_by_name(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    keys = AgentKeys(home)
+    keys.add("Duet")
+    assert run(home, "agents", "trust", "Duet") == 0 and keys.trusts_cards("Duet")
+    assert run(home, "agents", "list") == 0 and "approves with a card in its chat" in capsys.readouterr().out
+    assert run(home, "agents", "trust", "Duet", "--off") == 0 and not keys.trusts_cards("Duet")
+    keys.trust("Duet", True)
+    keys.revoke("Duet")
+    keys.add("Duet")
+    assert not keys.trusts_cards("Duet")  # a new key starts without it
+    assert run(home, "agents", "trust", "Nobody") == 1
 
 
 def test_a_key_reaches_only_the_videos_folder_and_starts_no_sign_in(home: Path, clip: Path) -> None:
