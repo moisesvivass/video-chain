@@ -2,8 +2,8 @@
 The same pages ask the person the other questions only they can answer (is the post on the network? keep a
 post that came out different?), so nothing needs a terminal.
 
-For chat apps and agents that cannot show an approval card. The page is served on this computer only
-(127.0.0.1), at an address with a random one-time code that the agent never sees: the server opens the
+The way every approval is asked for, unless the person turned on cards. The page is served on this computer
+only (127.0.0.1), at an address with a random one-time code that the agent never sees: the server opens the
 browser itself and tells the agent only that a page opened. So the person, not the agent, approves.
 
 What the page guards against:

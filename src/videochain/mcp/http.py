@@ -10,8 +10,9 @@ What guards it:
 - Host checking against DNS rebinding: only 127.0.0.1, localhost and the public name the person gives.
 - A rate limit per key, so a looping agent cannot hammer the networks' APIs or the person's quota.
 - An audit line per request (time, agent, method, path, status), with no bodies, keys or content.
-- Approval stays with the person: the agent's `approve` call opens the approval page on this computer
-  (or a card, if the agent can show one). No key can approve.
+- Approval stays with the person: the agent's `approve` call opens the approval page on this computer, never
+  a card, because the holder of a key could answer its own card. No key can approve.
+- A key reaches only the videos folder, and cannot start a sign-in (`remote` in `server.build`).
 """
 
 from __future__ import annotations
@@ -129,7 +130,7 @@ def http_app(home: Path, port: int, public_host: str | None) -> Gate:
 
     from .server import build
 
-    mcp_app = build(home).streamable_http_app(
+    mcp_app = build(home, remote=True).streamable_http_app(
         stateless_http=True,
         json_response=True,
         transport_security=TransportSecuritySettings(allowed_hosts=allowed_hosts(port, public_host)),

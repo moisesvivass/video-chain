@@ -40,11 +40,14 @@ def list_videos(folder: Path) -> str:
     return "\n".join(lines)
 
 
-def resolve_video(name: str, folder: Path) -> Path:
-    """A full path as given, or a bare file name from the videos folder. A name never leaves the folder."""
+def resolve_video(name: str, folder: Path, *, anywhere: bool = True) -> Path:
+    """A full path as given, or a bare file name from the videos folder. A name never leaves the folder, and
+    without `anywhere` (an agent over the network) nothing else is taken."""
     given = Path(name.strip().strip('"').strip("'"))
-    if given.is_absolute():
+    if given.is_absolute() and anywhere:
         return given
     if given.name != str(given) or given.name in ("", ".", ".."):
+        if not anywhere:
+            raise InputError("give just the file name of a video in the videos folder, as `videos` lists it")
         raise InputError("give the video's full path, or just its file name from the videos folder")
     return folder / given.name
