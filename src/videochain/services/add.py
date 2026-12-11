@@ -21,7 +21,7 @@ def add(
     accounts: Mapping[str, str],
     *,
     notes: str,
-    visibility: Visibility | None,
+    visibility: Visibility | Mapping[str, Visibility] | None,
     sound: Sound,
     work_dir: Path,
     publish_at: datetime | None = None,
@@ -33,14 +33,16 @@ def add(
     target starts over with what is asked now. A file that was moved is read from its new place.
 
     `defaults` and `options` hold each platform's options by platform name, for example the Pinterest
-    board: the person's usual ones from the settings file, and the ones for this video, which win. With no
-    `visibility`, each platform gets its most private one (private on YouTube, public on Instagram)."""
+    board: the person's usual ones from the settings file, and the ones for this video, which win.
+    `visibility` is one for all, or each platform's own by name; a platform left out gets its most private one
+    (private on YouTube, public on Instagram)."""
     stray = sorted(set(options or {}) - set(accounts))
     if stray:
         raise Refused(f"options for {', '.join(stray)}, which this video is not going to ({', '.join(accounts)})")
     chosen = {name: {**(defaults or {}).get(name, {}), **(options or {}).get(name, {})} for name in accounts}
     # fails early on a platform that is not enabled, or on a visibility it does not offer
-    visible = {name: visibility_on(ctx, name, visibility) for name in accounts}
+    asked = visibility if isinstance(visibility, Mapping) else dict.fromkeys(accounts, visibility)
+    visible = {name: visibility_on(ctx, name, asked.get(name)) for name in accounts}
     for name in accounts:
         usual = (defaults or {}).get(name, {})
         refuse_unknown_options(ctx, name, usual, where=f", in [platforms.{name}.options] of the settings file")
@@ -53,7 +55,7 @@ def add(
     existing = {key: t for key, t in targets.items() if t.state is not State.CANCELLED}
     for name, account in accounts.items():
         if (name, account) in existing:
-            chosen_vis = visible[name] if visibility is not None else None
+            chosen_vis = visible[name] if asked.get(name) is not None else None
             _refuse_changes(existing[name, account], chosen_vis, publish_at, sound, (options or {}).get(name, {}))
     if post.source_path != source and file_changed(post.source_path, sha):  # moved since: any approval still holds
         post = ctx.posts.move(post.id, source, now)

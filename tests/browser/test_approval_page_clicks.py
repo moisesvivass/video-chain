@@ -77,7 +77,7 @@ def test_a_network_unticked_in_a_real_browser_is_left_out(browser: Any, tmp_path
         posts = [Post(3, screen("aaa")), Post(4, replace(screen("bbb"), network="Instagram"))]
         tab = browser.new_page()
         tab.goto(pages.open(posts, tmp_path / "none.mp4"))
-        tab.get_by_label("Instagram", exact=True).uncheck()
+        tab.get_by_role("checkbox", name="Instagram").uncheck()
         tab.get_by_role("button", name="Post now").click()
         assert tab.get_by_role("heading", level=1).inner_text() == "All set"
         assert decided == [3]
@@ -93,7 +93,7 @@ def test_enter_on_a_network_box_approves_nothing(browser: Any, tmp_path: Path) -
         posts = [Post(3, screen("aaa")), Post(4, replace(screen("bbb"), network="Instagram"))]
         tab = browser.new_page()
         tab.goto(pages.open(posts, tmp_path / "none.mp4"))
-        tab.get_by_label("Instagram", exact=True).press("Enter")
+        tab.get_by_role("checkbox", name="Instagram").press("Enter")
         tab.wait_for_timeout(500)
         assert decided == []
         assert tab.get_by_role("button", name="Post now").is_visible()

@@ -5,6 +5,22 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+### Added
+
+- **The page follows your posts.** After you press Post now, the same page shows each network until the post is out,
+  with a button to see it. You no longer go back to the chat for the links.
+- **You are told before you approve** when you are signed out of a network, not after.
+- `evals/run.py` measures how well an agent posts a video, on pretend networks.
+
+### Changed
+
+- **A new look.** Your video fills half the page, over its own colours, and each network is easy to recognise. It works
+  on a phone-sized window and in dark mode.
+- **The agent needs far fewer steps.** In our tests with Claude Sonnet, a video for three networks went from 13 calls
+  to 4, and the page opened after 14 seconds instead of 25.
+- For agents: `add` takes each network's text, so `draft` is gone; `approve` opens its page again, so `approval_page` is
+  gone; `publish` takes a list of targets. The command line is the same.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

@@ -82,6 +82,8 @@ security problem.
    chat is opt-in), and only the person can answer
    ([decision 0006](decisions/0006-approval-in-chat-or-browser.md)). `resolve` and `accept` ask the person on
    the same kind of page. Agents in the cloud reach the tools over HTTP mode, with one key per agent.
+   Changed Dec 11 2026: fourteen tools. `add` takes each network's text, so `draft` went; `approve` reopens its own
+   page, so `approval_page` went; `publish` answers for every network at once. `evals/run.py` measures it.
 6. **Seeing it inside the agent.** A preview of each network's post (title, text, visibility, time) and the
    approval, shown in the conversation. First check which agents support MCP's interactive interfaces (MCP
    Apps) today; if none does well enough, the preview is plain text and the approval stays in the

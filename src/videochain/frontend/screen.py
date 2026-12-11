@@ -8,7 +8,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..domain.digest import approval_digest
-from ..domain.errors import PlatformError
+from ..domain.errors import ErrorKind, PlatformError
 from ..domain.models import Problem, PublishRequest, Sound, Visibility
 from ..services.context import Context
 from ..store.records import TargetRecord
@@ -80,10 +80,11 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
     caps, draft = platform.capabilities, request.draft
     network = NETWORKS.get(target.platform, target.platform)
     unsent = [f for f, value in (("title", draft.title), ("tags", draft.tags)) if value and f not in caps.sends]
+    account, signed_out = _account(ctx, target, network)
     return Screen(
         digest=approval_digest(request),
         network=network,
-        account=_account(ctx, target),
+        account=account,
         who=_who(request, native=caps.native_schedule is not None),
         public=request.visibility is Visibility.PUBLIC,
         when=_when(request.publish_at, tz, network, native=caps.native_schedule is not None),
@@ -98,19 +99,22 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
         file=shown(str(request.file)),
         options=options_line(request.options),
         draft=tuple(draft_lines(draft, 10, caps.sends)),
-        problems=tuple(ctx.problems(request, ctx.clock.now())),
+        problems=(*signed_out, *ctx.problems(request, ctx.clock.now())),
     )
 
 
-def _account(ctx: Context, target: TargetRecord) -> str:
+def _account(ctx: Context, target: TargetRecord, network: str) -> tuple[str, tuple[Problem, ...]]:
     """The account by the name a person knows it by, asked of the network now: the settings only hold an id,
-    and the sign-in may have been to another channel than they think."""
+    and the sign-in may have been to another channel than they think. A sign-in that is missing or over is a
+    problem: nobody should say yes to a post that cannot go out."""
     known = shown(target.account_id)
     try:
         name = ctx.platform(target.platform).account_name()
     except PlatformError as err:
-        return f"{known} (its name could not be checked: {shown(err.reason)})"
-    return shown(name) or known
+        if err.kind is ErrorKind.AUTH:
+            return known, (Problem("account", f"you are not signed in to {network}: {shown(err.reason)}"),)
+        return f"{known} (its name could not be checked: {shown(err.reason)})", ()
+    return shown(name) or known, ()
 
 
 def _who(request: PublishRequest, *, native: bool) -> str:
@@ -120,11 +124,15 @@ def _who(request: PublishRequest, *, native: bool) -> str:
     return who
 
 
+def spoken_time(at: datetime, tz: ZoneInfo) -> str:
+    local = at.astimezone(tz)
+    return f"{local:%A, %B} {local.day}, {local:%Y} at {local.hour % 12 or 12}:{local:%M %p %Z}"
+
+
 def _when(at: datetime | None, tz: ZoneInfo, network: str, *, native: bool) -> str:
     if at is None:
         return "Right away"
-    local = at.astimezone(tz)
-    said = f"{local:%A, %B} {local.day}, {local:%Y} at {local.hour % 12 or 12}:{local:%M %p %Z}"
+    said = spoken_time(at, tz)
     if native:
         return said
     return f"{said}. Keep this computer on and your chat app open then: {network} cannot hold a post for later"

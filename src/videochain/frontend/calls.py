@@ -4,6 +4,7 @@ call these, so a person and an agent get the same checks and the same words."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -11,12 +12,13 @@ from ..config.settings import Settings
 from ..domain.models import Sound, Visibility
 from ..domain.states import EDITABLE, State
 from ..services.add import add
-from ..services.context import Context
+from ..services.context import Context, refuse_oversized
 from ..services.draft import draft
 from ..services.edit import cancel, edit, retry
 from ..services.tick import publish_step, tick
 from ..store.lock import runner_lock
-from ..store.records import TargetRecord
+from ..store.records import PostRecord, TargetRecord
+from .known import KNOWN
 from .show import InputError, draft_lines, options_line, parse_option, parse_when, shown, table, when
 from .wiring import writer
 
@@ -60,42 +62,133 @@ def add_video(
     options: Sequence[str] = (),
     say: Say = as_command,
 ) -> str:
-    """`options` as typed: `platform.name=value`. `file` may come wrapped in quotes: Windows "Copy as path"
-    adds them, and people paste it as it is."""
-    file = _unquoted(file)
+    """`options` as typed: `platform.name=value`."""
     names = [n.strip() for n in platforms if n.strip()]
-    if not names:
-        raise InputError("name at least one platform")
-    unknown = [n for n in names if n not in settings.platforms]
-    if unknown:
-        raise InputError(f"connect {' and '.join(unknown)} first: not set up in {settings.file}")
     per_platform: dict[str, dict[str, str]] = {}
     for text in options:
         name, value = parse_option(text)
         platform, dot, key = name.partition(".")
         if not dot or not key:
-            raise InputError(f"{name!r}: start the option with its platform, e.g. {names[0]}.{name}")
+            raise InputError(f"{name!r}: start the option with its platform, e.g. {'.'.join([*names[:1], name])}")
         per_platform.setdefault(platform, {})[key] = value
-    post = add(
+    chosen = Visibility(visibility) if visibility else None
+    post = _add(settings, ctx, file, names, notes, chosen, at, mute, per_platform)
+    return _text(*_added(ctx, post), f"Next: {say('draft', str(post.id))}")
+
+
+@dataclass(frozen=True)
+class NewPost:
+    """What an agent asks for on one network: who can see it, and its text when the agent wrote one."""
+
+    network: str
+    title: str | None = None
+    text: str | None = None
+    tags: Sequence[str] | None = None
+    visibility: str | None = None
+    options: Sequence[str] = ()
+
+    @property
+    def written(self) -> bool:
+        return (self.title, self.text, self.tags) != (None, None, None)
+
+
+def add_posts(
+    settings: Settings,
+    ctx: Context,
+    file: Path,
+    posts: Sequence[NewPost],
+    *,
+    notes: str = "",
+    at: str | None = None,
+    mute: bool = False,
+    say: Say = as_command,
+) -> str:
+    """Add a video with each network's text and settings in one go, for an agent. A network left without a text
+    gets one from the notes."""
+    posts = [replace(p, network=p.network.strip().lower()) for p in posts]  # "YouTube" is youtube
+    names = [p.network for p in posts]
+    if twice := sorted({n for n in names if names.count(n) > 1}):
+        raise InputError(f"{' and '.join(twice)} is there twice: a video goes to each network once")
+    for p in posts:
+        refuse_oversized(p.title, p.text, _tags(p.tags))
+    post = _add(
+        settings,
+        ctx,
+        file,
+        names,
+        notes,
+        {p.network: Visibility(p.visibility) for p in posts if p.visibility},
+        at,
+        mute,
+        {p.network: dict(parse_option(o.removeprefix(f"{p.network}.")) for o in p.options) for p in posts if p.options},
+    )
+    targets = {t.platform: t for t in ctx.targets.for_post(post.id) if t.state is not State.CANCELLED}
+    said = []
+    for p in posts:
+        if not p.written:
+            continue
+        target = targets[p.network]
+        if target.state is State.NEW or target.state in EDITABLE:
+            edit(ctx, target.id, title=p.title, text=p.text, tags=_tags(p.tags), author="agent")
+        else:
+            said.append(f"{p.network} already has this video ({state_label(ctx, target)}): its text did not change.")
+    if notes and any(t.state is State.NEW for t in ctx.targets.for_post(post.id)):
+        try:
+            draft(ctx, post.id, writer(settings), settings.work_dir)
+        except KNOWN as err:  # the video is added all the same
+            said.append(f"No text was written from the notes ({err}).")
+    mine = [t for t in ctx.targets.for_post(post.id) if t.platform in names]
+    if empty := [str(t.id) for t in mine if t.state is State.NEW]:
+        said.append(f"Still without a text: target {', '.join(empty)}. Write it with {say('edit', '')}.")
+    elif ready := [str(t.id) for t in mine if t.state is State.DRAFTED]:
+        said.append(f"Next: {say('approve', '')} with targets {', '.join(ready)}.")
+    return _text(*_added(ctx, post), *said)
+
+
+def _add(
+    settings: Settings,
+    ctx: Context,
+    file: Path,
+    names: Sequence[str],
+    notes: str,
+    visibility: Visibility | Mapping[str, Visibility] | None,
+    at: str | None,
+    mute: bool,
+    options: Mapping[str, Mapping[str, str]],
+) -> PostRecord:
+    """`file` may come wrapped in quotes: Windows "Copy as path" adds them, and people paste it as it is."""
+    file = _unquoted(file)
+    if not names:
+        raise InputError("name at least one platform")
+    unknown = [n for n in names if n not in settings.platforms]
+    if unknown:
+        raise InputError(f"connect {' and '.join(unknown)} first: not set up in {settings.file}")
+    return add(
         ctx,
         file,
         {n: settings.platforms[n].account for n in names},
         notes=notes,
-        visibility=Visibility(visibility) if visibility else None,
+        visibility=visibility,
         sound=Sound.MUTE if mute else Sound.KEEP,
         work_dir=settings.work_dir,
         publish_at=parse_when(at, settings.timezone) if at else None,
         defaults={n: settings.platforms[n].options for n in names},
-        options=per_platform,
+        options=options,
     )
-    return _text(
+
+
+def _added(ctx: Context, post: PostRecord) -> list[str]:
+    return [
         f"Post {post.id}: {post.source_path.name} ({post.media.duration_s:.0f} s)",
         *(
             f"  target {t.id}: {t.platform}, {t.visibility.value}, {state_label(ctx, t)}"
             for t in ctx.targets.for_post(post.id)
         ),
-        f"Next: {say('draft', str(post.id))}",
-    )
+    ]
+
+
+def _tags(tags: Sequence[str] | None) -> tuple[str, ...] | None:
+    return None if tags is None else tuple(t.strip().lstrip("#") for t in tags if t.strip())
 
 
 def _unquoted(file: Path) -> Path:
@@ -140,7 +233,7 @@ def edit_target(
         target_id,
         title=title,
         text=text,
-        tags=None if tags is None else tuple(t.strip().lstrip("#") for t in tags if t.strip()),
+        tags=_tags(tags),
         visibility=Visibility(visibility) if visibility else None,
         publish_at=parse_when(at, settings.timezone) if at else None,
         clear_time=now,

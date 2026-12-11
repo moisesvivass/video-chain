@@ -14,7 +14,7 @@ What the page guards against:
   their `Host` header.
 - An old page approving a changed post: the page carries the approval digest of each post it shows, and the
   approval of one is refused if it changed since.
-- Replays: each page decides once, then its code is spent; an unanswered page expires.
+- Replays: each page decides once. After a yes it only shows how the posts are doing; an unanswered page expires.
 - Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
   referrer to any other site.
 """
@@ -27,13 +27,15 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qs
 
+from .page_look import document, icon, network_mark
 from .screen import Screen
 
 EXPIRES_AFTER = 15 * 60  # seconds an unanswered page stays valid
@@ -45,6 +47,17 @@ _RANGE = re.compile(r"bytes=(\d*)-(\d*)$")
 Decide = Callable[[int, str], str]
 """Approve target N for digest D, and return a sentence for the person. Raises on a refusal."""
 
+
+@dataclass(frozen=True)
+class Progress:
+    """How a post the person approved is doing. `later` is one that waits for its time."""
+
+    state: Literal["working", "done", "later", "trouble", "skipped"]
+    said: str
+    link: str = ""
+
+
+DECIDING = "deciding"  # the outcome while a yes is being given: a second press waits for it
 AGAIN = "Go back to the chat and ask to see it again."
 DECLINE = "decline"  # the choice every question has: change nothing
 
@@ -82,6 +95,7 @@ class Pending:
     video: Path
     expires: float
     question: Question
+    ended: dict[int, Progress] = field(default_factory=dict)  # by target, once the person approved
     outcome: str | None = None  # the choice made, "declined", or the refusal shown to the person
     done: threading.Event = field(default_factory=threading.Event)
 
@@ -89,8 +103,16 @@ class Pending:
 class ApprovalPages:
     """Serves approval pages on 127.0.0.1 from a background thread, started on the first page."""
 
-    def __init__(self, decide: Decide, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        decide: Decide,
+        clock: Callable[[], float] = time.monotonic,
+        progress: Callable[[int], Progress] | None = None,
+    ) -> None:
+        """`progress` tells how an approved target is doing: with it, the page the person approved on goes on to
+        show each post until it is out, with its link."""
         self._decide = decide
+        self._progress = progress
         self._clock = clock
         self._pending: dict[str, Pending] = {}
         self._lock = threading.Lock()
@@ -109,7 +131,7 @@ class ApprovalPages:
         question = Question(
             title=f"Ready to post on {_names([post.screen.network for post in posts])}?",
             lead="This is how your post will look. Nothing goes out until you press the button."
-            + (" Untick any place you want to skip." if len(posts) > 1 else ""),
+            + (" Switch off any place you want to skip." if len(posts) > 1 else ""),
             choices=(("approve", button), (DECLINE, "Not now")),
             done_title="All set",
             note=f"Want to change something? Press Not now and say it in the chat. This page closes in "
@@ -179,30 +201,59 @@ class ApprovalPages:
             pending = self._pending.get(code)
             return pending if pending is not None and pending.outcome is None else None
 
+    def _ends(self, code: str) -> Pending | None:
+        """The page for this code if the person approved on it: from then on it only shows how the posts do. A
+        second press, or a reload, waits here for the first to be decided."""
+        with self._lock:
+            self._drop_expired()
+            pending = self._pending.get(code)
+        if pending is not None and pending.outcome == DECIDING:
+            pending.done.wait()
+        return pending if pending is not None and pending.ended else None
+
+    def _follow(self, pending: Pending) -> list[tuple[Post, Progress]]:
+        """Each post with how it is doing now. One that ended, was left out or was refused is not asked again."""
+        for post in pending.posts:
+            if self._progress is not None and pending.ended[post.target].state == "working":
+                try:
+                    pending.ended[post.target] = self._progress(post.target)
+                except Exception:  # busy for a moment, for one: it stays as it was and the page asks again
+                    break
+        if any(end.state == "working" for end in pending.ended.values()):
+            pending.expires = self._clock() + EXPIRES_AFTER  # a long upload never outlives its page
+        return [(post, pending.ended[post.target]) for post in pending.posts]
+
     def _settle(self, code: str, digests: list[str], choice: str, text: str = "") -> tuple[str, list[str]]:
         """Decide the page once, about the posts with these digests. Returns (page title, sentences for the
         person)."""
         with self._lock:
             self._drop_expired()
-            pending = self._pending.pop(code, None)
+            pending = self._pending.get(code)
+            taken = pending is None or pending.outcome is not None
+            if pending is not None and not taken:
+                del self._pending[code]
+                chosen = [post for post in pending.posts if post.screen.digest in digests]
+                if choice != DECLINE and pending.question.approval and chosen and len(chosen) == len(set(digests)):
+                    pending.outcome = DECIDING
+                    self._pending[code] = pending  # it cannot be answered again, only looked at
         no = "Nothing was posted" if pending is None or pending.question.approval else "Nothing changed"
-        if pending is None or pending.outcome is not None:
+        if pending is None or taken:
             return no, [f"This page was already used or has closed. {AGAIN}"]
         if choice == DECLINE:
             pending.outcome = "declined"
             pending.done.set()
             return no, ["Go back to the chat and say what you want to change."]
-        chosen = [post for post in pending.posts if post.screen.digest in digests]
         if not digests and len(pending.posts) > 1:  # every network unticked: the same page asks again
             with self._lock:
                 self._pending[code] = pending
-            return no, ["You did not pick a place to post. Go back and tick at least one."]
+            return no, ["You did not pick a place to post. Go back and switch on at least one."]
         if not chosen or len(chosen) != len(set(digests)):
             pending.outcome = "the page did not match the review"
             pending.done.set()
             return no, [f"This page does not match your latest version. {AGAIN}"]
         if pending.question.answer is None:
-            return self._approve(pending, chosen)
+            self._approve(pending, chosen)
+            return "", []  # the page that follows the posts says the rest
         try:
             said = pending.question.answer(choice, text)
         except Exception as err:  # a refusal from the chain, shown to the person in plain words
@@ -217,22 +268,24 @@ class ApprovalPages:
         pending.done.set()
         return pending.question.done_title, [said]
 
-    def _approve(self, pending: Pending, chosen: list[Post]) -> tuple[str, list[str]]:
+    def _approve(self, pending: Pending, chosen: list[Post]) -> None:
         """Approve each post on its own: one that is refused does not stop the others."""
-        said, approved = [], 0
+        approved, ended = 0, {}
         for post in pending.posts:
-            name = f"{post.screen.network}: "
             if post not in chosen:
-                said.append(f"{name}skipped.")
+                ended[post.target] = Progress("skipped", "Skipped.")
                 continue
             try:
-                said.append(name + self._decide(post.target, post.screen.digest))
+                said = self._decide(post.target, post.screen.digest)
+                ended[post.target] = Progress("working" if self._progress else "done", f"{said[:1].upper()}{said[1:]}")
                 approved += 1
             except Exception as err:  # a refusal from the chain, shown to the person in plain words
-                said.append(f"{name}not posted. {_sentence(err)}")
-        pending.outcome = "approve" if approved else f"refused: {'; '.join(said)}"
+                ended[post.target] = Progress("trouble", f"Not posted. {_sentence(err)}")
+        refused = "; ".join(f"{p.screen.network}: {ended[p.target].said}" for p in pending.posts)
+        pending.ended = ended
+        pending.outcome = "approve" if approved else f"refused: {refused}"
+        pending.expires = self._clock() + EXPIRES_AFTER
         pending.done.set()
-        return pending.question.done_title if approved else "Nothing was posted", said
 
 
 def _security_headers(nonce: str) -> dict[str, str]:
@@ -269,6 +322,9 @@ class _Handler(BaseHTTPRequestHandler):
         if len(parts) >= 2 and parts[0] == "approve":
             pending = self.owner._take(parts[1])
             if pending is None:
+                if len(parts) == 2 and (ended := self.owner._ends(parts[1])) is not None:
+                    self._ending(parts[1], ended)
+                    return
                 self._page(HTTPStatus.GONE, "This page was already used or has closed", [AGAIN])
                 return
             if len(parts) == 2:
@@ -307,6 +363,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._page(HTTPStatus.BAD_REQUEST, "That request was not an approval.", [])
             return
         title, said = self.owner._settle(parts[1], form.get("digest", []), decision, text)
+        if (ended := self.owner._ends(parts[1])) is not None:  # a second press shows the same, and posts nothing
+            self._ending(parts[1], ended)
+            return
         self._page(HTTPStatus.OK, title, [*said, "You can close this tab."])
 
     def _host_ok(self) -> bool:
@@ -327,22 +386,42 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _page(self, status: HTTPStatus, title: str, paragraphs: list[str], body: str = "") -> None:
+    def _page(self, status: HTTPStatus, title: str, paragraphs: list[str]) -> None:
+        text = "".join(f"<p class=lead>{_e(p)}</p>" for p in paragraphs)
+        self._html(status, title, f"<main><h1>{_e(title)}</h1>{text}</main>")
+
+    def _html(self, status: HTTPStatus, title: str, body: str, refresh: str = "") -> None:
         nonce = secrets.token_urlsafe(16)
-        text = "".join(f"<p>{_e(p)}</p>" for p in paragraphs)
-        content = f"<main><h1>{_e(title)}</h1>{text}{body}</main>"
-        document = _DOCUMENT.format(nonce=nonce, title=_e(title), body=content)
-        self._send(status, document.encode("utf-8"), "text/html; charset=utf-8", nonce, {})
+        page = document(nonce, title, body, refresh=refresh)
+        self._send(status, page.encode("utf-8"), "text/html; charset=utf-8", nonce, {})
+
+    def _ending(self, code: str, pending: Pending) -> None:
+        """What became of each post. The page loads itself again while one is on its way."""
+        ends = self.owner._follow(pending)
+        states = {end.state for _, end in ends}
+        working = "working" in states
+        if working:
+            title, lead = "Posting your video", "You can close this tab, but keep your chat app open until it is out."
+        elif states <= {"trouble", "skipped"}:
+            title, lead = "Nothing was posted", "Go back to the chat and say what happened."
+        elif "trouble" in states:
+            title, lead = "Almost everything is out", "Go back to the chat to sort out the rest."
+        else:
+            title, lead = pending.question.done_title, "You can close this tab."
+        rows = "".join(_end(post.screen, end) for post, end in ends)
+        body = f"<main><h1>{_e(title)}</h1><p class=lead>{_e(lead)}</p><ul class=ends>{rows}</ul></main>"
+        self._html(HTTPStatus.OK, title, body, refresh=f"/approve/{code}" if working else "")
 
     def _review(self, code: str, pending: Pending) -> None:
-        nonce = secrets.token_urlsafe(16)
         question, posts = pending.question, pending.posts
-        video = ""
+        stage = ""
         if pending.video.is_file():
-            video = (
-                f'<div class=watch><video src="/approve/{_e(code)}/video" controls playsinline preload="metadata">'
-                f"</video><p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file)}</p>"
-                "</div>"
+            source = f"/approve/{_e(code)}/video"
+            stage = (
+                f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
+                f'tabindex="-1" aria-hidden="true"></video>'
+                f'<video class=film src="{source}" controls playsinline preload="metadata"></video>'
+                f"<p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file)}</p></div>"
             )
         box = ""
         if question.field:
@@ -355,29 +434,21 @@ class _Handler(BaseHTTPRequestHandler):
             for i, (value, label) in enumerate(question.choices)
         )
         note = f"<p class=small>{_e(question.note)}</p>" if question.note else ""
-        if len(posts) == 1:
-            facts = _facts(posts[0].screen, question.approval, "h2")
-            facts += f'<input type="hidden" name="digest" value="{_e(posts[0].screen.digest)}">'
-        else:
-            public = [post.screen.network for post in posts if post.screen.public]  # said before any scrolling
-            # Enter on a box presses the form's first button. This one closes a dialog, and there is none, so
-            # Enter does nothing (a disabled button is skipped, and the next one approves).
-            facts = '<button formmethod="dialog" hidden></button>'
-            if public:
-                facts += f"<p class=open><span>Everyone will be able to see it on {_e(_names(public))}</span></p>"
-            facts += "".join(
-                f'<section><h2><label><input type="checkbox" name="digest" value="{_e(post.screen.digest)}" checked>'
-                f"{_e(post.screen.network)}</label></h2>{_facts(post.screen, question.approval, 'h3')}</section>"
-                for post in posts
-            )
+        # Enter on a switch presses the form's first button. This one closes a dialog, and there is none, so
+        # Enter does nothing (a disabled button is skipped, and the next one approves).
+        places = '<button formmethod="dialog" hidden></button>' if len(posts) > 1 else ""
+        places += "".join(_place(post.screen, question.approval, choose=len(posts) > 1) for post in posts)
+        public = [post.screen.network for post in posts if post.screen.public] if question.approval else []
+        seen = ""  # next to the button, so nobody presses it without having read this
+        if public:
+            seen = f"<p class=seen>{icon('everyone')}Everyone will be able to see it on {_e(_names(public))}</p>"
         body = (
-            f"<main{' class=review' if video else ''}>{video}<div>"
+            f"<main{' class=review' if stage else ''}>{stage}<div class=side>"
             f'<form method="post" action="/approve/{_e(code)}">'
-            f"<h1>{_e(question.title)}</h1><p class=lead>{_e(question.lead)}</p>{facts}"
-            f"<div class=answer>{box}{buttons}</div></form>{note}</div></main>"
+            f"<h1>{_e(question.title)}</h1><p class=lead>{_e(question.lead)}</p>{places}"
+            f"<div class=answer>{seen}{box}{buttons}</div></form>{note}</div></main>"
         )
-        document = _DOCUMENT.format(nonce=nonce, title=_e(question.title), body=body)
-        self._send(HTTPStatus.OK, document.encode("utf-8"), "text/html; charset=utf-8", nonce, {})
+        self._html(HTTPStatus.OK, question.title, body)
 
     def _video(self, path: Path) -> None:
         nonce = secrets.token_urlsafe(16)
@@ -419,75 +490,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return  # the browser stopped reading, as it does when seeking
 
 
-_DOCUMENT = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="same-origin"><title>{title} - video-chain</title>
-<style nonce="{nonce}">
-:root {{ color-scheme: light dark; --ink: #14211b; --paper: #f7f9f8; --muted: #52635a; --line: #cfdad4;
-  --go: #0b6e4f; --go-ink: #ffffff; --open: #fff0cf; --open-ink: #5a3a00; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --ink: #e9f0ec; --paper: #111815; --muted: #a0b2a8;
-  --line: #2f3c36; --go: #4cc596; --go-ink: #05140d; --open: #4a3510; --open-ink: #ffe2a6; }} }}
-* {{ box-sizing: border-box; }}
-body {{ margin: 0; background: var(--paper); color: var(--ink); overflow-wrap: break-word;
-  font: 17px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }}
-main {{ max-width: 620px; margin: 0 auto; padding: 48px 24px 0; }}
-main.review {{ max-width: 1040px; display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
-  gap: 24px 56px; align-items: start; }}
-.watch {{ position: sticky; top: 24px; }}
-video {{ display: block; width: 100%; max-height: calc(100vh - 130px); border-radius: 6px; background: #000; }}
-h1 {{ margin: 0 0 12px; font: 600 38px/1.12 "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system,
-  Roboto, sans-serif; letter-spacing: -0.02em; text-wrap: balance; }}
-h2, h3 {{ margin: 36px 0 8px; font-size: 17px; font-weight: 600; }}
-section {{ margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--line); }}
-section h2 {{ margin: 0; font-size: 24px; }}
-section h3 {{ margin-top: 24px; }}
-section dl {{ margin-top: 12px; gap: 4px 24px; }}
-section label {{ display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }}
-input[type=checkbox] {{ width: 24px; height: 24px; margin: 0; accent-color: var(--go); }}
-p {{ margin: 0 0 12px; }}
-.lead {{ color: var(--muted); max-width: 60ch; }}
-dl {{ display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 24px; margin: 24px 0 0; }}
-dt {{ color: var(--muted); }}
-dd {{ margin: 0; font-weight: 600; }}
-.open span {{ background: var(--open); color: var(--open-ink); padding: 3px 8px;
-  border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }}
-.post {{ border-left: 3px solid var(--line); padding-left: 18px; max-width: 65ch; }}
-.post .title {{ font-size: 20px; line-height: 1.3; font-weight: 600; }}
-.post .text {{ white-space: pre-wrap; }}
-ul {{ margin: 0 0 12px; padding-left: 20px; }}
-.also {{ color: var(--muted); font-size: 15px; }}
-.answer {{ position: sticky; bottom: 0; display: flex; gap: 12px; flex-wrap: wrap; margin: 32px 0 0; padding: 16px 0;
-  background: var(--paper); border-top: 1px solid var(--line); }}
-button {{ font: inherit; font-weight: 600; min-height: 48px; padding: 10px 24px; border-radius: 6px;
-  cursor: pointer; border: 1px solid var(--muted); background: transparent; color: var(--ink); }}
-button.yes {{ background: var(--go); border-color: var(--go); color: var(--go-ink); padding: 10px 36px; }}
-button:focus-visible, input:focus-visible {{ outline: 3px solid var(--go);
-  outline-offset: 2px; }}
-.small {{ color: var(--muted); font-size: 14px; margin: 10px 0 24px; }}
-label.field {{ display: flex; flex-direction: column; gap: 6px; width: 100%; font-weight: 600; }}
-input[type=text] {{ font: inherit; min-height: 48px; padding: 10px 12px; border-radius: 6px;
-  border: 1px solid var(--muted); background: transparent; color: var(--ink); }}
-.open {{ font-weight: 600; }}
-@media (max-width: 760px) {{
-  main, main.review {{ display: block; padding: 24px 18px 0; }}
-  .watch {{ position: static; margin-bottom: 24px; }}
-  video {{ max-height: 42vh; }}
-  h1 {{ font-size: 30px; }}
-  dl {{ grid-template-columns: minmax(0, 1fr); gap: 0; }}
-  dd {{ margin-bottom: 12px; }}
-  button {{ flex: 1; }}
-}}
-</style></head>
-<body>{body}</body></html>
-"""
-
-
 def _e(value: object) -> str:
     return html.escape(str(value))
-
-
-def _list(items: Iterable[str]) -> str:
-    return "<ul>" + "".join(f"<li>{_e(item)}</li>" for item in items) + "</ul>"
 
 
 def _sentence(err: Exception) -> str:
@@ -500,18 +504,51 @@ def _names(networks: list[str]) -> str:
     return " and ".join(filter(None, [", ".join(networks[:-1]), networks[-1]]))
 
 
-def _facts(screen: Screen, approval: bool, heading: str) -> str:
-    """Where it goes and who sees it, then the post as it will read, then its other settings. Only what
-    differs from a plain post is named. A question about a post already approved needs only enough to
-    recognise it."""
-    rows = [("Posting as", screen.account, ""), ("Who can see it", screen.who, " class=open" if screen.public else "")]
+def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
+    """One network: where the post goes and who sees it, then the post as it will read, then its other settings.
+    Only what differs from a plain post is named. A question about a post already approved needs only enough to
+    recognise it. `choose` gives it a switch, to leave it out."""
+    seen = "everyone" if screen.public else "link" if "link" in screen.who else "lock"
+    keep = ""  # what a scheduled post needs from the person until then
+    facts = [f"<li{' class=open' if screen.public else ''}>{icon(seen)}{_e(_seen(screen))}</li>"]
     if approval:
-        rows += [("When", screen.when, ""), *([("Sound", screen.sound, "")] if screen.muted else [])]
-    facts = "".join(f"<dt>{name}</dt><dd{mark}><span>{_e(value)}</span></dd>" for name, value, mark in rows)
+        at, _, keep = screen.when.partition(". ")
+        facts.append(f"<li>{icon('time')}{_e(at)}</li>")
+        facts += [f"<li>{icon('muted')}Sound removed</li>"] if screen.muted else []
     title = f"<p class=title>{_e(screen.title)}</p>" if screen.title else ""
     text = f"<p class=text>{_e(screen.text)}</p>" if screen.text else "<p class=text>(no text)</p>"
     tags = f"<p class=small>Tags: {_e(', '.join(screen.tags))}</p>" if screen.tags else ""
-    also = ""
-    if approval and screen.declares:
-        also = f"<{heading}>Settings</{heading}><div class=also>{_list(screen.declares)}</div>"
-    return f"<dl>{facts}</dl><{heading}>Your post</{heading}><div class=post>{title}{text}{tags}</div>{also}"
+    also = "".join(f"<li>{_e(said)}</li>" for said in screen.declares) if approval else ""
+    digest = f'name="digest" value="{_e(screen.digest)}"'
+    name = f"{network_mark(screen.network)}<span class=name>"
+    network = f"<strong class=network>{_e(screen.network)}</strong>"
+    account = f"<span class=small>{_e(screen.account)}</span></span>"
+    if choose:
+        head = (
+            f"<label class=head>{name}{network}{account}"
+            f'<input type="checkbox" {digest} aria-label="{_e(screen.network)}" checked></label>'
+        )
+    else:
+        head = f'<div class=head>{name}{network}{account}</div><input type="hidden" {digest}>'
+    return (
+        f'<section class=place aria-label="{_e(screen.network)}">{head}'
+        f"<div class=rest><ul class=facts>{''.join(facts)}</ul>{f'<p class=keep>{_e(keep)}.</p>' if keep else ''}"
+        f"<div class=post>{title}{text}{tags}</div>{f'<ul class=also>{also}</ul>' if also else ''}</div></section>"
+    )
+
+
+def _seen(screen: Screen) -> str:
+    return screen.who if "(" in screen.who else f"{screen.who} can see it"
+
+
+def _end(screen: Screen, end: Progress) -> str:
+    """One network's line on the page that follows the posts. Only a web address becomes a link."""
+    sign = "" if end.state == "working" else icon("time" if end.state == "later" else end.state)
+    link = ""
+    if end.link.startswith("https://"):
+        link = f'<a class=go href="{_e(end.link)}" target="_blank" rel="noopener noreferrer">See it</a>'
+    return (
+        f"<li>{network_mark(screen.network)}<div class=name><strong class=network>{_e(screen.network)}</strong>"
+        f"<p>{_e(end.said)}</p></div>"
+        f"{link}<span class='sign {end.state}'>{sign}</span></li>"
+    )

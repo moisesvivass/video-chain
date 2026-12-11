@@ -116,11 +116,7 @@
     },
     {
       "name": "add",
-      "description": "Add a finished video and the networks it goes to."
-    },
-    {
-      "name": "draft",
-      "description": "Write the title and caption for each network."
+      "description": "Add a finished video with the post each network gets."
     },
     {
       "name": "show",
@@ -135,12 +131,8 @@
       "description": "Open one page in your browser with the exact post for each network, for you to approve or not."
     },
     {
-      "name": "approval_page",
-      "description": "Open the approval page in your browser again."
-    },
-    {
       "name": "publish",
-      "description": "Publish what you approved, once."
+      "description": "Say how the posts you approved ended, with their links. Each goes out once."
     },
     {
       "name": "tick",

@@ -124,7 +124,7 @@ def test_skill_names_real_tools() -> None:
     assert "description:" in front
     body = text.split("---", 2)[2]
     named = set(re.findall(r"`([a-z]+)`", body))
-    assert {"setup", "connect", "add", "draft", "edit", "show", "approve", "publish"} <= named
+    assert {"setup", "connect", "add", "edit", "approve", "publish"} <= named
     assert named <= TOOLS
 
 

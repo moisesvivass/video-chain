@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -9,7 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages, Post, Question
+from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages, Post, Progress, Question
 from videochain.frontend.screen import Screen
 
 
@@ -85,10 +87,11 @@ def test_the_page_shows_the_review_escaped_and_approves_once(
 
     done = post(pages, url, decision="approve", digest="abc123def456")
     assert "Target 3 is approved." in done.text and decided == [(3, "abc123def456")]
-    assert pages.wait(url, 0) is None  # spent: the code is gone
-    again = post(pages, url, decision="approve", digest="abc123def456")
-    assert "already used or has closed" in again.text and len(decided) == 1
-    assert httpx.get(url).status_code == 410
+    assert pages.wait(url, 0) == "approve"
+    again = post(pages, url, decision="approve", digest="abc123def456")  # pressed twice
+    assert "All set" in again.text and len(decided) == 1
+    looked = httpx.get(url)
+    assert "Target 3 is approved." in looked.text and "<form" not in looked.text  # nothing left to answer
 
 
 def test_the_page_names_the_account_who_sees_it_and_every_declaration(pages: ApprovalPages, tmp_path: Path) -> None:
@@ -165,7 +168,7 @@ def test_a_refusal_from_the_chain_is_shown_and_nothing_is_approved(tmp_path: Pat
     try:
         url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
         answer = post(pages, url, decision="approve", digest="abc")
-        assert "not posted. The target changed" in answer.text
+        assert "Not posted. The target changed" in answer.text
     finally:
         pages.close()
 
@@ -228,7 +231,7 @@ def test_one_page_asks_about_every_network_and_each_can_be_left_out(
     headers = {"Origin": pages.origin}
     done = httpx.post(url, data={"decision": "approve", "digest": ["aaa", "ccc"]}, headers=headers).text
     assert decided == [(3, "aaa"), (5, "ccc")]
-    assert "YouTube: Target 3 is approved." in done and "Instagram: skipped" in done
+    assert "Target 3 is approved." in done and "Skipped." in done
 
 
 def test_no_network_ticked_approves_nothing_and_the_page_still_works(
@@ -236,7 +239,7 @@ def test_no_network_ticked_approves_nothing_and_the_page_still_works(
 ) -> None:
     url = three(pages, tmp_path)
     headers = {"Origin": pages.origin}
-    assert "tick at least one" in httpx.post(url, data={"decision": "approve"}, headers=headers).text
+    assert "switch on at least one" in httpx.post(url, data={"decision": "approve"}, headers=headers).text
     assert decided == [] and "Ready to post on" in httpx.get(url).text
 
 
@@ -259,8 +262,8 @@ def test_one_network_refused_does_not_stop_the_others(tmp_path: Path) -> None:
         url = three(pages, tmp_path)
         data = {"decision": "approve", "digest": ["aaa", "bbb", "ccc"]}
         done = httpx.post(url, data=data, headers={"Origin": pages.origin}).text
-        assert "Instagram: not posted. The target changed" in done
-        assert "YouTube: It is going out now." in done and "TikTok: It is going out now." in done
+        assert "Not posted. The target changed" in done and "Almost everything is out" in done
+        assert done.count("It is going out now.") == 2
     finally:
         pages.close()
 
@@ -271,3 +274,80 @@ def test_a_new_page_about_one_network_withdraws_the_page_about_all(
     old = three(pages, tmp_path)
     pages.open([Post(4, screen("new"))], tmp_path / "none.mp4")
     assert httpx.get(old).status_code == 410 and decided == []
+
+
+def test_after_the_yes_the_page_follows_each_post_until_it_is_out(clock: Clock, tmp_path: Path) -> None:
+    """The person used to go back to the chat to ask for the links."""
+    now = {3: Progress("working", "Uploading"), 4: Progress("working", "Uploading")}
+    asked: list[int] = []
+
+    def progress(target: int) -> Progress:
+        asked.append(target)
+        return now[target]
+
+    pages = ApprovalPages(lambda target, digest: "posting now.", clock=clock, progress=progress)
+    try:
+        url = pages.open(
+            [Post(3, screen("aaa")), Post(4, replace(screen("bbb"), network="TikTok"))], tmp_path / "x.mp4"
+        )
+        data = {"decision": "approve", "digest": ["aaa", "bbb"]}
+        first = httpx.post(url, data=data, headers={"Origin": pages.origin}).text
+        assert "Posting your video" in first and 'http-equiv="refresh"' in first
+        now[3] = Progress("done", "It is posted.", "https://www.youtube.com/watch?v=x")
+        second = httpx.get(url).text
+        assert 'href="https://www.youtube.com/watch?v=x"' in second and 'http-equiv="refresh"' in second
+        now[4] = Progress("done", "It is posted.", "javascript:alert(1)")
+        last = httpx.get(url).text
+        assert "All set" in last and 'http-equiv="refresh"' not in last  # it stops asking once everything ended
+        assert "javascript:" not in last  # only a web address is a link
+        assert asked.count(3) == 2
+        clock.now += EXPIRES_AFTER + 1
+        assert httpx.get(url).status_code == 410
+    finally:
+        pages.close()
+
+
+def test_a_public_post_is_said_next_to_the_button(pages: ApprovalPages, tmp_path: Path) -> None:
+    """On a phone the button is in sight before the network that is public."""
+    posts = [
+        Post(3, replace(screen("aaa"), public=False, who="Only you")),
+        Post(4, replace(screen("bbb"), network="TikTok")),
+    ]
+    page = httpx.get(pages.open(posts, tmp_path / "none.mp4")).text
+    assert "Everyone will be able to see it on TikTok<" in page.split("class=answer>", 1)[1].split("<button", 1)[0]
+
+
+def test_pressing_twice_shows_the_posts_and_approves_once(tmp_path: Path) -> None:
+    """The browser shows the answer to the last press: it used to say that nothing was posted."""
+    decided: list[int] = []
+    deciding = threading.Event()
+
+    def decide(target: int, digest: str) -> str:
+        decided.append(target)
+        deciding.set()
+        time.sleep(0.5)
+        return "Going out."
+
+    pages = ApprovalPages(decide)
+    try:
+        url = pages.open([Post(3, screen("aaa"))], tmp_path / "x.mp4")
+        first = threading.Thread(target=post, args=(pages, url), kwargs={"decision": "approve", "digest": "aaa"})
+        first.start()
+        assert deciding.wait(5)
+        second = post(pages, url, decision="approve", digest="aaa").text
+        first.join()
+        assert "All set" in second and "Going out." in second and decided == [3]
+    finally:
+        pages.close()
+
+
+def test_the_page_lives_as_long_as_the_upload(clock: Clock, tmp_path: Path) -> None:
+    pages = ApprovalPages(lambda *_: "posting.", clock=clock, progress=lambda _: Progress("working", "Uploading"))
+    try:
+        url = pages.open([Post(3, screen("aaa"))], tmp_path / "x.mp4")
+        post(pages, url, decision="approve", digest="aaa")
+        for _ in range(3):
+            clock.now += EXPIRES_AFTER - 60
+            assert "Posting your video" in httpx.get(url).text
+    finally:
+        pages.close()
