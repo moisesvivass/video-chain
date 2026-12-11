@@ -5,20 +5,20 @@ settings to paste, how to check it works, and what to do when it does not.
 
 | Agent | How it connects | Approval works as | Status |
 | --- | --- | --- | --- |
-| [Claude Desktop](claude-desktop.md) | Desktop extension (`video-chain.mcpb`) | Approval page in your browser. Claude Desktop does not show approval cards for extensions today. | Bundle builds and starts. Not run with a real account yet. |
-| [Claude Code](claude-code.md) | Plugin, one install line | Approval card in the chat | Plugin install and server start tested. The card was tested in Claude Code. |
-| [ChatGPT desktop](chatgpt.md) | Local server in `~/.codex/config.toml` | Approval card if the app shows one, otherwise the approval page | Settings checked against OpenAI's docs. Not run by us yet. |
-| [Codex](codex.md) | `codex mcp add`, same file as ChatGPT desktop | Approval card if Codex shows one, otherwise the approval page | Settings checked against OpenAI's docs. Not run by us yet. |
-| [Gemini CLI](gemini-cli.md) | `gemini mcp add`, or `agy mcp add` in Antigravity CLI | Approval page. Gemini CLI does not show approval cards. | Settings checked against Google's docs. Not run by us yet. |
-| [Cursor](cursor.md) | `~/.cursor/mcp.json` | Approval card (its docs list elicitation as supported), otherwise the approval page | Settings checked against its docs. Not run by us yet. |
+| [Claude Desktop](claude-desktop.md) | Desktop extension (`video-chain.mcpb`) | Approval page in your browser | Tested on Windows on Dec 10 2026 with the `local` network, from installing to published. Not run with a real account yet. |
+| [Claude Code](claude-code.md) | Plugin, one install line | Approval page in your browser | Plugin install and server start tested. |
+| [ChatGPT desktop](chatgpt.md) | Local server in `~/.codex/config.toml` | Approval page in your browser | Settings checked against OpenAI's docs. Not run by us yet. |
+| [Codex](codex.md) | `codex mcp add`, same file as ChatGPT desktop | Approval page in your browser | Settings checked against OpenAI's docs. Not run by us yet. |
+| [Gemini CLI](gemini-cli.md) | `gemini mcp add`, or `agy mcp add` in Antigravity CLI | Approval page in your browser | Settings checked against Google's docs. Not run by us yet. |
+| [Cursor](cursor.md) | `~/.cursor/mcp.json` | Approval page in your browser | Settings checked against its docs. Not run by us yet. |
 | [Cloud agents](remote-agents.md) (Claude Duet, Meta Muse, Grok and others) | HTTP mode with an agent key | Approval page on your computer | See [HTTP mode](http-mode.md). |
 
 ## What is the same everywhere
 
 - **video-chain runs on your computer.** Your sign-ins and keys stay there.
-- **Only you approve.** The agent calls `approve`. You see the exact post in an approval card in the chat.
-  If your app cannot show a card, an approval page opens in your browser on this computer, with the video
-  and two buttons: Approve and Not now. The terminal command `videochain approve TARGET` also works.
+- **You approve, on a page in your browser.** The agent calls `approve`, and the page opens on this computer
+  with the video, the exact post and two buttons. The terminal command `videochain approve TARGET` also
+  works. What each way rests on is in [SECURITY.md](../../SECURITY.md).
 - **One settings folder.** Every guide uses `~/video-chain`, so all your agents see the same posts.
 - **First thing to say:** "set up video-chain". The agent lists what is ready and what is missing.
 

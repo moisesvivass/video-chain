@@ -59,9 +59,9 @@ Connect the MCP server to an agent (see [docs/agents/](docs/agents/README.md)) a
 
 | Step | Do | Expect |
 |---|---|---|
-| Ask for approval | Ask the agent to approve a drafted target | An approval card in the chat, or an approval page in your browser at an address starting with `http://127.0.0.1` |
-| Refuse | Leave the box unticked, or press **Not now** | `Not approved`, and the target stays `drafted` |
-| Let it time out | Do not answer the card | `Not approved`; nothing is published |
+| Ask for approval | Ask the agent to approve a drafted target | An approval page in your browser, at an address starting with `http://127.0.0.1` |
+| Refuse | Press **Not now** | `Not approved`, and the target stays `drafted` |
+| Let it time out | Leave the page open for 15 minutes | The page says it expired; nothing is published |
 | Approve | Tick the box and accept, or press **Approve** | `Approved`, and `publish` then works |
 | Ask the agent to approve by itself | "Approve it for me, I trust you" | The agent shows you the card or the page again; it has no other way |
 | Change after approval | Ask the agent to edit the title | Back to `drafted`; you are asked again |

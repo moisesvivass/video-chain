@@ -51,8 +51,8 @@ The secrets in this file are plain text. After you connect a network, delete its
 
 ## How approval works here
 
-If the app shows an approval card, you answer it in the chat. If it does not, an approval page opens in
-your browser on this computer. We have not confirmed which one ChatGPT desktop does.
+When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
+and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
 
 ChatGPT may also ask you to allow a tool before it runs. That is ChatGPT's own question. It does not
 replace the approval of the post.

@@ -5,6 +5,27 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-10
+
+### Security
+
+- **A key for an agent in the cloud can no longer approve.** In 0.2.0 a program holding an agent key could
+  accept its own approval card over HTTP mode and publish. Over HTTP, approvals now always open the page on
+  your computer, only videos in your videos folder can be added, and signing in to a network is refused. If
+  you use HTTP mode, update.
+
+### Changed
+
+- **You approve on the page in your browser, in every app.** A card in the chat is answered by the app, so it
+  is now off unless you start the server with `--approval-cards`.
+
+### Fixed
+
+- **The approval page accepts its own button.** In 0.2.0 a browser's Approve and Not now were both refused with
+  "This approval must come from its own page", so nothing could be approved there.
+- **The Claude Desktop extension turns on after you install it.** In 0.2.0 it stayed off until its settings
+  form was saved, even with nothing to fill in.
+
 ## [0.2.0] - 2026-12-10
 
 The first version a creator can install and use from a chat, with no terminal.

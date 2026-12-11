@@ -185,12 +185,11 @@ connect again.
 
 ## Approving
 
-### No approval card appeared in the chat
+### Nothing appeared in the chat to approve
 
-**Why.** Many chat apps cannot show an approval card for a tool that runs on your computer. Then video-chain
-opens an **approval page** in your browser instead.
+**Why.** You approve on a page in your browser, not in the chat.
 **What to do.** Look at your browser: a tab opened at an address that starts with `http://127.0.0.1`. Check
-the post there and press **Approve** or **Not now**. If no tab opened, ask the agent to open the approval
+the post there and press **Approve and allow publishing** or **Not now**. If no tab opened, ask the agent to open the approval
 page. From a terminal, `videochain approve TARGET` always works.
 
 ### The agent says a sign-in or an upload is "still" going
@@ -202,8 +201,8 @@ connect or publish again. It shows the result. It never uploads the same post tw
 
 ### The answer says "Not approved", but I did not refuse
 
-**Why.** An approval card closes by itself after a short while, about a minute and a half in Claude. A
-closed card counts as no answer, and no answer is never an approval.
+**Why.** This is about cards in the chat, which are off unless you turned them on. A card closes by itself
+after a short while, or was accepted without ticking its box. Neither is an approval.
 **What to do.** Ask to see the approval again when you are ready. Nothing was approved or published.
 
 ### The approval was cancelled

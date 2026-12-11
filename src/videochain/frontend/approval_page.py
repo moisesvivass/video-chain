@@ -2,8 +2,8 @@
 The same pages ask the person the other questions only they can answer (is the post on the network? keep a
 post that came out different?), so nothing needs a terminal.
 
-For chat apps and agents that cannot show an approval card. The page is served on this computer only
-(127.0.0.1), at an address with a random one-time code that the agent never sees: the server opens the
+The way every approval is asked for, unless the person turned on cards. The page is served on this computer
+only (127.0.0.1), at an address with a random one-time code that the agent never sees: the server opens the
 browser itself and tells the agent only that a page opened. So the person, not the agent, approves.
 
 What the page guards against:
@@ -14,7 +14,8 @@ What the page guards against:
 - An old page approving a changed post: the page carries the approval digest of what it shows, and the
   approval is refused if the target changed since.
 - Replays: each page decides once, then its code is spent; an unanswered page expires.
-- Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, no referrer.
+- Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
+  referrer to any other site.
 """
 
 from __future__ import annotations
@@ -193,7 +194,9 @@ def _security_headers(nonce: str) -> dict[str, str]:
         ),
         "X-Frame-Options": "DENY",
         "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer",
+        # Not `no-referrer`: with it a browser sends `Origin: null` on the page's own form, which is refused.
+        # `same-origin` keeps the page's address from every other site just the same.
+        "Referrer-Policy": "same-origin",
         "Cache-Control": "no-store",
         "Cross-Origin-Resource-Policy": "same-origin",
         "Cross-Origin-Opener-Policy": "same-origin",
@@ -356,7 +359,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 _DOCUMENT = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>{title} · video-chain</title>
+<meta name="referrer" content="same-origin"><title>{title} · video-chain</title>
 <style nonce="{nonce}">
 :root {{ color-scheme: light dark; --ink: #17202a; --paper: #f6f7f9; --card: #ffffff; --line: #d9dde3;
   --go: #0b6e4f; --go-ink: #ffffff; --muted: #5b6573; }}

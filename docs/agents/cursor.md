@@ -58,8 +58,8 @@ The secrets in this file are plain text. After you connect a network, delete its
 
 ## How approval works here
 
-The documentation lists elicitation as supported, so you should get an approval card in the chat. If the
-card does not appear, an approval page opens in your browser on this computer. We have not run this yet.
+When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
+and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
 
 The app also asks before it uses a tool, depending on your run mode. Do not use "Run Everything" with
 video-chain.

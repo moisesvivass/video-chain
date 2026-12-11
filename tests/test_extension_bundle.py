@@ -13,6 +13,8 @@ from types import ModuleType
 
 import pytest
 
+from videochain.config.settings import default_home, form_home
+
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
 REPO = "https://github.com/moisesvivass/video-chain"
@@ -52,6 +54,21 @@ def test_the_manifest_starts_the_server_without_developer_tools() -> None:
         *("run", "--frozen", "--no-dev", "--directory", "${__dirname}"),
         *("server.py", "--home", "${user_config.home}"),
     ]
+
+
+def test_the_extension_turns_on_without_filling_in_the_form() -> None:
+    """Claude Desktop leaves an extension off after installing it while a required field was never saved, even
+    one with a default (seen live on Dec 10 2026)."""
+    assert [key for key, field in MANIFEST["user_config"].items() if field.get("required")] == []
+
+
+@pytest.mark.parametrize("given", ["", " ", "${user_config.home}", "${HOME}/video-chain"])
+def test_an_unsaved_folder_is_the_forms_default(given: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    default = Path.home() / "video-chain"
+    assert form_home(given) == default
+    assert form_home("D:/posts") == Path("D:/posts")
+    monkeypatch.setenv("VIDEOCHAIN_HOME", given or " ")  # the Claude Code plugin passes it this way
+    assert default_home() == default
 
 
 def test_the_settings_form_keeps_the_names_the_code_reads() -> None:

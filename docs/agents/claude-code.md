@@ -58,8 +58,11 @@ Then type `/reload-plugins`.
 
 ## How approval works here
 
-Claude Code shows an approval card in the chat with the exact post. Only you can answer it. If the card
-does not appear, an approval page opens in your browser on this computer.
+When the agent calls `approve`, an approval page opens in your browser on this computer. It shows the video
+and the exact post, with two buttons: **Approve and allow publishing** and **Not now**.
+
+Claude Code can also show the post on a card in the chat, but a hook can accept a card with nobody there, so
+cards are off. To turn them on, add the server by hand (below) with `--approval-cards` at the end.
 
 ## Check it works
 

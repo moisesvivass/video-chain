@@ -44,8 +44,8 @@ installing, wait a few minutes, then quit Claude and open it again.
 
 ## 2. Fill in the form
 
-Open the extension's settings: **Settings > Extensions > video-chain**. Every field except the folder is
-optional, so you can fill in one network now and the others later.
+Open the extension's settings: **Settings > Extensions > video-chain**. Every field is optional, so
+you can fill in one network now and the others later.
 
 | Field | What to enter |
 |---|---|
@@ -120,15 +120,13 @@ Claude adds the video, writes a title and caption for each network, and shows yo
 change.
 
 **Then you approve.** For each network, video-chain shows you the exact post: the video, the account, the
-title, the text, who can see it and when. You see it in one of two places:
+title, the text, who can see it and when. It opens by itself in your browser, at an address that starts with
+`http://127.0.0.1`, with two buttons: **Approve and allow publishing** and **Not now**. The page waits 15
+minutes; after that, ask Claude to show it again.
 
-- **An approval card in the chat**, when Claude can show one. Tick the box and accept.
-- **An approval page in your browser**, when it cannot. It opens by itself on this computer, at an address
-  that starts with `http://127.0.0.1`. It shows the video and the post, with two buttons: **Approve** and
-  **Not now**.
-
-Only you can answer. If anything about the post changes after you approve, the approval is cancelled and
-you are asked again. After you approve, Claude publishes and gives you the link to each post.
+Approving does not publish yet. Go back to the chat and say "approved, publish it". Claude publishes and
+gives you the link to each post. If anything about the post changes after you approve, the approval is
+cancelled and you are asked again.
 
 Where to look afterwards:
 
@@ -147,8 +145,8 @@ You can ask for a time: "publish it on YouTube tomorrow at 18:00, public".
 
 ## When a post needs you
 
-Two situations cannot be settled from the chat today. Both need a terminal, and
-[troubleshooting](../troubleshooting.md#a-post-is-uncertain-or-mismatch) explains them:
+Two situations need you to look at the network yourself. Ask Claude to settle them: a page opens in your
+browser with the question ([more about both](../troubleshooting.md#a-post-is-uncertain-or-mismatch)):
 
 - **uncertain**: something failed at a moment where video-chain cannot tell whether the post went out.
 - **mismatch**: the post on the network no longer matches what you approved.

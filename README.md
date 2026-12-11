@@ -87,12 +87,9 @@ access in one place, and one person's mistake could get it banned for everyone.
 Before anything is published, video-chain shows you the exact post: the video, the account, the title, the
 text, who can see it and when it goes out. Only you can approve it. The AI cannot.
 
-You see it in one of two places:
-
-- **An approval card in the chat**, when your chat app can show one. Tick the box and accept.
-- **An approval page in your browser**, when it cannot. The page opens on this computer, at an address that
-  starts with `http://127.0.0.1`. It shows the video and the post, with two buttons: **Approve** and
-  **Not now**.
+You see it on **an approval page in your browser**. It opens on this computer, at an address that starts with
+`http://127.0.0.1`, and shows the video and the post, with two buttons: **Approve and allow publishing** and
+**Not now**. It waits 15 minutes; after that, ask for it again.
 
 The approval covers that exact version. If the video, the text, the account, the visibility or the time
 changes afterwards, the approval is cancelled and you are asked again. An approval also runs out: after a
@@ -116,7 +113,7 @@ The full statement is [PRIVACY.md](PRIVACY.md). How your keys and approvals are 
 
 [docs/troubleshooting.md](docs/troubleshooting.md) lists what can go wrong, why, and what to do: the
 extension does not install, ffmpeg is not found, YouTube asks you to sign in again every week, a TikTok
-post is not visible, no approval card appeared, and more.
+post is not visible, no approval page opened, and more.
 
 ## What has been tested
 
@@ -167,7 +164,7 @@ Each video goes through five steps. You can stop between any two of them.
    draft suited to each platform from your notes and a few still frames of the video.
 3. **Approve.** You read exactly what will be published: the file, the account, the text, the visibility
    and the time. In a terminal, you type back a short code that the screen shows you. From an agent, you
-   answer the approval card or the approval page (see [How approval works](#how-approval-works)).
+   answer the approval page (see [How approval works](#how-approval-works)).
 4. **Publish.** The chain uploads the video. If your computer crashes or the connection drops halfway, the
    next run continues the same upload instead of starting a new one, so you never end up with the video
    posted twice. When the chain cannot tell whether a post went out, it stops and asks you to look, rather
@@ -271,8 +268,9 @@ The agent gets these tools: `setup`, `connect`, `status`, `show`, `videos`, `add
 `approve`, `approval_page`, `publish`, `tick`, `resolve`, `accept`, `retry` and `cancel`. The decisions
 stay with you:
 
-- **Approving.** The `approve` tool shows you the exact post in an approval card in the chat, or on the
-  approval page in your browser. Only you can answer. Nothing you have not approved is published.
+- **Approving.** The `approve` tool opens the approval page in your browser, with the exact post. Start the
+  server with `--approval-cards` to answer on a card in the chat instead, in an app you trust to wait for you
+  ([what that rests on](SECURITY.md)). Nothing you have not approved is published.
 - **Settling an uncertain post** (`resolve`) and **keeping a changed one** (`accept`) open a page in your
   browser that asks you. You look at the network yourself, then answer there. The agent cannot answer.
 

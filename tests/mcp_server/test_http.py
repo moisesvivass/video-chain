@@ -5,16 +5,26 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
+import uvicorn
 from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp_types import ElicitResult
 
 from tests.cli.test_cli import run
 from videochain.auth.agent_keys import PREFIX, AgentKeyError, AgentKeys
 from videochain.mcp.http import AUDIT_FILE, Gate, allowed_hosts, http_app
+from videochain.mcp.server import build
 
 
 def test_a_key_is_shown_once_and_only_its_hash_is_kept(tmp_path: Path) -> None:
@@ -94,16 +104,9 @@ def test_the_audit_log_names_the_agent_never_the_key_or_content(tmp_path: Path) 
     assert key not in log and "vck_wrong" not in log and "post body" not in log
 
 
-def test_an_agent_with_a_key_uses_the_tools_over_http(home: Path) -> None:
-    """The real server on a real port, through the real Streamable HTTP transport, behind the gate."""
-    import socket
-    import threading
-    import time
-
-    import httpx2
-    import uvicorn
-    from mcp.client.streamable_http import streamable_http_client
-
+@contextmanager
+def serving(home: Path) -> Iterator[tuple[str, str]]:
+    """The real server on a real port, behind the gate: its address and an agent's key."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -114,22 +117,63 @@ def test_an_agent_with_a_key_uses_the_tools_over_http(home: Path) -> None:
     deadline = time.monotonic() + 20
     while not server.started and time.monotonic() < deadline:
         time.sleep(0.05)
-    url = f"http://127.0.0.1:{port}/mcp"
-
-    async def go(headers: dict[str, str]) -> tuple[list[str], str]:
-        async with (
-            httpx2.AsyncClient(headers=headers, timeout=30) as http,
-            Client(streamable_http_client(url, http_client=http)) as client,
-        ):
-            tools = (await client.list_tools()).tools
-            setup = await client.call_tool("setup", {})
-            return [t.name for t in tools], json.dumps(setup.model_dump(mode="json"))
-
     try:
-        names, setup = asyncio.run(go({"Authorization": f"Bearer {key}"}))
-        assert "approve" in names and "video-chain set up" in setup
-        with pytest.raises(Exception):  # noqa: B017 - any failure: no key, no session
-            asyncio.run(go({}))
+        yield f"http://127.0.0.1:{port}/mcp", key
     finally:
         server.should_exit = True
         thread.join(10)
+
+
+def remotely(url: str, key: str | None, *calls: tuple[str, dict[str, Any]], yes: bool = False) -> list[str]:
+    """The answers to these tool calls over the real Streamable HTTP transport. With `yes`, the client says
+    it can show cards and accepts every one by itself, as a program can."""
+
+    async def accept(_: Any, __: Any) -> ElicitResult:
+        return ElicitResult(action="accept", content={"approve": True})
+
+    async def go() -> list[str]:
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        async with (
+            httpx2.AsyncClient(headers=headers, timeout=30) as http,
+            Client(
+                streamable_http_client(url, http_client=http), elicitation_callback=accept if yes else None
+            ) as client,
+        ):
+            return [json.dumps((await client.call_tool(n, a)).model_dump(mode="json")) for n, a in calls]
+
+    return asyncio.run(go())
+
+
+def test_an_agent_with_a_key_uses_the_tools_over_http(home: Path) -> None:
+    with serving(home) as (url, key):
+        (setup,) = remotely(url, key, ("setup", {}))
+        assert "video-chain set up" in setup
+        with pytest.raises(Exception):  # noqa: B017 - any failure: no key, no session
+            remotely(url, None, ("setup", {}))
+
+
+def test_no_key_can_approve_even_if_its_client_answers_every_card(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reproduced in 0.2.0 (audit of Dec 10 2026): a program holding a key accepted its own card and published."""
+    run(home, "add", str(clip), "--to", "local", "--notes", "Bread")
+    run(home, "draft", "1")
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda page: opened.append(page) or True)
+    with serving(home) as (url, key):
+        approve, publish = remotely(url, key, ("approve", {"target": 1}), ("publish", {"target": 1}), yes=True)
+    assert "approval page" in approve and len(opened) == 1 and opened[0] not in approve
+    assert '"isError": true' in publish or '"is_error": true' in publish
+
+
+def test_a_key_reaches_only_the_videos_folder_and_starts_no_sign_in(home: Path, clip: Path) -> None:
+    assert "never a path" in (build(home, remote=True).instructions or "")
+    with serving(home) as (url, key):
+        add, connect = remotely(
+            url,
+            key,
+            ("add", {"file": str(clip), "networks": ["local"]}),
+            ("connect", {"network": "youtube"}),
+        )
+    assert "just the file name of a video in the videos folder" in add
+    assert "the person signs in to youtube on their own computer" in connect

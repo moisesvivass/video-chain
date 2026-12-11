@@ -75,7 +75,7 @@ Check the result with `/mcp`, which opens its server manager.
 
 ## How approval works here
 
-Gemini CLI does not show approval cards. When the agent calls `approve`, an approval page opens in your
+When the agent calls `approve`, an approval page opens in your
 browser on this computer. Press Approve or Not now. We have not confirmed what Antigravity CLI does. Expect
 the approval page.
 

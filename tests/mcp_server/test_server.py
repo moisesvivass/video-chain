@@ -57,9 +57,11 @@ def call(home: Path, name: str, **arguments: Any) -> CallToolResult:
     return result
 
 
-def ask_person(home: Path, target: int, answer: ElicitResult | None) -> tuple[CallToolResult, list[str]]:
+def ask_person(
+    home: Path, target: int, answer: ElicitResult | None, *, cards: bool = True
+) -> tuple[CallToolResult, list[str]]:
     """Call `approve` from a client whose person answers the card with `answer`; None is a client with no
-    card to show. Returns the result and the cards the person saw."""
+    card to show. Returns the result and the cards the person saw. `cards`: whether they turned cards on."""
     shown: list[str] = []
 
     async def person(_: Any, params: Any) -> ElicitResult:
@@ -69,7 +71,7 @@ def ask_person(home: Path, target: int, answer: ElicitResult | None) -> tuple[Ca
 
     async def go() -> CallToolResult:
         callback = person if answer is not None else None
-        async with Client(build(home), elicitation_callback=callback) as client:
+        async with Client(build(home, cards=cards), elicitation_callback=callback) as client:
             return await client.call_tool("approve", {"target": target})
 
     return asyncio.run(go()), shown
@@ -268,6 +270,20 @@ def test_a_client_with_no_card_opens_the_approval_page_and_only_the_page_approve
     done = httpx.post(url, data={"decision": "approve", "digest": digest}, headers={"Origin": origin})
     assert "Target 1 is approved" in done.text
     assert "Target 1 is verified" in text(call(home, "publish", target=1))
+
+
+def test_a_program_that_answers_cards_gets_the_page_unless_the_person_turned_cards_on(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A card is answered by the app, so a script can say yes to its own question. Off by default."""
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    call(home, "draft", post=1)
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+    yes = ElicitResult(action="accept", content={"approve": True})
+    result, cards = ask_person(home, 1, yes, cards=False)
+    assert not cards and opened and "approval page" in text(result)
+    assert call(home, "publish", target=1).is_error
 
 
 def test_the_page_can_be_asked_for_when_no_card_appeared(
