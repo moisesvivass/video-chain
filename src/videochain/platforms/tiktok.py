@@ -81,6 +81,13 @@ BOOL_OPTIONS = ("disable_comment", "disable_duet", "disable_stitch", "is_aigc")
 COVER_OPTION = "video_cover_timestamp_ms"
 AUDITED_OPTION = "audited_app"  # read here only, never sent
 INBOX_OPTION = "inbox"  # read here only: send a draft to the TikTok app instead of posting
+DRAFT_UNSENT = (  # settings the inbox takes none of, by what the person sets in the app
+    ("is_aigc", "the AI-generated label"),
+    ("disable_comment", "comments off"),
+    ("disable_duet", "duets off"),
+    ("disable_stitch", "stitches off"),
+    (COVER_OPTION, "the cover frame"),
+)
 INTERACTIONS = (("comments", "disable_comment"), ("duets", "disable_duet"), ("stitches", "disable_stitch"))
 CREATOR_SETTINGS = (
     ("comment_disabled", "disable_comment"),
@@ -118,6 +125,8 @@ HINTS = {
     f"a draft ({INBOX_OPTION}=true): the account can stay public, and you post it from the TikTok app.",
     "spam_risk_too_many_pending_share": "TikTok holds at most 5 drafts that wait in its app at a time: post or delete "
     "some there.",
+    "scope_not_authorized": "Drafts need the video.upload permission: add it to your TikTok app if it is missing, "
+    "then connect TikTok again.",
 }
 
 
@@ -131,6 +140,8 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
     """TikTok's error table, by `error.code`. "ok" (or no code) is a success; on an error status, any other code
     falls back to the HTTP status (internal_error included); on HTTP 200 it is a refusal no row maps."""
     code, reason = _error_code(response), reason_of(response)
+    hint = HINTS.get(code or "")
+    reason = f"{reason}. {hint}" if hint else reason
     if code == "rate_limit_exceeded":
         return PlatformError(ErrorKind.LIMIT, reason, retry_after(response, now) or now + RATE_LIMIT_WAIT)
     if code in DAILY_LIMITS:
@@ -138,8 +149,7 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
     if code in AUTH_CODES:
         return PlatformError(ErrorKind.AUTH, reason)
     if code in INVALID_CODES:
-        hint = HINTS.get(code)
-        return PlatformError(ErrorKind.INVALID, f"{reason}. {hint}" if hint else reason)
+        return PlatformError(ErrorKind.INVALID, reason)
     if response.status_code < 400 and (code or "ok") != "ok":
         return Unmapped(reason)
     return None
@@ -209,7 +219,7 @@ class TikTokPlatform:
         limits=Limits(max_duration_s=600, max_bytes=4 * 1024 * MIB, text_max=CAPTION_MAX),
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
-            "private when posting. A draft sent to the TikTok app (inbox=true) has neither limit: you post it there.",
+            "private when posting. A draft sent to your TikTok app has neither limit: you post it from there.",
             "TikTok cannot schedule through its API: a scheduled post goes out when you publish it again after "
             "its time.",
             "The creator's own settings can cap the duration at 3, 5 or 10 minutes; it is checked before upload.",
@@ -271,10 +281,12 @@ class TikTokPlatform:
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         if inbox(request):
-            return (
+            said = (
                 "It goes to your TikTok app as a draft, with the video only. Nothing is posted until you finish it "
                 "there: you paste the text and choose who sees it",
             )
+            unsent = [what for key, what in DRAFT_UNSENT if request.options.get(key, "false") not in ("", "false")]
+            return (*said, f"Set these in the TikTok app yourself: {_and(unsent)}") if unsent else said
         options = request.options
         off = [what for what, key in INTERACTIONS if options.get(key) == "true"]
         on = [what for what, key in INTERACTIONS if what not in off]

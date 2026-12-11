@@ -29,6 +29,14 @@ WHO = {
 }
 
 
+IN_APP_WHO = "You choose, when you post it from the TikTok app"
+
+
+def is_draft(target: TargetRecord) -> bool:
+    """Whether the target is sent to the network's app as a draft for the person to post, not posted."""
+    return target.platform == "tiktok" and target.options.get("inbox") == "true"
+
+
 @dataclass(frozen=True)
 class Screen:
     """Every value is ready to show: hidden characters are written out, so none can fake a line."""
@@ -81,12 +89,13 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
     network = NETWORKS.get(target.platform, target.platform)
     unsent = [f for f, value in (("title", draft.title), ("tags", draft.tags)) if value and f not in caps.sends]
     account, signed_out = _account(ctx, target, network)
+    drafted = is_draft(target)  # who sees it is chosen in the app, not here
     return Screen(
         digest=approval_digest(request),
         network=network,
         account=account,
-        who=_who(request, native=caps.native_schedule is not None),
-        public=request.visibility is Visibility.PUBLIC,
+        who=IN_APP_WHO if drafted else _who(request, native=caps.native_schedule is not None),
+        public=request.visibility is Visibility.PUBLIC and not drafted,
         when=_when(request.publish_at, tz, network, native=caps.native_schedule is not None),
         scheduled=request.publish_at is not None,
         muted=request.sound is Sound.MUTE,

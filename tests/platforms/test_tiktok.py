@@ -439,6 +439,23 @@ def test_a_draft_goes_to_the_inbox_with_the_file_alone(
     assert "draft" in platform.declares(draft)[0]
 
 
+def test_a_draft_names_the_settings_the_app_must_be_given(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """The inbox takes no settings: a label the person asked for is not dropped without a word."""
+    options = {"inbox": "true", "is_aigc": "true", "disable_duet": "false", "disable_comment": "true"}
+    said = platform.declares(tt_request(tmp_path, options=options))
+    assert said[-1] == "Set these in the TikTok app yourself: the AI-generated label and comments off"
+    assert len(platform.declares(tt_request(tmp_path, options={"inbox": "true"}))) == 1
+
+
+def test_a_refusal_carries_its_hint_whatever_its_kind(
+    fake: FakeTikTok, platform: TikTokPlatform, tmp_path: Path
+) -> None:
+    fake.override[INIT] = err(403, "spam_risk_too_many_pending_share")
+    with pytest.raises(PlatformError) as caught:
+        platform.publish(tt_request(tmp_path), None, lambda _: None)
+    assert caught.value.kind is ErrorKind.LIMIT and "post or delete some there" in caught.value.reason
+
+
 def test_a_public_post_names_the_draft_as_the_way_out(platform: TikTokPlatform, tmp_path: Path) -> None:
     (problem,) = platform.validate(tt_request(tmp_path, visibility=Visibility.PUBLIC))
     assert "inbox=true" in problem.message

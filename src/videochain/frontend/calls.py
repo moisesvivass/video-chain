@@ -19,6 +19,7 @@ from ..services.tick import publish_step, tick
 from ..store.lock import runner_lock
 from ..store.records import PostRecord, TargetRecord
 from .known import KNOWN
+from .screen import is_draft
 from .show import InputError, draft_lines, options_line, parse_option, parse_when, shown, table, when
 from .wiring import writer
 
@@ -284,7 +285,7 @@ def _paste(ctx: Context, target: TargetRecord) -> str:
     draft_ = ctx.targets.draft(target.id) if is_draft(target) else None
     if draft_ is None or target.state not in (State.PUBLISHED, State.VERIFIED):
         return ""
-    return f"Give the person this text on its own, ready to copy, to paste in the app:\n{draft_.text}"
+    return f"The text to paste in the app (the draft carries none):\n{draft_.text}"
 
 
 def status_text(settings: Settings, ctx: Context, say: Say = as_command) -> str:
@@ -324,11 +325,6 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
 
 NOT_CHECKED = "live, not checked"
 IN_APP = "sent to the app as a draft"
-
-
-def is_draft(target: TargetRecord) -> bool:
-    """Whether the target was sent to the network's app for the person to post, not posted."""
-    return target.platform == "tiktok" and target.options.get("inbox") == "true"
 
 
 def state_label(ctx: Context, target: TargetRecord) -> str:

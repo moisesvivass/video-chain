@@ -38,7 +38,6 @@ from ..frontend.calls import (
     add_posts,
     cancel_target,
     edit_target,
-    is_draft,
     publish_target,
     retry_target,
     status_text,
@@ -49,7 +48,7 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
-from ..frontend.screen import NETWORKS, review_screen, spoken_time
+from ..frontend.screen import NETWORKS, is_draft, review_screen, spoken_time
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
