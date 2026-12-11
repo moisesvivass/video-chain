@@ -5,40 +5,34 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
-### Added
-
-- **The page follows your posts.** After you press Post now, the same page shows each network until the post is out,
-  with a button to see it. You no longer go back to the chat for the links.
-- **You are told before you approve** when you are signed out of a network, not after.
-- **A stray click posts nothing.** The page opens by itself, so its button wakes up after three seconds in sight.
-- `evals/run.py` measures how well an agent posts a video, on pretend networks.
-
-### Changed
-
-- **A new look.** Your video fills half the page, over its own colours, and each network is easy to recognise. It works
-  on a phone-sized window and in dark mode.
-- **The agent needs far fewer steps.** In our tests with Claude Sonnet, a video for three networks went from 13 calls
-  to 4, and the page opened after 14 seconds instead of 25.
-- For agents: `add` takes each network's text, so `draft` is gone; `approve` opens its page again, so `approval_page` is
-  gone; `publish` takes a list of targets. The command line is the same.
-
 ## [0.3.0] - 2026-12-11
 
 ### Added
 
 - **No ffmpeg to install.** video-chain reads videos by itself, so the desktop extension needs no terminal at all.
-- **A new approval page.** The video next to the post, the account by its real name, who can see it, when it goes
-  out, and everything the post declares (made for kids, AI-made, paid promotion) in plain words.
+- **A new approval page.** Your video fills half the page, over its own colours. Next to it, for each network: your
+  account by its real name, who can see the post, when it goes out, and everything it declares (made for kids, AI-made,
+  paid promotion) in plain words. It works on a phone-sized window and in dark mode.
+- **The page follows your posts.** After you press Post now, the same page shows each network until the post is out,
+  with a button to see it. You no longer go back to the chat for the links.
+- **You are told before you approve** when you are signed out of a network, not after.
+- **The page waits for you for an hour**, instead of 15 minutes. Its button wakes up one second after it opens, so a
+  click meant for something else posts nothing.
+- `evals/run.py` measures how well an agent posts a video, on pretend networks.
 - **Scheduled Instagram and TikTok posts go out at their time** while your chat app is open. Before, they waited
   for the next chat.
 
 ### Changed
 
-- **One page for all networks.** A video for YouTube, Instagram and TikTok is approved once. Untick a network to
-  leave it out.
+- **One page for all networks.** A video for YouTube, Instagram and TikTok is approved once. Switch a network
+  off to leave it out.
 - **The pages speak plainly.** They show your post, where it goes, who sees it and one button, with no technical
   words. The agent is told to talk the same way.
 - **Approving on the page posts it.** You no longer go back to the chat to ask for it.
+- **The agent needs far fewer steps.** In our tests with Claude Sonnet, a video for three networks went from 13 calls
+  to 4, and the page opened after 14 seconds instead of 25.
+- For agents: `add` takes each network's text, so `draft` is gone; `approve` opens its page again, so `approval_page` is
+  gone; `publish` takes a list of targets. The command line is the same.
 - The timezone can be left empty: video-chain uses your computer's.
 - Connecting tells you the name of the account it connected, and follows you if you signed in to another one.
 - A public TikTok post is refused before you approve it, because TikTok only takes private posts from a personal
@@ -51,7 +45,7 @@ What changed in each version, for the people who use video-chain. The format fol
 - Two posts approved one after another both go out.
 - Adding another network to a video no longer undoes the text you already had for the first one.
 - With a wrong client secret, the sign-in tab no longer says "Connected", and Instagram's error now says what to do.
-- The guides describe what happens today: Google's "Access blocked" page, the 15 minutes the page waits, and the
+- The guides describe what happens today: Google's "Access blocked" page, how long the page waits, and the
   command that adds video-chain to Claude Code by hand, which did not work as written.
 
 ## [0.2.2] - 2026-12-11

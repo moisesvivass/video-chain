@@ -389,8 +389,8 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         one = len(numbers) == 1
         return (
             f"An approval page for target{'' if one else 's'} {', '.join(numbers)} opened in the person's browser, "
-            "with the video and exactly what will be published. Ask them to approve it there (the page works for 15 "
-            f"minutes) and to tell you when they did. {'It goes' if one else 'Each one goes'} out by itself then: "
+            "with the video and exactly what will be published. Ask them to approve it there (the page works for an "
+            f"hour) and to tell you when they did. {'It goes' if one else 'Each one goes'} out by itself then: "
             f"{all_of_them} says how {'it' if one else 'they'} ended. "
             "Do not open or read the page yourself."
         )
@@ -433,7 +433,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             raise ToolError(f"could not open a browser on this computer, so target {target} stays as it is")
         return (
             f"A page about target {target} opened in the person's browser. Ask them to answer it there (it works "
-            f"for 15 minutes), then call {as_tool('status')}. Do not open or read the page yourself."
+            f"for an hour), then call {as_tool('status')}. Do not open or read the page yourself."
         )
 
     @server.tool(annotations=OUTWARD)

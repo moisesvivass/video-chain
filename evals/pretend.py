@@ -64,7 +64,7 @@ def person(log: Path) -> Callable[[str], bool]:
     def answer(url: str) -> None:
         opened_at = time.time()
         page = httpx.get(url).text
-        time.sleep(4)  # the page takes no answer before it can have been read
+        time.sleep(2)  # the page takes no answer before it can have been read
         digests = re.findall(r'name="digest" value="(\w+)"', page)
         origin = url.split("/approve/", 1)[0]
         httpx.post(url, data={"decision": "approve", "digest": digests}, headers={"Origin": origin})

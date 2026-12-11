@@ -131,7 +131,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 button, a.go { font: inherit; font-size: 17px; font-weight: 650; min-height: 54px; padding: 12px 26px;
   border-radius: 14px; cursor: pointer; border: 0; background: var(--soft); color: var(--ink); }
 button.yes { flex: 1; background: var(--act); color: var(--act-ink); }
-button.yes { animation: look-first 3s linear backwards; }
+button.yes { animation: look-first 1s linear backwards; }
 @keyframes look-first { 0%, 99% { pointer-events: none; opacity: .35; } 100% { opacity: 1; } }
 button:hover { filter: brightness(.94); }
 button.yes:hover { filter: opacity(.88); }

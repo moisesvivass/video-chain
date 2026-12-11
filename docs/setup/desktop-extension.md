@@ -120,7 +120,7 @@ change.
 **Then you approve.** For each network, video-chain shows you the exact post: the video, the account, the
 title, the text, who can see it, when, and what the post declares (made for kids, AI-made, and so on). It
 opens by itself in your browser, at an address that starts with `http://127.0.0.1`, with two buttons:
-**Post now** and **Not now**. The page waits 15 minutes; after that, ask Claude to show it again.
+**Post now** and **Not now**. The page waits an hour; after that, ask Claude to show it again.
 
 **Approving posts it.** There is nothing else to confirm. Go back to the chat and ask how it went: Claude gives
 you the link. YouTube and TikTok take a minute or two to process a video, so the first answer may be that it

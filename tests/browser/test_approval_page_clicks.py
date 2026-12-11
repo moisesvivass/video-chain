@@ -104,7 +104,7 @@ def test_enter_on_a_network_box_approves_nothing(browser: Any, tmp_path: Path) -
 def test_the_button_wakes_up_only_after_the_page_was_in_sight(
     browser: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("videochain.frontend.approval_page.LOOK_FIRST", 3.0)
+    monkeypatch.setattr("videochain.frontend.approval_page.LOOK_FIRST", 1.0)
     decided: list[int] = []
     pages = ApprovalPages(lambda target, digest: decided.append(target) or "Going out.")
     try:
@@ -115,7 +115,7 @@ def test_the_button_wakes_up_only_after_the_page_was_in_sight(
         tab.mouse.click(x, y)
         tab.wait_for_timeout(300)
         assert decided == [] and tab.get_by_role("button", name="Post now").is_visible()
-        tab.wait_for_timeout(3200)
+        tab.wait_for_timeout(1200)
         tab.mouse.click(x, y)
         tab.wait_for_function("document.querySelector('h1').innerText === 'All set'")
         assert decided == [3]

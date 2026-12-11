@@ -15,7 +15,7 @@ What the page guards against:
 - An old page approving a changed post: the page carries the approval digest of each post it shows, and the
   approval of one is refused if it changed since.
 - Replays: each page decides once. After a yes it only shows how the posts are doing; an unanswered page expires.
-- A click meant for something else: the page opens by itself, so it takes no yes for its first seconds.
+- A click meant for something else: the page opens by itself, so it takes no yes in its first second.
 - Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
   referrer to any other site.
 """
@@ -39,10 +39,10 @@ from urllib.parse import parse_qs
 from .page_look import document, icon, network_mark
 from .screen import Screen
 
-EXPIRES_AFTER = 15 * 60  # seconds an unanswered page stays valid
-LOOK_FIRST = 3.0
-"""Seconds a page has to be in sight before it takes a yes. It opens by itself, in front of whatever the person was
-doing: on Dec 11 2026 a click meant for another tab landed on the button and posted a video nobody had read."""
+EXPIRES_AFTER = 60 * 60  # seconds an unanswered page stays valid: people come back to it later
+LOOK_FIRST = 1.0
+"""Seconds a page has to be open before it takes a yes. It opens by itself, in front of whatever the person was
+doing, so a click meant for something else could land on the button."""
 MAX_FORM = 2048  # bytes: the form holds a choice, one digest per network and at most one short line of text
 MAX_TEXT = 300
 _CHUNK = 1 << 16
@@ -139,8 +139,8 @@ class ApprovalPages:
             + (" Switch off any place you want to skip." if len(posts) > 1 else ""),
             choices=(("approve", button), (DECLINE, "Not now")),
             done_title="All set",
-            note=f"Want to change something? Press Not now and say it in the chat. This page closes in "
-            f"{EXPIRES_AFTER // 60} minutes; you can always ask for it again.",
+            note="Want to change something? Press Not now and say it in the chat. This page closes in "
+            "an hour; you can always ask for it again.",
         )
         return self._register(tuple(posts), video, question)
 
