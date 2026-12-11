@@ -91,7 +91,8 @@ class ApprovalPages:
         the same target is withdrawn, so only the newest review can be approved."""
         question = Question(
             title="Approve this post?",
-            lead="This is exactly what will be published. Nothing goes out until you approve it here.",
+            lead="This is exactly what will be published. Nothing goes out until you approve it here. Once you do, "
+            "it goes out at its time, or as soon as video-chain runs if it has none.",
             choices=(("approve", "Approve and allow publishing"), (DECLINE, "Not now")),
             answer=lambda choice, text: self._decide(target, digest),
             done_title="Approved",
@@ -178,6 +179,10 @@ class ApprovalPages:
         try:
             said = pending.question.answer(choice, text)
         except Exception as err:  # a refusal from the chain, shown to the person in plain words
+            if pending.question.field:  # a link typed wrong: the same page takes another one
+                with self._lock:
+                    self._pending[code] = pending
+                return no, f"{no}: {err}. Go back to the question to answer again."
             pending.outcome = f"refused: {err}"
             pending.done.set()
             return no, f"{no}: {err}"

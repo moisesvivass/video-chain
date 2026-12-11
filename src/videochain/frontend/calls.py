@@ -92,7 +92,10 @@ def add_video(
     )
     return _text(
         f"Post {post.id}: {post.source_path.name} ({post.media.duration_s:.0f} s)",
-        *(f"  target {t.id}: {t.platform}, {t.visibility.value}" for t in ctx.targets.for_post(post.id)),
+        *(
+            f"  target {t.id}: {t.platform}, {t.visibility.value}, {state_label(ctx, t)}"
+            for t in ctx.targets.for_post(post.id)
+        ),
         f"Next: {say('draft', str(post.id))}",
     )
 
@@ -150,8 +153,14 @@ def edit_target(
     return _approve_again(after)
 
 
-def cancel_target(ctx: Context, target_id: int, by: str = "person") -> str:
+def cancel_target(ctx: Context, target_id: int, by: str = "person", say: Say = as_command) -> str:
     after = cancel(ctx, target_id, by)
+    if after.state is State.UNCERTAIN:
+        return (
+            f"Target {after.id} ({after.platform}) is stopped, but part of it had already been sent. "
+            f"{say('resolve', str(after.id))} asks the person whether it is on {after.platform}; if it is not, "
+            "cancel it then."
+        )
     return f"Target {after.id} ({after.platform}) is cancelled: it will not be published."
 
 
