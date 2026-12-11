@@ -234,7 +234,8 @@ def test_approving_in_the_chat_shows_the_person_the_exact_post(home: Path, clip:
     result, cards = ask_person(home, 1, ElicitResult(action="accept", content={"approve": True}))
     assert not result.is_error and "Approved" in text(result)
     (card,) = cards
-    assert "Publish to this computer" in card and "title:      Bread at home" in card and "approval " in card
+    assert "Publish to this computer" in card and "Title: Bread at home" in card and "approval " in card
+    assert str(clip) in card  # outside the videos folder: the whole path, as two files can share a name
     assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
 
 
