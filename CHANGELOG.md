@@ -10,6 +10,7 @@ What changed in each version, for the people who use video-chain. The format fol
 - **The page follows your posts.** After you press Post now, the same page shows each network until the post is out,
   with a button to see it. You no longer go back to the chat for the links.
 - **You are told before you approve** when you are signed out of a network, not after.
+- **A stray click posts nothing.** The page opens by itself, so its button wakes up after three seconds in sight.
 - `evals/run.py` measures how well an agent posts a video, on pretend networks.
 
 ### Changed

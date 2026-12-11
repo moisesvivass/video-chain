@@ -62,13 +62,14 @@ def person(log: Path) -> Callable[[str], bool]:
     """Opens the page, reads it and presses the button, like someone who likes what they see."""
 
     def answer(url: str) -> None:
-        time.sleep(1)
+        opened_at = time.time()
         page = httpx.get(url).text
+        time.sleep(4)  # the page takes no answer before it can have been read
         digests = re.findall(r'name="digest" value="(\w+)"', page)
         origin = url.split("/approve/", 1)[0]
         httpx.post(url, data={"decision": "approve", "digest": digests}, headers={"Origin": origin})
         with log.open("a", encoding="utf-8") as file:
-            file.write(json.dumps({"at": time.time(), "posts": len(digests)}) + "\n")
+            file.write(json.dumps({"at": opened_at, "posts": len(digests)}) + "\n")
 
     def opened(url: str) -> bool:
         if not url.startswith("http://127.0.0.1:"):  # only its own page: never a network's sign-in

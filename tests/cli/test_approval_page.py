@@ -351,3 +351,18 @@ def test_the_page_lives_as_long_as_the_upload(clock: Clock, tmp_path: Path) -> N
             assert "Posting your video" in httpx.get(url).text
     finally:
         pages.close()
+
+
+def test_a_click_that_lands_as_the_page_opens_posts_nothing(
+    pages: ApprovalPages, clock: Clock, decided: list[tuple[int, str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen live on Dec 11 2026: the page opened under the mouse and was approved about three seconds later."""
+    monkeypatch.setattr("videochain.frontend.approval_page.LOOK_FIRST", 3.0)
+    url = pages.open([Post(3, screen("aaa"))], tmp_path / "x.mp4")
+    post(pages, url, decision="approve", digest="aaa")  # before any browser got the page
+    httpx.get(url)
+    clock.now += 2.9
+    early = post(pages, url, decision="approve", digest="aaa")
+    assert "Ready to post on YouTube?" in early.text and decided == []
+    clock.now += 0.2
+    assert "All set" in post(pages, url, decision="approve", digest="aaa").text and decided == [(3, "aaa")]

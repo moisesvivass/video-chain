@@ -84,7 +84,7 @@ def ask(video: Path, request: str, model: str, work: Path) -> dict[str, Any]:
         "calls": calls,
         "said": said,
         "seconds": round(time.time() - started, 1),
-        "page_after": round(opened[0]["at"] - 1 - started, 1) if opened else None,
+        "page_after": round(opened[0]["at"] - started, 1) if opened else None,
         "pages": len(opened),
         "cost": round(cost, 4),
     }

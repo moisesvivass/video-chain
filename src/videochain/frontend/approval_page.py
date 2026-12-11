@@ -15,6 +15,7 @@ What the page guards against:
 - An old page approving a changed post: the page carries the approval digest of each post it shows, and the
   approval of one is refused if it changed since.
 - Replays: each page decides once. After a yes it only shows how the posts are doing; an unanswered page expires.
+- A click meant for something else: the page opens by itself, so it takes no yes for its first seconds.
 - Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
   referrer to any other site.
 """
@@ -39,6 +40,9 @@ from .page_look import document, icon, network_mark
 from .screen import Screen
 
 EXPIRES_AFTER = 15 * 60  # seconds an unanswered page stays valid
+LOOK_FIRST = 3.0
+"""Seconds a page has to be in sight before it takes a yes. It opens by itself, in front of whatever the person was
+doing: on Dec 11 2026 a click meant for another tab landed on the button and posted a video nobody had read."""
 MAX_FORM = 2048  # bytes: the form holds a choice, one digest per network and at most one short line of text
 MAX_TEXT = 300
 _CHUNK = 1 << 16
@@ -95,6 +99,7 @@ class Pending:
     video: Path
     expires: float
     question: Question
+    shown_at: float | None = None  # when the person's browser first got the page
     ended: dict[int, Progress] = field(default_factory=dict)  # by target, once the person approved
     outcome: str | None = None  # the choice made, "declined", or the refusal shown to the person
     done: threading.Event = field(default_factory=threading.Event)
@@ -200,6 +205,10 @@ class ApprovalPages:
             self._drop_expired()
             pending = self._pending.get(code)
             return pending if pending is not None and pending.outcome is None else None
+
+    def _too_soon(self, pending: Pending) -> bool:
+        """Whether nobody can have read the page yet. One that was never shown cannot be answered either."""
+        return LOOK_FIRST > 0 and (pending.shown_at is None or self._clock() - pending.shown_at < LOOK_FIRST)
 
     def _ends(self, code: str) -> Pending | None:
         """The page for this code if the person approved on it: from then on it only shows how the posts do. A
@@ -362,6 +371,9 @@ class _Handler(BaseHTTPRequestHandler):
         if decision not in allowed:
             self._page(HTTPStatus.BAD_REQUEST, "That request was not an approval.", [])
             return
+        if pending is not None and decision != DECLINE and self.owner._too_soon(pending):
+            self._review(parts[1], pending)  # the same page, still waiting for an answer
+            return
         title, said = self.owner._settle(parts[1], form.get("digest", []), decision, text)
         if (ended := self.owner._ends(parts[1])) is not None:  # a second press shows the same, and posts nothing
             self._ending(parts[1], ended)
@@ -414,6 +426,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _review(self, code: str, pending: Pending) -> None:
         question, posts = pending.question, pending.posts
+        if pending.shown_at is None:
+            pending.shown_at = self.owner._clock()
         stage = ""
         if pending.video.is_file():
             source = f"/approve/{_e(code)}/video"

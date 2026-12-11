@@ -37,4 +37,5 @@ def no_real_browser_or_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
         pytest.fail("a test tried to open the real browser")
 
     monkeypatch.setattr("webbrowser.open", refuse)
+    monkeypatch.setattr("videochain.frontend.approval_page.LOOK_FIRST", 0.0)  # a test reads fast
     monkeypatch.setattr("videochain.auth.secrets.keyring_works", lambda: False)  # secrets go to the test's folder
