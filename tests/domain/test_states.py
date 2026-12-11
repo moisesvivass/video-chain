@@ -23,9 +23,9 @@ def test_illegal_transition_names_state_and_event() -> None:
         transition(State.DRAFTED, Event.START)
 
 
-@pytest.mark.parametrize("state", [State.VERIFIED, State.CANCELLED])
-def test_final_states_accept_nothing(state: State) -> None:
-    assert TRANSITIONS[state] == {}
+def test_a_finished_target_accepts_nothing_and_a_cancelled_one_only_starts_over() -> None:
+    assert TRANSITIONS[State.VERIFIED] == {}
+    assert TRANSITIONS[State.CANCELLED] == {Event.REOPEN: State.NEW}
 
 
 def test_start_only_from_approved_or_queued() -> None:

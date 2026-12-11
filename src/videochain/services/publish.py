@@ -10,16 +10,19 @@ from datetime import datetime, timedelta
 
 from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
-from ..domain.gate import Allow, Expired, Refuse, Wait, decide
+from ..domain.gate import Allow, Expired, Refuse, Wait, approval_expires, decide
 from ..domain.models import Checkpoint, Found, Processing, Published, PublishRequest
 from ..domain.states import Event, State
-from ..media.probe import sha256_file
+from ..media.probe import file_changed
 from ..store.records import TargetRecord
 from ..store.targets import Outcome
 from .context import Context, HasProblems, Refused
 
 TRANSIENT_PAUSE = timedelta(minutes=15)
 LIMIT_PAUSE = timedelta(hours=1)
+TOO_OLD = "its approval is too old to act on"
+PROCESSING_LIMIT = timedelta(hours=24)
+"""How long a platform may say "still processing" before the target asks whether the post is there."""
 
 
 def publish(ctx: Context, target_id: int) -> TargetRecord:
@@ -52,8 +55,11 @@ def publish(ctx: Context, target_id: int) -> TargetRecord:
     outgoing = ctx.outgoing(request)
     if problems := ctx.problems(outgoing, now):
         raise HasProblems(problems)
-    if _file_changed(request):
-        raise Refused(f"{request.file} changed or cannot be read since it was approved: prepare and approve it again")
+    if file_changed(request.file, request.file_sha256):
+        raise Refused(
+            f"{request.file} is not there any more, or changed since it was approved: add the video again from "
+            "where it is now"
+        )
 
     ctx.targets.apply(target_id, Event.START, now, digest=digest)
     return _run(ctx, outgoing, checkpoint=None)
@@ -66,10 +72,17 @@ def resume(ctx: Context, target_id: int) -> TargetRecord:
     if intent is None:
         raise Refused(f"target {target_id} has no upload in progress")
     now = ctx.clock.now()
+    approved_at = ctx.targets.approved_at(target_id)
+    expired = approved_at is not None and now >= approval_expires(approved_at, target.publish_at)
     match target.state:
+        case State.PAUSED if target.paused_until and target.paused_until > now:
+            return target
+        case State.PAUSED if expired and not intent.checkpoint:  # nothing was sent: the person looks again
+            outcome = Outcome(error=TOO_OLD, release_reason="its approval ran out before anything was sent")
+            return ctx.targets.apply(target_id, Event.NOT_POSTED, now, outcome=outcome)
+        case State.PAUSED | State.PUBLISHING if expired:  # something was sent, weeks ago: never finish it unasked
+            return _uncertain(ctx, target_id, TOO_OLD)
         case State.PAUSED:
-            if target.paused_until and target.paused_until > now:
-                return target
             ctx.targets.apply(target_id, Event.RESUME, now)
         case State.PUBLISHING if not intent.checkpoint:
             # A run died between opening the intent and the platform's first durable answer.
@@ -81,9 +94,19 @@ def resume(ctx: Context, target_id: int) -> TargetRecord:
     request = ctx.request_for(target)
     if approval_digest(request) != intent.digest:
         return _uncertain(ctx, target_id, "the target changed while an upload was open")
-    if target.state is not State.PROCESSING and _file_changed(request):  # processing: every byte was sent
+    sending = target.state is not State.PROCESSING  # while processing, every byte was already sent
+    if sending and file_changed(request.file, request.file_sha256):
         return _uncertain(ctx, target_id, f"{request.file} changed or cannot be read while its upload was open")
-    return _run(ctx, ctx.outgoing(request), checkpoint=intent.checkpoint or None)
+    after = _run(ctx, ctx.outgoing(request), checkpoint=intent.checkpoint or None)
+    if after.state is State.PROCESSING and now - _sent_at(ctx, target_id) > PROCESSING_LIMIT:
+        hours = PROCESSING_LIMIT // timedelta(hours=1)
+        return _uncertain(ctx, target_id, f"{target.platform} was still processing it after {hours} hours")
+    return after
+
+
+def _sent_at(ctx: Context, target_id: int) -> datetime:
+    """When the upload under way last started or continued after a pause."""
+    return max(e.at for e in ctx.events.for_target(target_id) if e.kind in (Event.START, Event.RESUME))
 
 
 def reconcile(ctx: Context, target_id: int) -> TargetRecord:
@@ -101,21 +124,21 @@ def reconcile(ctx: Context, target_id: int) -> TargetRecord:
 
 
 def resolve(ctx: Context, target_id: int, *, remote_id: str | None = None, url: str | None = None) -> TargetRecord:
-    """A person settles an uncertain target: the post's id if it exists, or None to declare nothing was posted."""
+    """A person settles an uncertain target: the post's id if it exists, or None to declare nothing was posted.
+    The id is looked up first, since nothing can correct a wrong one later."""
     now = ctx.clock.now()
     if remote_id:
+        target = ctx.targets.get(target_id)
+        try:
+            ctx.platform(target.platform).readback(remote_id)
+        except PlatformError as err:
+            if err.kind is ErrorKind.INVALID:
+                raise Refused(f"{target.platform} has no post with that id or link: copy it from the post") from None
+            raise Refused(f"could not look for that post on {target.platform} now: {err.reason}") from None
         outcome = Outcome(remote_id=remote_id, remote_url=url)
         return ctx.targets.apply(target_id, Event.FOUND, now, outcome=outcome, detail={"by": "person"})
     outcome = Outcome(release_reason="a person declared nothing was posted")
     return ctx.targets.apply(target_id, Event.NOT_POSTED, now, outcome=outcome, detail={"by": "person"})
-
-
-def _file_changed(request: PublishRequest) -> bool:
-    """Whether the file on disk is no longer the approved one, or cannot be read."""
-    try:
-        return sha256_file(request.file) != request.file_sha256
-    except OSError:
-        return True
 
 
 def _run(ctx: Context, request: PublishRequest, checkpoint: Checkpoint | None) -> TargetRecord:

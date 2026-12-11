@@ -43,6 +43,13 @@ class PostRepo:
             raise NotFound(f"no post {post_id}")
         return PostRecord.of(row)
 
+    def move(self, post_id: int, source: Path, now: datetime) -> PostRecord:
+        """The same file, found in another place."""
+        with self.db.tx() as conn:
+            conn.execute("UPDATE posts SET source_path = ? WHERE id = ?", (str(source), post_id))
+            append(conn, None, now, "post_moved", {"post_id": post_id, "source": source.name})
+        return self.get(post_id)
+
     def by_hash(self, sha256: str) -> PostRecord | None:
         row = self.db.conn.execute("SELECT * FROM posts WHERE source_sha256 = ?", (sha256,)).fetchone()
         return PostRecord.of(row) if row else None

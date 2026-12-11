@@ -38,7 +38,8 @@ class Event(StrEnum):
     VERIFIED = "verified"  # the read-back matches what was approved
     MISMATCH = "mismatch"  # the read-back differs
     ACCEPT = "accept"  # a person accepts a mismatch
-    CANCEL = "cancel"
+    CANCEL = "cancel"  # before anything was sent
+    REOPEN = "reopen"  # a cancelled target is wanted again
 
 
 _S, _E = State, Event
@@ -62,20 +63,29 @@ TRANSITIONS: dict[State, dict[Event, State]] = {
         _E.UNCERTAIN: _S.UNCERTAIN,
         _E.FAIL: _S.FAILED,
     },
-    _S.PAUSED: {_E.RESUME: _S.PUBLISHING},
+    _S.PAUSED: {
+        _E.RESUME: _S.PUBLISHING,
+        _E.UNCERTAIN: _S.UNCERTAIN,  # stopped for good with something already sent
+        _E.NOT_POSTED: _S.DRAFTED,  # its approval ran out before anything was sent
+        _E.CANCEL: _S.CANCELLED,
+    },
     _S.UNCERTAIN: {_E.FOUND: _S.PUBLISHED, _E.NOT_POSTED: _S.DRAFTED},
     _S.PUBLISHED: {_E.VERIFIED: _S.VERIFIED, _E.MISMATCH: _S.MISMATCH},
     _S.MISMATCH: {_E.ACCEPT: _S.VERIFIED, _E.VERIFIED: _S.VERIFIED},
     _S.FAILED: {_E.EDIT: _S.DRAFTED},
     _S.VERIFIED: {},
-    _S.CANCELLED: {},
+    _S.CANCELLED: {_E.REOPEN: _S.NEW},
 }
 
 OPENS_INTENT = frozenset({Event.START})
 """The only event that opens an upload intent."""
 
-RELEASES_INTENT = frozenset({Event.FAIL, Event.NOT_POSTED})
-"""The only events that release one: proof that nothing was posted, or a person's word."""
+RELEASES_INTENT = frozenset({Event.FAIL, Event.NOT_POSTED, Event.CANCEL})
+"""The only events that release one: proof that nothing was posted, or a person's word. The services cancel
+a paused target only when the platform was never given anything."""
+
+VOIDS_APPROVAL = frozenset({Event.EDIT, Event.NOT_POSTED, Event.CANCEL})
+"""After these the target needs a new approval before anything can start."""
 
 HOLDS_INTENT = frozenset({State.PUBLISHING, State.PROCESSING, State.PAUSED, State.UNCERTAIN})
 """States in which an intent is open."""
