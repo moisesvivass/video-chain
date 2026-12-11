@@ -10,6 +10,7 @@ starting a second copy that would find the sign-in port or the run lock taken.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -19,13 +20,19 @@ class _Job:
     done: threading.Event = field(default_factory=threading.Event)
     result: str = ""
     error: BaseException | None = None
+    ended: float = 0.0
+
+
+KEEP_RESULT = 300.0
+"""Seconds a finished job's answer waits for the next call. Later, that call is a new request, not a follow-up."""
 
 
 class Jobs:
     """One background job per key (a network to sign in to, a target to publish)."""
 
-    def __init__(self, wait: Callable[[], float]) -> None:
+    def __init__(self, wait: Callable[[], float], clock: Callable[[], float] = time.monotonic) -> None:
         self._wait = wait  # read on each call, so tests can shorten it
+        self._clock = clock
         self._jobs: dict[str, _Job] = {}
         self._lock = threading.Lock()
 
@@ -34,7 +41,7 @@ class Jobs:
         Otherwise `running`, and the job goes on. Errors from the job are raised here, once."""
         with self._lock:
             job = self._jobs.get(key)
-            if job is None:
+            if job is None or (job.done.is_set() and self._clock() - job.ended > KEEP_RESULT):
                 job = self._jobs[key] = _Job()
                 threading.Thread(target=self._work, args=(job, work), name=f"job-{key}", daemon=True).start()
         if not job.done.wait(self._wait()):
@@ -46,11 +53,11 @@ class Jobs:
             raise job.error
         return job.result
 
-    @staticmethod
-    def _work(job: _Job, work: Callable[[], str]) -> None:
+    def _work(self, job: _Job, work: Callable[[], str]) -> None:
         try:
             job.result = work()
         except BaseException as err:  # handed to the next call of the tool, which raises it
             job.error = err
         finally:
+            job.ended = self._clock()
             job.done.set()

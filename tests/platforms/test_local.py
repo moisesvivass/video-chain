@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.factories import NOW, request
+from videochain.domain.errors import PlatformError
 from videochain.domain.models import Found, NotFound, Published, Visibility
 from videochain.domain.ports import Platform, SupportsCatalog
 from videochain.platforms.local import LocalPlatform
@@ -60,5 +61,5 @@ def test_catalog_lists_exported_posts(local: LocalPlatform, video: Path) -> None
 
 
 def test_a_remote_id_cannot_escape_the_export_folder(local: LocalPlatform) -> None:
-    with pytest.raises(ValueError, match="not a local post id"):
+    with pytest.raises(PlatformError, match="not a local post id"):
         local.readback("../secrets")

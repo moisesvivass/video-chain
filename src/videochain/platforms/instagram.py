@@ -43,7 +43,7 @@ def _post(item: dict[str, Any]) -> RemotePost:
     return RemotePost(
         remote_id=str(item["id"]),
         url=item.get("permalink"),
-        text=item.get("caption"),
+        text=item.get("caption") or "",  # absent when the Reel has none, which must not pass as a match
         visibility=Visibility.PUBLIC,
         publish_at=graph_time(item.get("timestamp")),
     )
@@ -146,10 +146,19 @@ class InstagramPlatform(GraphPlatform):
         except PlatformError as err:
             if err.kind is ErrorKind.TRANSIENT:  # 9007 not ready, or nothing changed: poll again later
                 return Processing("Instagram is not ready to publish yet")
+            if err.kind is ErrorKind.INVALID and self._is_published(container):
+                raise PlatformError(ErrorKind.UNCERTAIN, f"published, though Instagram said: {err.reason}") from None
             raise
         media_id = str(published["id"])
         save({"container_id": container, "phase": "published", "media_id": media_id})
         return self._published(media_id)
+
+    def _is_published(self, container: str) -> bool:
+        """Whether the container went out; True when Instagram will not say, so nothing is posted again."""
+        try:
+            return self._get(f"{GRAPH}/{container}", "status_code").get("status_code") == "PUBLISHED"
+        except PlatformError:
+            return True
 
     def _container(self, request: PublishRequest) -> dict[str, str]:
         data = {"media_type": "REELS", "upload_type": "resumable", "caption": request.draft.text}

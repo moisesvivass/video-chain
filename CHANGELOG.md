@@ -5,6 +5,29 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-11
+
+### Fixed
+
+- **A paused post no longer goes out weeks later.** An approval lasts a week, also for a post that paused. After
+  that, video-chain asks you again.
+- **A paused post can be cancelled.** If part of it had already been sent, you are asked to check the network.
+- **A cancelled video can be added again.** It starts over with the new settings and a new approval. Before, it
+  looked added but could never go out.
+- **A video you moved or renamed can be added from its new place,** and your approval still holds.
+- **A YouTube video that was checked late is no longer called failed,** which could lead to a second copy.
+- **An Instagram Reel that lost its caption is no longer called verified.**
+- **"Is this post on the network?" takes an Instagram link,** checks the post before it believes the answer, and
+  lets you correct a wrong link.
+- A post that a network keeps "processing" for more than a day asks you to check it.
+- `tick` answers the chat within a minute while a large upload goes on.
+- Fewer network hiccups end with a question for you: a connection that never opened is tried again.
+
+### Changed
+
+- The approval page says when the post goes out, and your approval is the only yes needed. The agent no longer
+  asks "publish now?" after it.
+
 ## [0.2.1] - 2026-12-10
 
 ### Security

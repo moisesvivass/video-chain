@@ -272,6 +272,13 @@ the reset. For a sign-in, connect that network again, then ask to publish again.
 command line, `uv run videochain tick` does this, and you can have your system run it every few minutes. YouTube
 schedules by itself.
 
+### "The file is not there any more, or changed"
+
+**Why.** The video was moved, renamed or exported again after you added it.
+
+**What to do.** Add the video again from where it is now. If it is the same file, your approval still holds. If
+you exported it again, it is a new post to approve.
+
 ### A post is "uncertain" or "mismatch"
 
 **Why.**
@@ -283,12 +290,13 @@ schedules by itself.
 and settles most of them.
 
 - If one is still **uncertain**, ask the agent to resolve it. A page opens in your browser. Look on your
-  profile on that network, then answer there: "It is there" (paste the post's link) or "It is not there".
+  profile on that network, then answer there: "It is there" (paste the post's link; a private
+  TikTok post has none, so leave it empty) or "It is not there".
   Answer "It is not there" only after checking, because video-chain may then post it again.
 - For a **mismatch**, ask the agent to accept it. A page opens in your browser. Keep the post if it is fine;
   otherwise edit or delete it on the network yourself.
 
-From the command line, the same steps are `videochain tick`, `videochain resolve TARGET --found POST_ID` (or
+From the command line, the same steps are `videochain tick`, `videochain resolve TARGET --found LINK` (or
 `--not-posted`) and `videochain accept TARGET`.
 
 ## After publishing

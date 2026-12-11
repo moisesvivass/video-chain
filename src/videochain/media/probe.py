@@ -20,6 +20,14 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def file_changed(path: Path, sha256: str) -> bool:
+    """Whether the file on disk no longer has these bytes, or cannot be read."""
+    try:
+        return sha256_file(path) != sha256
+    except OSError:
+        return True
+
+
 def probe(path: Path) -> MediaInfo:
     file = video_path(path)
     out = run("ffprobe", ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "--", str(file)])

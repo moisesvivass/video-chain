@@ -52,15 +52,20 @@ new ─> drafted ─> approved ─> publishing ─> processing ─> published �
           │  │         │               │           └> drafted (person declares nothing was posted)
           │  │         │               └> failed ─> drafted
           └──┴─────────┘ any edit after approval returns the target to drafted
-new, drafted, approved, queued ─> cancelled
+new, drafted, approved, queued, paused ─> cancelled ─> new (the video is added again)
+paused ─> drafted (its approval ran out with nothing sent) or uncertain (with something sent)
 ```
 
 - `queued`: approved, waiting for its time on a platform that cannot schedule through its API.
 - `publishing`: an intent is open and the adapter is working. If the chain finds a `publishing` target at
   startup (a crash), it resumes from the saved checkpoint when there is one, and otherwise marks it
   `uncertain`.
-- `processing`: the platform accepted the upload and is still processing it.
-- `paused`: a limit or an auth error. It keeps the intent and resumes from the checkpoint.
+- `processing`: the platform accepted the upload and is still processing it. After 24 hours it becomes
+  `uncertain`, so a person can answer.
+- `paused`: a limit or an auth error. It keeps the intent and resumes from the checkpoint, unless the approval
+  ran out meanwhile. A person can cancel it: at once if nothing was sent, and through `uncertain` if
+  something was.
+- `cancelled`: it never goes out, unless the video is added again. Then it starts over and needs a new approval.
 - `uncertain`: something may have been posted. See rule 2.
 
 The transition table lives in `domain/states.py`. Every state change goes through it, and property tests
@@ -94,8 +99,9 @@ These live in code and are tested. They are not instructions to a model.
 
 1. **The chain never starts a second upload for a target.** The gate writes an intent row before the
    adapter is called. A partial unique index (`target_id WHERE released_at IS NULL`) makes a second open
-   intent impossible. An intent is released only when an error proves nothing was posted, or when a person
-   runs `videochain resolve --not-posted`. This cannot survive the database being deleted, and the docs
+   intent impossible. An intent is released only when an error proves nothing was posted, when a paused target
+   that had sent nothing is cancelled or its approval runs out, or when a person runs
+   `videochain resolve --not-posted`. This cannot survive the database being deleted, and the docs
    say so.
 2. **Uncertain is its own state.** An error that does not prove nothing was posted makes the target
    `uncertain`. The chain asks the platform (`reconcile`). Found means published. Not found or cannot tell

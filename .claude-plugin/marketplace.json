@@ -10,7 +10,7 @@
       "name": "video-chain",
       "source": "./",
       "description": "Publish one finished video to YouTube, Instagram and TikTok from the chat, after you approve it.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity"
     }
   ]

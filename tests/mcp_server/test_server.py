@@ -451,3 +451,45 @@ def test_jobs_hand_an_error_over_once() -> None:
     with pytest.raises(ValueError, match="no"):
         jobs.run("k", broken, running="running")
     assert jobs.run("k", lambda: "fresh", running="running") == "fresh"
+
+
+def test_a_finished_job_nobody_collected_does_not_answer_a_new_request() -> None:
+    import threading
+
+    from videochain.mcp.background import KEEP_RESULT, Jobs
+
+    now, wait, gate = [0.0], [0.0], threading.Event()
+    jobs = Jobs(lambda: wait[0], clock=lambda: now[0])
+    assert jobs.run("k", lambda: "old" if gate.wait(5) else "", running="running") == "running"
+    gate.set()
+    assert jobs._jobs["k"].done.wait(5)
+    now[0], wait[0] = KEEP_RESULT + 1, 5.0
+    assert jobs.run("k", lambda: "fresh", running="running") == "fresh"
+
+
+def test_tick_answers_before_the_chat_app_gives_up(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    release = threading.Event()
+    monkeypatch.setattr("videochain.mcp.server.tick_text", lambda *_: "done" if release.wait(10) else "never")
+    monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 0.2)
+    assert "Still working" in text(call(home, "tick"))
+    release.set()
+    monkeypatch.setattr("videochain.mcp.server.JOB_WAIT", 10.0)
+    assert text(call(home, "tick")) == "done"
+
+
+def test_an_unexpected_error_tells_the_agent_what_to_do(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _uncertain(home, clip, monkeypatch)
+    monkeypatch.setattr("videochain.mcp.server.publish_target", lambda *_, **__: 1 / 0)
+    said = text(call(home, "publish", target=1))
+    assert "ZeroDivisionError" in said and "`tick` tool" in said and "`resolve` tool on target 1" in said
+
+
+def test_a_cancelled_video_can_be_added_again_from_the_chat(home: Path, clip: Path) -> None:
+    call(home, "add", file=str(clip), networks=["local"], notes="Bread")
+    assert "cancelled" in text(call(home, "cancel", target=1))
+    assert "target 1: local, private, new" in text(call(home, "add", file=str(clip), networks=["local"]))
+    assert not call(home, "draft", post=1).is_error

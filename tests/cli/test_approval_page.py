@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages
+from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages, Question
 
 LINES = ["Publish to local (me)", "  title:      Bread <b>at</b> home"]
 
@@ -156,3 +156,18 @@ def test_an_unknown_code_shows_nothing(pages: ApprovalPages, tmp_path: Path) -> 
     url = pages.open(3, "abc", LINES, tmp_path / "none.mp4")
     guessed = url.rsplit("/", 1)[0] + "/not-the-code"
     assert httpx.get(guessed).status_code == 410
+
+
+def test_a_wrong_link_does_not_use_up_the_page(pages: ApprovalPages, tmp_path: Path) -> None:
+    """The person pastes a link the network does not know, reads why, goes back and pastes the right one."""
+
+    def answer(choice: str, text: str) -> str:
+        if text != "right":
+            raise ValueError("no post with that link")
+        return "Found it."
+
+    question = Question("Is it there?", "Look.", (("found", "It is there"),), answer, field="Its link")
+    url = pages.ask(3, LINES, tmp_path / "none.mp4", question, "abc")
+    assert "Go back to the question" in post(pages, url, decision="found", digest="abc", text="wrong").text
+    assert "Found it." in post(pages, url, decision="found", digest="abc", text="right").text
+    assert "already used" in httpx.get(url).text

@@ -48,7 +48,7 @@ def test_an_edit_after_approval_blocks_publishing(ctx: Context, fake: FakePlatfo
 def test_a_file_changed_on_disk_after_approval_is_refused(ctx: Context, fake: FakePlatform, video: Path) -> None:
     target_id = approved_target(ctx, video)
     video.write_bytes(b"something else")
-    with pytest.raises(Refused, match="changed or cannot be read since it was approved"):
+    with pytest.raises(Refused, match="add the video again from where it is now"):
         publish(ctx, target_id)
     assert fake.sessions == 0 and state(ctx, target_id) is State.APPROVED
     assert ctx.targets.open_intent(target_id) is None
@@ -141,8 +141,13 @@ def test_a_person_can_give_the_id_of_a_post_they_found(ctx: Context, fake: FakeP
     target_id = approved_target(ctx, video)
     fake.faults["after_finish"] = PlatformError(ErrorKind.UNCERTAIN, "timeout")
     publish(ctx, target_id)
-    after = resolve(ctx, target_id, remote_id="abc", url="https://fake.example/abc")
-    assert (after.state, after.remote_id) == (State.PUBLISHED, "abc")
+    with pytest.raises(Refused, match="no post with that id"):  # a typo would stick for ever
+        resolve(ctx, target_id, remote_id="abc")
+    fake.faults["readback"] = PlatformError(ErrorKind.TRANSIENT, "offline")
+    with pytest.raises(Refused, match="could not look"):
+        resolve(ctx, target_id, remote_id=f"{target_id}-s1")
+    after = resolve(ctx, target_id, remote_id=f"{target_id}-s1", url="https://fake.example/abc")
+    assert (after.state, after.remote_id) == (State.PUBLISHED, f"{target_id}-s1")
 
 
 # --- crashes: the process dies at each step, then the next run picks up

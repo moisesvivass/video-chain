@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ..domain.errors import ErrorKind, PlatformError
 from ..domain.models import (
     Capabilities,
     Checkpoint,
@@ -46,7 +47,7 @@ class LocalPlatform:
 
     def _folder(self, remote_id: str) -> Path:
         if not remote_id.isdigit():
-            raise ValueError(f"not a local post id: {remote_id!r}")
+            raise PlatformError(ErrorKind.INVALID, f"not a local post id: {remote_id!r}")
         return self.export_dir / remote_id
 
     def validate(self, request: PublishRequest) -> list[Problem]:
@@ -89,6 +90,8 @@ class LocalPlatform:
 
     def readback(self, remote_id: str) -> RemotePost:
         folder = self._folder(remote_id)
+        if not (folder / SIDECAR).is_file():
+            raise PlatformError(ErrorKind.INVALID, f"no exported post {remote_id} in {self.export_dir}")
         data = json.loads((folder / SIDECAR).read_text(encoding="utf-8"))
         return RemotePost(
             remote_id=remote_id,

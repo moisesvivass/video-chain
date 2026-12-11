@@ -36,6 +36,7 @@ class FakeYouTube:
     received: int = 0
     sessions: int = 0
     upload_status: str = "processed"
+    processing_status: str = ""  # "" follows upload_status
     video_exists: bool = True
     requests: list[httpx.Request] = field(default_factory=list)
     fail: dict[str, httpx.Response] = field(default_factory=dict)  # "METHOD path" -> response
@@ -46,6 +47,7 @@ class FakeYouTube:
             "snippet": {"title": "A title", "description": "A caption"},
             "status": {"privacyStatus": "private", "uploadStatus": self.upload_status},
             "contentDetails": {"duration": "PT30S"},
+            "processingDetails": {"processingStatus": self.processing_status or self.upload_status},
         }
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -254,7 +256,7 @@ def test_error_table(fake: FakeYouTube, video: Path, status: int, reason: str, k
     with pytest.raises(PlatformError) as err:
         platform(fake).publish(request(file=video), None, lambda _: None)
     assert err.value.kind is kind and reason in err.value.reason
-    assert len(fake.requests) == 1
+    assert len(fake.requests) == (4 if kind is ErrorKind.TRANSIENT else 1)
 
 
 def test_quota_waits_for_midnight_pacific_and_the_channel_cap_for_a_day(fake: FakeYouTube, video: Path) -> None:
@@ -268,11 +270,12 @@ def test_quota_waits_for_midnight_pacific_and_the_channel_cap_for_a_day(fake: Fa
     assert err.value.retry_after == NOW + timedelta(hours=24)
 
 
-def test_a_server_error_opening_the_session_is_uncertain_and_not_retried(fake: FakeYouTube, video: Path) -> None:
+def test_a_server_error_opening_the_session_is_tried_again(fake: FakeYouTube, video: Path) -> None:
+    """A session without bytes is no video, so nothing can be on the channel and nobody has to look."""
     fake.fail["POST /upload/youtube/v3/videos"] = error(503, "backendError")
     with pytest.raises(PlatformError) as err:
         platform(fake).publish(request(file=video), None, lambda _: None)
-    assert err.value.kind is ErrorKind.UNCERTAIN and fake.sessions == 0 and len(fake.requests) == 1
+    assert err.value.kind is ErrorKind.TRANSIENT and fake.sessions == 0 and len(fake.requests) == 4
 
 
 def test_a_server_error_on_a_chunk_is_retried(fake: FakeYouTube, video: Path) -> None:
@@ -399,3 +402,24 @@ def test_the_token_goes_only_in_the_auth_header_and_never_into_a_reason(fake: Fa
     for req in fake.requests:
         assert req.headers["Authorization"] == f"Bearer {sentinel}"
         assert "SENTINEL" not in str(req.url) and b"SENTINEL" not in req.content
+
+
+def test_a_live_video_whose_processing_details_are_gone_is_published(fake: FakeYouTube, video: Path) -> None:
+    """Google's "terminated" means only that the processing information is no longer available."""
+    fake.processing_status = "terminated"
+    result = platform(fake).publish(request(file=video), {"video_id": "vid1"}, lambda _: None)
+    assert result == Published("vid1", "https://www.youtube.com/watch?v=vid1")
+
+
+def test_a_chunk_that_arrived_before_the_error_is_not_sent_again(fake: FakeYouTube, video: Path) -> None:
+    lost = iter([True])
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        answer = fake(req)  # YouTube keeps the bytes (the fake refuses a repeated chunk)
+        is_chunk = req.method == "PUT" and "*" not in req.headers["Content-Range"]
+        return httpx.Response(503) if is_chunk and fake.received == SIZE and next(lost, False) else answer
+
+    assert platform(handler).publish(request(file=video), None, lambda _: None) == Published(
+        "vid1", "https://www.youtube.com/watch?v=vid1"
+    )
+    assert fake.sessions == 1

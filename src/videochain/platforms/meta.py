@@ -87,6 +87,7 @@ _BY_CODE: Mapping[int, ErrorKind] = {
     368: ErrorKind.LIMIT,
     613: ErrorKind.LIMIT,  # UNVERIFIED for Instagram
     80001: ErrorKind.LIMIT,
+    80002: ErrorKind.LIMIT,  # Instagram
     3: ErrorKind.AUTH,
     10: ErrorKind.AUTH,
     25: ErrorKind.AUTH,

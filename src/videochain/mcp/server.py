@@ -42,7 +42,7 @@ from ..frontend.calls import (
     target_text,
     tick_text,
 )
-from ..frontend.found import post_id
+from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
@@ -71,8 +71,9 @@ goes out once: publishing it again uploads nothing, and adding the same file aga
 `retry` sends a failed target back to drafted once its cause is fixed. Unless the person picks a visibility,
 each network gets its most private one; Instagram has no private posts, so tell the person before publishing
 that a Reel will be public.
-Ask the person before you `publish`: it puts a post on their real account. If they change their mind
-before it goes out, `cancel` stops it for good.
+An approval is the person's yes: `publish` right after it, unless they asked to wait; the next `tick` also
+sends an approved target that has no time. To post later, set its time with `edit` before they approve. If
+they change their mind before it goes out, `cancel` stops it; adding the video again starts it over.
 At the start of a chat, and after a scheduled time, call `tick`: it sends scheduled posts whose time came,
 continues paused uploads, reads published posts back, and looks for posts whose upload was interrupted. If a
 target is still `uncertain` after that, `resolve` asks the person in their browser whether the post is on
@@ -268,7 +269,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     ) -> str:
         """Ask the person to approve one target. A page opens in their browser with the video and exactly what
         will be published, or their chat app shows a card if they turned cards on. Only they can answer.
-        Nothing is published here; `publish` does that once it is approved."""
+        Nothing is published here; `publish`, or the next `tick`, does that once it is approved."""
         if isinstance(answer, AcceptedElicitation) and isinstance(answer.data, InBrowser):
             return open_page(shown)
         if not (isinstance(answer, AcceptedElicitation) and isinstance(answer.data, Approval) and answer.data.approve):
@@ -303,11 +304,20 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
 
     @server.tool(annotations=OUTWARD)
     def tick() -> str:
-        """Do everything that is due: send approved posts whose scheduled time came, continue paused uploads,
-        read published posts back to check them, and look for posts whose upload was interrupted. Call it at the
-        start of a chat and after a scheduled time. It only sends posts the person already approved."""
-        with opened(home) as (settings, ctx):
-            return tick_text(settings, ctx)
+        """Do everything that is due: send every approved post that has no time or whose time came, continue
+        paused uploads, read published posts back to check them, and look for posts whose upload was
+        interrupted. Call it at the start of a chat and after a scheduled time. It only sends posts the person
+        already approved."""
+
+        def everything_due() -> str:
+            with opened(home) as (settings, ctx):
+                return tick_text(settings, ctx)
+
+        return jobs.run(
+            f"{home}|tick",
+            everything_due,
+            running=f"Still working: a post is uploading. Call {as_tool('tick')} again in a minute to see the result.",
+        )
 
     @server.tool(annotations=LOCAL)
     def resolve(target: TargetId) -> str:
@@ -317,8 +327,8 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             network = ctx.targets.get(target).platform
 
         def answer(choice: str, text: str) -> str:
-            found_id, link = post_id(network, text) if choice == "found" else (None, None)
             with opened(home) as (_, ctx):
+                found_id, link = find_post(ctx, target, text) if choice == "found" else (None, None)
                 after = resolve_service(ctx, target, remote_id=found_id, url=link)
             if after.state is State.PUBLISHED:
                 return f"Target {target} is marked as published. Go back to the chat."
@@ -330,7 +340,8 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             f"Look on your {network} profile, then answer here.",
             choices=(("found", "It is there"), ("not-posted", "It is not there")),
             answer=answer,
-            field="If it is there: paste its link",
+            field="If it is there: paste its link"
+            + (" (a private TikTok post has none: leave this empty)" if network == "tiktok" else ""),
             note='Answer "It is not there" only if you checked: video-chain may then post it again.',
         )
         return open_question(target, question, State.UNCERTAIN)
@@ -469,21 +480,29 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
 
     @server.tool(annotations=FINAL)
     def cancel(target: TargetId) -> str:
-        """Stop a target for good before it goes out, when the person changes their mind. It cannot be
-        undone: to post the video there later, the person adds it again. Something already published is
-        deleted on the network, not here."""
+        """Stop a target before it goes out, when the person changes their mind. To post the video there
+        later, `add` it again: the target starts over and needs a new approval. Something already published
+        is deleted on the network, not here."""
         with opened(home) as (_, ctx):
-            return cancel_target(ctx, target, by="agent")
+            return cancel_target(ctx, target, by="agent", say=as_tool)
 
     @server.tool(annotations=OUTWARD)
     def publish(target: TargetId) -> str:
         """Publish a target the person approved, or continue one in progress. It never uploads the same target
-        twice. Ask the person first: this posts on their real account. A large upload goes on after this
-        answers; call it again in a minute to see how it ended."""
+        twice. The approval is the person's yes: publish then, unless they asked you to wait. A large upload
+        goes on after this answers; call it again in a minute to see how it ended."""
 
         def send() -> str:
-            with opened(home) as (settings, ctx):
-                return publish_target(settings, ctx, target, say=as_tool)
+            try:
+                with opened(home) as (settings, ctx):
+                    return publish_target(settings, ctx, target, say=as_tool)
+            except ToolError:
+                raise
+            except Exception as err:  # only its type: the message may hold request data
+                raise ToolError(
+                    f"something unexpected happened ({type(err).__name__}). Call {as_tool('tick')}, and if the "
+                    f"target is uncertain after that, {as_tool('resolve', str(target))}"
+                ) from None
 
         return jobs.run(
             f"{home}|publish:{target}",

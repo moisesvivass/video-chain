@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
+from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.models import (
     Capabilities,
     Checkpoint,
@@ -86,6 +87,8 @@ class FakePlatform:
 
     def readback(self, remote_id: str) -> RemotePost:
         self._at("readback")
+        if remote_id not in self.posts:
+            raise PlatformError(ErrorKind.INVALID, f"no post {remote_id}")
         return self.posts[remote_id]
 
     def edit_remote(self, remote_id: str, **changes: object) -> None:

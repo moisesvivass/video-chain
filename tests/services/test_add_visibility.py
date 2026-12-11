@@ -10,8 +10,10 @@ import pytest
 from tests.fake_platform import FakePlatform
 from videochain.domain.models import Sound, Visibility
 from videochain.services.add import add
+from videochain.services.approve import approve
 from videochain.services.context import Context, Refused
-from videochain.services.edit import cancel, edit
+from videochain.services.edit import edit
+from videochain.services.publish import publish
 
 
 def added(ctx: Context, clip: Path, tmp_path: Path, visibility: Visibility | None) -> Visibility:
@@ -85,6 +87,8 @@ def test_the_same_file_added_again_with_another_visibility_is_refused_not_ignore
 
 def test_a_finished_target_is_not_sent_to_edit(ctx: Context, clip: Path, tmp_path: Path) -> None:
     add(ctx, clip, {"fake": "acct"}, notes="", visibility=Visibility.PRIVATE, sound=Sound.KEEP, work_dir=tmp_path)
-    cancel(ctx, 1)
-    with pytest.raises(Refused, match="it is cancelled, so it can no longer change"):
+    ctx.targets.write_draft(1, text="Hi", title="", tags=(), author="person", now=ctx.clock.now())
+    approve(ctx, 1)
+    publish(ctx, 1)
+    with pytest.raises(Refused, match="it is published, so it can no longer change"):
         add(ctx, clip, {"fake": "acct"}, notes="", visibility=Visibility.PUBLIC, sound=Sound.KEEP, work_dir=tmp_path)

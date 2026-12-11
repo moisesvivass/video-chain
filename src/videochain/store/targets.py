@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..domain.models import Checkpoint, Draft, Sound, Visibility
-from ..domain.states import EDITABLE, OPENS_INTENT, RELEASES_INTENT, Event, State, transition
+from ..domain.states import EDITABLE, OPENS_INTENT, RELEASES_INTENT, VOIDS_APPROVAL, Event, State, transition
 from .db import Database, NotFound
 from .events import append
 from .records import IntentRecord, TargetRecord, draft_of, dumps, iso
@@ -184,6 +184,28 @@ class TargetRepo:
             self._apply(conn, target, event, now, {"changed": sorted(changes)})
         return self.get(target_id)
 
+    def reopen(
+        self,
+        target_id: int,
+        now: datetime,
+        visibility: Visibility,
+        sound: Sound,
+        publish_at: datetime | None,
+        options: Mapping[str, str],
+    ) -> None:
+        """Start a cancelled target over with these settings, as if it were new: it was never sent."""
+        with self.db.tx() as conn:
+            self._apply(conn, self._row(conn, target_id), Event.REOPEN, now, {})
+            changes = {
+                "visibility": visibility.value,
+                "sound": sound.value,
+                "publish_at": iso(publish_at),
+                "options_json": dumps(dict(options)),
+                "prepared_path": None,
+                "prepared_sha256": None,
+            }
+            self._set(conn, target_id, changes)
+
     def set_prepared(self, target_id: int, path: Path, sha256: str, now: datetime) -> None:
         """Record the file prepared for this platform. A different file after approval voids it."""
         with self.db.tx() as conn:
@@ -270,6 +292,14 @@ class TargetRepo:
         outcome: Outcome = Outcome(),
     ) -> None:
         new_state = transition(target.state, event)
+        if (
+            event is Event.CANCEL
+            and conn.execute(
+                "SELECT 1 FROM intents WHERE target_id = ? AND released_at IS NULL AND checkpoint_json <> '{}'",
+                (target.id,),
+            ).fetchone()
+        ):  # checked here, in the transaction: another run may have sent something a moment ago
+            raise NotEditable(f"part of target {target.id} was already sent: it cannot just be cancelled")
         changes: dict[str, Any] = {"state": new_state.value, "updated_at": iso(now)}
         if outcome.remote_id is not None:
             changes["remote_id"] = outcome.remote_id
@@ -284,7 +314,7 @@ class TargetRepo:
                 "UPDATE intents SET released_at = ?, release_reason = ? WHERE target_id = ? AND released_at IS NULL",
                 (iso(now), outcome.release_reason or event.value, target.id),
             )
-        if event is Event.EDIT:
+        if event in VOIDS_APPROVAL:
             conn.execute(
                 "UPDATE approvals SET voided_at = ? WHERE target_id = ? AND voided_at IS NULL", (iso(now), target.id)
             )

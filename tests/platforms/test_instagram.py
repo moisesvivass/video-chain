@@ -331,3 +331,38 @@ def test_the_token_goes_only_in_headers_and_never_in_a_reason(
             reasons.append(result.reason if isinstance(result, CannotTell) else "")
             graph.status_code = "FINISHED"
     assert reasons and all("SENTINEL" not in r for r in reasons)
+
+
+def test_a_reel_that_lost_its_caption_is_read_back_as_empty(instagram: InstagramPlatform, graph: Graph) -> None:
+    """Instagram can publish without the caption and then leaves the field out: that must not pass as a match."""
+    del graph.media["caption"]
+    assert instagram.readback(MEDIA).text == ""
+
+
+def test_a_refused_publish_is_uncertain_when_the_reel_is_out(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest
+) -> None:
+    graph.errors["publish"] = httpx.Response(400, json={"error": {"code": 100, "message": "already used"}})
+    with pytest.raises(PlatformError) as err:
+        instagram.publish(req, None, lambda _: None)
+    assert err.value.kind is ErrorKind.INVALID  # the container is still waiting, so nothing went out
+
+    answers = iter(["FINISHED", "PUBLISHED"])
+
+    def published(request: httpx.Request) -> httpx.Response:
+        if graph.key(request) == "container":
+            graph.status_code = next(answers)
+        return graph(request)
+
+    client = httpx.Client(transport=httpx.MockTransport(published))
+    again = InstagramPlatform(client, Tokens(TOKEN, ("instagram", IG)), IG, lambda: NOW, sleep=lambda _: None)
+    with pytest.raises(PlatformError) as err:
+        again.publish(req, None, lambda _: None)
+    assert err.value.kind is ErrorKind.UNCERTAIN
+
+
+def test_instagrams_own_throttle_code_pauses(instagram: InstagramPlatform, graph: Graph, req: PublishRequest) -> None:
+    graph.errors["create"] = httpx.Response(400, json={"error": {"code": 80002, "message": "too many calls"}})
+    with pytest.raises(PlatformError) as err:
+        instagram.publish(req, None, lambda _: None)
+    assert err.value.kind is ErrorKind.LIMIT
