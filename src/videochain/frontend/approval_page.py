@@ -59,6 +59,7 @@ class Progress:
     state: Literal["working", "done", "later", "trouble", "skipped"]
     said: str
     link: str = ""
+    paste: str = ""  # text the person pastes into the network's app themselves, for a draft sent there
 
 
 DECIDING = "deciding"  # the outcome while a yes is being given: a second press waits for it
@@ -561,8 +562,10 @@ def _end(screen: Screen, end: Progress) -> str:
     link = ""
     if end.link.startswith("https://"):
         link = f'<a class=go href="{_e(end.link)}" target="_blank" rel="noopener noreferrer">See it</a>'
+    # No script copies it (the page runs none): one tap selects the whole text, ready to copy.
+    paste = f"<p class=paste>{_e(end.paste)}</p>" if end.paste else ""
     return (
         f"<li>{network_mark(screen.network)}<div class=name><strong class=network>{_e(screen.network)}</strong>"
-        f"<p>{_e(end.said)}</p></div>"
+        f"<p>{_e(end.said)}</p>{paste}</div>"
         f"{link}<span class='sign {end.state}'>{sign}</span></li>"
     )

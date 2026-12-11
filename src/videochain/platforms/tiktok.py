@@ -1,4 +1,5 @@
-"""TikTok, through the Content Posting API (Direct Post, file upload in chunks).
+"""TikTok, through the Content Posting API: Direct Post, or a draft sent to the creator's TikTok inbox. Both upload
+the file in chunks.
 
 Facts and sources: docs/platforms/tiktok.md. Every response carries an `error` object whose `code` is "ok" on
 success; some refusals (spam risk, active-user cap) come back with HTTP 200, so the classifier reads it on every
@@ -53,7 +54,7 @@ from ._http import (
 OAUTH = OAuthSpec(
     authorize_url="https://www.tiktok.com/v2/auth/authorize/",
     token_url="https://open.tiktokapis.com/v2/oauth/token/",  # noqa: S106 (a URL, not a secret)
-    scopes=("video.publish", "video.list"),
+    scopes=("video.publish", "video.upload", "video.list"),
     pkce="hex",
     client_id_param="client_key",
     scope_separator=",",
@@ -62,6 +63,7 @@ OAUTH = OAuthSpec(
 API = "https://open.tiktokapis.com/v2"
 CREATOR_INFO = f"{API}/post/publish/creator_info/query/"
 INIT = f"{API}/post/publish/video/init/"
+INBOX_INIT = f"{API}/post/publish/inbox/video/init/"
 STATUS = f"{API}/post/publish/status/fetch/"
 VIDEO_QUERY = f"{API}/video/query/"
 VIDEO_LIST = f"{API}/video/list/"
@@ -78,6 +80,7 @@ VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 BOOL_OPTIONS = ("disable_comment", "disable_duet", "disable_stitch", "is_aigc")
 COVER_OPTION = "video_cover_timestamp_ms"
 AUDITED_OPTION = "audited_app"  # read here only, never sent
+INBOX_OPTION = "inbox"  # read here only: send a draft to the TikTok app instead of posting
 INTERACTIONS = (("comments", "disable_comment"), ("duets", "disable_duet"), ("stitches", "disable_stitch"))
 CREATOR_SETTINGS = (
     ("comment_disabled", "disable_comment"),
@@ -86,6 +89,7 @@ CREATOR_SETTINGS = (
 )
 PROCESSING = ("PROCESSING_UPLOAD", "PROCESSING_DOWNLOAD", "SEND_TO_USER_INBOX")
 COMPLETE = "PUBLISH_COMPLETE"
+IN_INBOX = "SEND_TO_USER_INBOX"  # the end for a draft: the creator posts it from the app
 
 RATE_LIMIT_WAIT = timedelta(seconds=60)
 DAILY_WAIT = timedelta(hours=24)
@@ -110,7 +114,10 @@ INVALID_CODES = frozenset(
 # What the person can do about a refusal, added to TikTok's own words
 HINTS = {
     "unaudited_client_can_only_post_to_private_accounts": "Until TikTok audits the app, the TikTok account must be "
-    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then try it again.",
+    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then try it again. Or send it as "
+    f"a draft ({INBOX_OPTION}=true): the account can stay public, and you post it from the TikTok app.",
+    "spam_risk_too_many_pending_share": "TikTok holds at most 5 drafts that wait in its app at a time: post or delete "
+    "some there.",
 }
 
 
@@ -167,6 +174,8 @@ class _Status:
     @classmethod
     def parse(cls, data: Mapping[str, Any], request: PublishRequest, publish_id: str) -> _Status:
         status, fail_reason = str(data.get("status", "")), str(data.get("fail_reason", "unknown"))
+        if status == IN_INBOX and inbox(request):
+            return cls(status, fail_reason, publish_id, False)
         if status != COMPLETE:
             return cls(status, fail_reason, None, False)
         ids = data.get("publicaly_available_post_id") or []  # sic: TikTok's spelling
@@ -177,24 +186,30 @@ class _Status:
         return cls(status, fail_reason, publish_id, False)
 
 
-class TikTokPlatform:
-    """Direct Post to TikTok.
+def inbox(request: PublishRequest) -> bool:
+    """Whether this post goes to the creator's TikTok inbox as a draft instead of out."""
+    return request.options.get(INBOX_OPTION) == "true"
 
-    Option keys read from `request.options`: `disable_comment`, `disable_duet`, `disable_stitch`, `is_aigc`
-    and `audited_app` ("true" or "false"), and `video_cover_timestamp_ms` (an integer). The caption is the draft
-    text; TikTok has no separate title. Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`, `username`;
-    the chunks are recomputed from the file's size."""
+
+class TikTokPlatform:
+    """Direct Post to TikTok, or a draft in the creator's TikTok inbox.
+
+    Option keys read from `request.options`: `disable_comment`, `disable_duet`, `disable_stitch`, `is_aigc`,
+    `audited_app` and `inbox` ("true" or "false"), and `video_cover_timestamp_ms` (an integer). The caption is the
+    draft text; TikTok has no separate title. A draft carries the video only: TikTok's inbox takes no caption and
+    no settings, so the creator adds them in the app. Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`,
+    `username`; the chunks are recomputed from the file's size."""
 
     name = "tiktok"
     capabilities = Capabilities(
         visibilities=frozenset(PRIVACY),
         native_schedule=None,
         readback_fields=frozenset({"text", "duration_s"}),
-        options=frozenset({*BOOL_OPTIONS, COVER_OPTION, AUDITED_OPTION}),
+        options=frozenset({*BOOL_OPTIONS, COVER_OPTION, AUDITED_OPTION, INBOX_OPTION}),
         limits=Limits(max_duration_s=600, max_bytes=4 * 1024 * MIB, text_max=CAPTION_MAX),
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
-            "private when posting.",
+            "private when posting. A draft sent to the TikTok app (inbox=true) has neither limit: you post it there.",
             "TikTok cannot schedule through its API: a scheduled post goes out when you publish it again after "
             "its time.",
             "The creator's own settings can cap the duration at 3, 5 or 10 minutes; it is checked before upload.",
@@ -237,15 +252,15 @@ class TikTokPlatform:
         if len(request.draft.text) <= CAPTION_MAX < _utf16_len(request.draft.text):
             out.append(Problem("text", f"the caption is over {CAPTION_MAX} UTF-16 units (emoji count twice)"))
         options = request.options
-        if request.visibility is Visibility.PUBLIC and options.get(AUDITED_OPTION) != "true":
+        if request.visibility is Visibility.PUBLIC and options.get(AUDITED_OPTION) != "true" and not inbox(request):
             out.append(
                 Problem(
                     "visibility",
                     "TikTok lets an app it has not audited post only privately, and a personal app is never audited: "
-                    f"choose private ({AUDITED_OPTION}=true if TikTok did audit your app)",
+                    f"choose private, or send it as a draft you post from the TikTok app ({INBOX_OPTION}=true)",
                 )
             )
-        out.extend(not_yes_no(options, (*BOOL_OPTIONS, AUDITED_OPTION)))
+        out.extend(not_yes_no(options, (*BOOL_OPTIONS, AUDITED_OPTION, INBOX_OPTION)))
         if COVER_OPTION in options and not options[COVER_OPTION].isdigit():
             out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out
@@ -255,6 +270,11 @@ class TikTokPlatform:
         return named(creator.get("creator_nickname"), creator.get("creator_username"))
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
+        if inbox(request):
+            return (
+                "It goes to your TikTok app as a draft, with the video only. Nothing is posted until you finish it "
+                "there: you paste the text and choose who sees it",
+            )
         options = request.options
         off = [what for what, key in INTERACTIONS if options.get(key) == "true"]
         on = [what for what, key in INTERACTIONS if what not in off]
@@ -280,27 +300,32 @@ class TikTokPlatform:
 
     def _init(self, request: PublishRequest, save: Callable[[Checkpoint], None]) -> dict[str, str | int]:
         creator = self._post(CREATOR_INFO, idempotent=True)  # required before every post
+        size = request.file.stat().st_size
+        chunk_size, chunk_count = _chunks(size)
+        source = {
+            "source": "FILE_UPLOAD",
+            "video_size": size,
+            "chunk_size": chunk_size,
+            "total_chunk_count": chunk_count,
+        }
+        max_s = creator.get("max_video_post_duration_sec")
+        if isinstance(max_s, int) and request.media.duration_s > max_s:
+            raise PlatformError(ErrorKind.INVALID, f"this account can post up to {max_s} s")
+        if inbox(request):  # the inbox takes the file alone: privacy and caption are set in the app
+            return self._started(self._post(INBOX_INIT, idempotent=False, json={"source_info": source}), creator, save)
         privacy = PRIVACY[request.visibility]
         offered = creator.get("privacy_level_options") or []
         if privacy not in offered:
             raise PlatformError(
                 ErrorKind.INVALID, f"this account cannot post as {privacy} (TikTok offers: {', '.join(offered)})"
             )
-        max_s = creator.get("max_video_post_duration_sec")
-        if isinstance(max_s, int) and request.media.duration_s > max_s:
-            raise PlatformError(ErrorKind.INVALID, f"this account can post up to {max_s} s")
-        size = request.file.stat().st_size
-        chunk_size, chunk_count = _chunks(size)
-        body = {
-            "post_info": self._post_info(request, privacy, creator),
-            "source_info": {
-                "source": "FILE_UPLOAD",
-                "video_size": size,
-                "chunk_size": chunk_size,
-                "total_chunk_count": chunk_count,
-            },
-        }
-        data = self._post(INIT, idempotent=False, json=body)
+        body = {"post_info": self._post_info(request, privacy, creator), "source_info": source}
+        return self._started(self._post(INIT, idempotent=False, json=body), creator, save)
+
+    @staticmethod
+    def _started(
+        data: Mapping[str, Any], creator: Mapping[str, Any], save: Callable[[Checkpoint], None]
+    ) -> dict[str, str | int]:
         publish_id, upload_url = data.get("publish_id"), data.get("upload_url")
         if not publish_id:
             raise PlatformError(ErrorKind.UNCERTAIN, "TikTok accepted the post but returned no publish_id")

@@ -26,3 +26,4 @@ app banned for everyone. And its owner would be holding everyone's tokens.
 **Cost.** Setup is longer: each person spends some minutes per platform in a developer console. The setup
 guides and the friendly local app on the roadmap exist to make that bearable. Changing this decision needs
 a new record and a full security review.
+What each network asks of a shared app is in [going-public.md](../platforms/going-public.md).

@@ -148,6 +148,9 @@ input[type=text] { font: inherit; min-height: 52px; padding: 10px 14px; border-r
 .ends li:last-child { border-bottom: 1px solid var(--line); }
 .ends .name { flex: 1; min-width: 0; }
 .ends .name p { margin: 0; color: var(--muted); }
+.ends .name p.paste { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--soft);
+  color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+  cursor: text; }
 .ends a.go { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 12px;
   font-size: 15px; text-decoration: none; }
 .sign { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; flex: none;
