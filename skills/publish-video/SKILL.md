@@ -42,8 +42,9 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
 7. **Approve.** When the person says a target is ready, call `approve` for it. Tell them to answer on
    the page that opens in their browser, then come back to the chat. If anything changes after they approve, the
    approval is cancelled and they approve again.
-8. **Publish.** Ask "Publish now?" and wait for a yes. Then call `publish` for each approved target and
-   give the person the link it returns.
+8. **Publish.** The approval is the person's yes. Call `publish` for each approved target and give the person
+   the link it returns. If they want it to go out later, set its time with `edit` before they approve: an
+   approved target with no time also goes out on the next `tick`.
 
 ## When something goes wrong
 
@@ -53,6 +54,8 @@ Use the video-chain tools for every step. Go one step at a time and say what hap
   uncertain, call `resolve`: a page asks the person whether the post is on the network.
 - **Mismatch:** the live post differs from what was approved. Call `accept`: a page asks the person whether
   to keep it.
-- **The person changes their mind before it goes out:** call `cancel`. It cannot be undone. To post that
-  video there later, they add it again.
+- **The person changes their mind before it goes out:** call `cancel`. To post that video there
+  later, `add` it again: it starts over and needs a new approval.
+- **The video file was moved or renamed:** `add` it again from where it is now. The same file keeps its
+  approval.
 - **No page appeared:** nothing was approved. Call `approval_page` to open it again.

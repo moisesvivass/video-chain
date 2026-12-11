@@ -159,6 +159,8 @@ Format: code/subcode, meaning, then class.
 - A `media_publish` timeout or 5xx: the post may have gone live. Before retrying, check container `status_code` (`PUBLISHED`?) or list recent media.
 - Container `ERROR` with an unlisted `status` subcode.
 
+Code 80002 is Instagram's own throttle: a limit, so the target pauses.
+
 Codes 32 and 613 are not listed on the Graph error page (**UNVERIFIED**; treat as limit).
 
 Sources: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes · https://developers.facebook.com/docs/graph-api/guides/error-handling

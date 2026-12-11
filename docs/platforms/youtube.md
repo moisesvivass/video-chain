@@ -105,7 +105,7 @@ Request: `GET https://youtube.googleapis.com/youtube/v3/videos?id=<id>&part=snip
 | `snippet.title`, `snippet.description` | Immediately; echoed in the insert response |
 | `status.privacyStatus`, `status.publishAt` | Immediately |
 | `status.uploadStatus` | Values: `uploaded`, `processed`, `failed`, `rejected`, `deleted` |
-| `processingDetails.processingStatus` | Owner-only. Values: `processing`, `succeeded`, `failed`, `terminated`. Also `processingProgress.{partsTotal,partsProcessed,timeLeftMs}` and `processingFailureReason` (`uploadFailed`, `transcodeFailed`, `streamingFailed`, `other`) |
+| `processingDetails.processingStatus` | Owner-only. Values: `processing`, `succeeded`, `failed`, `terminated` (its details are no longer available: not a failure, so `uploadStatus` is read first). Also `processingProgress.{partsTotal,partsProcessed,timeLeftMs}` and `processingFailureReason` (`uploadFailed`, `transcodeFailed`, `streamingFailed`, `other`) |
 | `contentDetails.duration` | ISO 8601 (`PT#M#S`). When it is filled after upload is UNVERIFIED; presumably after processing |
 | `fileDetails` | Owner-only. Full data once `processingDetails.fileDetailsAvailability = available`; includes `videoStreams[].aspectRatio`, `durationMs` |
 

@@ -338,7 +338,7 @@ music, so treat it as a last resort.
 | `add VIDEO --to a,b` | Adds a finished video and the platforms it goes to. Options: `--at`, `--visibility`, `--mute`, `--notes`, `--option` |
 | `draft POST` | Writes the first drafts for a video |
 | `edit TARGET` | Changes the title, text, tags, visibility or time, and cancels any approval |
-| `cancel TARGET` | Stops a target that has not gone out yet, for good |
+| `cancel TARGET` | Stops a target that has not gone out yet. Add the video again to start it over |
 | `retry TARGET` | Tries a failed target again, unchanged, after you fix what failed; approve it again |
 | `show TARGET` | Shows one target: its draft, its settings and its history |
 | `approve TARGET` | Shows exactly what will be published and asks you to approve it |

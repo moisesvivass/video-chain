@@ -78,8 +78,8 @@ security problem.
    was verified. The run on the three test accounts is still to do.
    Changed Dec 10 2026: the server now has sixteen tools (`setup`, `connect`, `status`, `show`, `videos`,
    `add`, `draft`, `edit`, `approve`, `approval_page`, `publish`, `tick`, `resolve`, `accept`, `retry`,
-   `cancel`). `approve` shows the person the exact post in an approval card in the chat or on an approval
-   page in their browser, and only the person can answer
+   `cancel`). `approve` shows the person the exact post on an approval page in their browser (a card in the
+   chat is opt-in), and only the person can answer
    ([decision 0006](decisions/0006-approval-in-chat-or-browser.md)). `resolve` and `accept` ask the person on
    the same kind of page. Agents in the cloud reach the tools over HTTP mode, with one key per agent.
 6. **Seeing it inside the agent.** A preview of each network's post (title, text, visibility, time) and the
@@ -87,9 +87,8 @@ security problem.
    Apps) today; if none does well enough, the preview is plain text and the approval stays in the
    terminal. Done when: the owner reviews and approves the three targets of one video without reading a
    settings file.
-   Dec 10 2026: the approval no longer needs the terminal. It is an approval card in the chat where the
-   app can show one (MCP elicitation), and otherwise an approval page in the browser with the video
-   preview. A preview inside the chat (MCP Apps) is still open.
+   Dec 10 2026: the approval no longer needs the terminal. It is an approval page in the browser with the
+   video preview; a card in the chat (MCP elicitation) is opt-in, because the app answers it. A preview inside the chat (MCP Apps) is still open.
 7. **The end-to-end test and the demo.** One video, three networks, from the agent, everything verified and
    nothing uploaded twice. It is recorded as a short demo video. Done when: the run passes and the demo
    exists.
