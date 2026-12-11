@@ -53,6 +53,8 @@ jobs:
         run: sha256sum -c video-chain.mcpb.sha256
       - name: Start the unpacked bundle the way a desktop app does and call a tool
         run: uv run python scripts/smoke_extension.py dist/video-chain.mcpb
+      - name: Start it again as on a computer with no uv and no Python
+        run: uv run python scripts/smoke_extension.py dist/video-chain.mcpb --clean
 
   # The person's clicks on the approval page, in the Chrome each runner already has.
   browser:

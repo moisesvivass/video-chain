@@ -38,7 +38,7 @@ You need Claude Desktop, signed in, and an internet connection.
 4. Press **Install** and confirm.
 
 **The first start needs the internet and a few minutes.** Claude Desktop downloads Python and the libraries
-video-chain uses. You do not install Python yourself. If the extension shows an error right after
+video-chain uses. You install nothing else yourself. If the extension shows an error right after
 installing, wait a few minutes, then quit Claude and open it again.
 
 ## 2. Fill in the form

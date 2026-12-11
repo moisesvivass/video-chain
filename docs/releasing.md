@@ -28,9 +28,11 @@ https://github.com/moisesvivass/video-chain/releases/latest/download/video-chain
    uv run pytest -q
    uv run python scripts/build_extension.py
    uv run python scripts/smoke_extension.py dist/video-chain.mcpb
+   uv run python scripts/smoke_extension.py dist/video-chain.mcpb --clean
    ```
-   The build stops if the two versions differ or the manifest's tools do not match the server's. The last
-   command unpacks the bundle, starts it the way Claude Desktop does, and calls its `setup` tool.
+   The build stops if the two versions differ or the manifest's tools do not match the server's. The last two
+   commands unpack the bundle, start it the way Claude Desktop does, and call its `setup` tool. `--clean` does it as
+   on a computer with no uv and no Python.
 5. **Tag the merge commit on `main` and push the tag:**
    ```
    git switch main
