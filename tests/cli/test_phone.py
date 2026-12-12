@@ -178,3 +178,36 @@ def test_localhost_tries_the_phone_page_on_this_computer_without_tailscale(waiti
         assert phone.phone_origin == f"http://localhost:{phone.port}"
     finally:
         phone.close()
+
+
+def test_pair_a_phone_works_from_a_real_form_with_an_empty_body(pages: tuple[PhonePages, list[int]]) -> None:
+    phone, _ = pages
+    headers = {**computer(phone), "Content-Type": "application/x-www-form-urlencoded"}
+    shown = httpx.post(at(phone, "/pair"), headers=headers, content=b"")
+    assert shown.status_code == 200 and "<svg" in shown.text
+
+
+def test_the_phone_host_is_a_bare_name() -> None:
+    from videochain.frontend.phone import phone_host
+
+    assert phone_host(" https://My-PC.tail1234.ts.net/ ") == "my-pc.tail1234.ts.net"
+    for wrong in ("my-pc.ts.net:443", "my pc", "https://x.ts.net/path", ""):
+        with pytest.raises(ValueError, match="this computer's name only"):
+            phone_host(wrong)
+
+
+def test_the_agenda_points_to_the_phone_only_while_its_page_is_served(
+    pages: tuple[PhonePages, list[int]], waiting: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from videochain.frontend.agenda import agenda_text
+
+    phone, _ = pages
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(tmp_path / "none"))
+    with chain_for(load(waiting)) as ctx:
+        assert "paired phone" not in agenda_text(load(waiting), ctx, tmp_path / "none")
+    pair(phone)
+    with chain_for(load(waiting)) as ctx:
+        assert "paired phone" in agenda_text(load(waiting), ctx, tmp_path / "none")
+    phone.close()
+    with chain_for(load(waiting)) as ctx:
+        assert "paired phone" not in agenda_text(load(waiting), ctx, tmp_path / "none")

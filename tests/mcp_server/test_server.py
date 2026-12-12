@@ -745,7 +745,7 @@ def test_the_agenda_reads_well_for_an_agent_and_refuses_a_since_it_cannot_trust(
     said = text(call(home, "agenda"))
     assert "tool it" not in said and "tool with all" not in said  # the tool names fit the sentences
     assert '"Fresh bread from the oven on a cold morning, with…"' in said  # cut at a word
-    naive = call(home, "agenda", since="2026-12-12T16:00:00")
-    assert naive.is_error and "with its offset" in text(naive)
-    future = call(home, "agenda", since="2999-01-01T00:00:00+00:00")
-    assert future.is_error and "later than now" in text(future)
+    a_time = call(home, "agenda", since="2026-12-12T16:00:00+00:00")
+    assert a_time.is_error and "since must be the number" in text(a_time)
+    future = call(home, "agenda", since="999999")
+    assert future.is_error and "past the latest event" in text(future)

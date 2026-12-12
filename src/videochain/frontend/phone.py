@@ -28,6 +28,7 @@ type in the terminal or click the local page (SECURITY.md); the list of paired p
 from __future__ import annotations
 
 import html
+import re
 import secrets
 import threading
 from collections.abc import Callable, Iterator
@@ -62,6 +63,18 @@ COOKIE_LASTS = 365 * 24 * 60 * 60  # seconds: a phone is paired until the person
 TAILSCALE_USER = "Tailscale-User-Login"
 PROXIED = ("Tailscale-User-Login", "Tailscale-User-Name", "X-Forwarded-For", "X-Forwarded-Host", "Forwarded")
 LOCAL_TEST_HOST = "localhost"  # the phone's side on this computer only, for trying it without Tailscale
+SERVING = threading.Event()  # set while this process serves the phone's page, so the agenda can point to it
+_HOST = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
+
+
+def phone_host(given: str) -> str:
+    """The bare name the phone uses, from what the person typed: a copied address loses its `https://` and
+    its slash. Anything else that is not a host name is refused."""
+    host = given.strip().lower().removeprefix("https://").removeprefix("http://").rstrip("/")
+    if not _HOST.match(host):
+        raise ValueError(f"--phone-host wants this computer's name only, like my-pc.tail1234.ts.net, not {given!r}")
+    return host
+
 
 Sent = Callable[[int], None]
 """Start sending an approved target, as the approval page does: the person's yes is the only one needed."""
@@ -109,8 +122,10 @@ class PhonePages:
         self._server.daemon_threads = True
         self.port = int(self._server.server_address[1])
         threading.Thread(target=self._server.serve_forever, name="phone-pages", daemon=True).start()
+        SERVING.set()
 
     def close(self) -> None:
+        SERVING.clear()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
@@ -256,11 +271,11 @@ class _Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if not 0 < length <= MAX_FORM:
+        if not 0 <= length <= MAX_FORM:  # a form with no field (Pair a phone) has an empty body
             self.close_connection = True
             self._page(HTTPStatus.BAD_REQUEST, "That request was not understood.", [])
             return
-        form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        form = parse_qs(self.rfile.read(length).decode("utf-8", "replace")) if length else {}
         side = self._side()
         if side is None:
             return

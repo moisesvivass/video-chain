@@ -33,7 +33,7 @@ your apps on a schedule, with nobody watching. Give yours a routine like this on
 - the posts that wait only for your yes,
 - the ones approved and going out by themselves, and the ones on their way,
 - what only you can settle (an interrupted upload, a post that came out different, a sign-in that ran out),
-- and what ended since the agent last looked. The agent passes back the time the last agenda gave (`since`), so
+- and what ended since the agent last looked. The agent passes back the number the last agenda gave (`since`), so
   it reports each post once.
 
 What stays the same when the agent runs alone:

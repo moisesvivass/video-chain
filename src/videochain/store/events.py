@@ -34,6 +34,11 @@ class EventLog:
         ).fetchone()
         return int(row["n"])
 
+    def last_id(self) -> int:
+        """The number of the latest event, 0 with none. Events are numbered in the order they are written."""
+        row = self.db.conn.execute("SELECT COALESCE(MAX(id), 0) AS n FROM events").fetchone()
+        return int(row["n"])
+
     def for_target(self, target_id: int) -> list[EventRecord]:
         rows = self.db.conn.execute("SELECT * FROM events WHERE target_id = ? ORDER BY id", (target_id,))
         return [EventRecord.of(r) for r in rows]

@@ -104,14 +104,14 @@ def test_since_reports_each_ending_once(tmp_path: Path) -> None:
     post = ctx.posts.add(video(tmp_path / "videos", "a.mp4"), "a" * 64, media(), "", clock.now())
     first = target(ctx, post.id, "youtube", text="One")
     move(ctx, first, Event.APPROVE, Event.START, Event.PUBLISHED, outcome=Outcome(remote_id="1"))
-    looked = clock.now()
+    looked = ctx.events.last_id()
     clock.advance(timedelta(minutes=5))
     second = target(ctx, post.id, "tiktok", text="Two")
     move(ctx, second, Event.APPROVE, Event.START, Event.FAIL, outcome=Outcome(error="too long"))
 
     assert [t.id for t in agenda(ctx, [], never).ended] == [second, first]  # newest first
     assert [t.id for t in agenda(ctx, [], never, since=looked).ended] == [second]
-    assert agenda(ctx, [], never, since=clock.now()).empty
+    assert agenda(ctx, [], never, since=ctx.events.last_id()).empty
 
 
 def test_a_file_that_vanishes_while_looking_is_skipped(tmp_path: Path) -> None:
@@ -136,7 +136,7 @@ def test_a_post_verified_after_it_was_reported_is_not_reported_again(tmp_path: P
     clock.advance(timedelta(minutes=2))
     move(ctx, live, Event.VERIFIED)
 
-    assert agenda(ctx, [], never, since=reported.as_of).ended == ()
+    assert agenda(ctx, [], never, since=reported.cursor).ended == ()
 
 
 def test_a_retried_post_that_ends_again_is_reported_again_and_the_newest_ending_comes_first(tmp_path: Path) -> None:
@@ -148,7 +148,7 @@ def test_a_retried_post_that_ends_again_is_reported_again_and_the_newest_ending_
     clock.advance(timedelta(minutes=1))
     other = target(ctx, post.id, "tiktok", text="Two")
     move(ctx, other, Event.APPROVE, Event.START, Event.PUBLISHED, outcome=Outcome(remote_id="2"))
-    looked = clock.now()
+    looked = ctx.events.last_id()
     clock.advance(timedelta(minutes=1))
     ctx.targets.write_draft(retried, text="Shorter", title="", tags=(), author="agent", now=clock.now())
     move(ctx, retried, Event.APPROVE, Event.START, Event.PUBLISHED, outcome=Outcome(remote_id="1"))
@@ -166,3 +166,24 @@ def test_a_new_export_over_an_added_file_is_new_again(tmp_path: Path) -> None:
     path.write_bytes(b"w" * (SIZE + 10))
 
     assert agenda(ctx, [path], lambda _: "c" * 64).new_videos == (path,)
+
+
+def test_an_ending_written_after_the_look_began_is_kept_for_the_next_one(tmp_path: Path) -> None:
+    """The cursor is the last event read, not a time: an ending written while a look runs is never lost."""
+    clock = FixedClock()
+    ctx = chain(tmp_path, clock)
+    post = ctx.posts.add(video(tmp_path / "videos", "a.mp4"), "a" * 64, media(), "", clock.now())
+    live = target(ctx, post.id, "youtube", text="One")
+    move(ctx, live, Event.APPROVE, Event.START)
+    real_last_id = ctx.events.last_id
+    looked = real_last_id()
+
+    def late_writer() -> int:  # the publish lands right after the look read its cursor
+        move(ctx, live, Event.PUBLISHED, outcome=Outcome(remote_id="1"))
+        return looked
+
+    ctx.events.last_id = late_writer  # type: ignore[method-assign]
+    first = agenda(ctx, [], never)
+    ctx.events.last_id = real_last_id  # type: ignore[method-assign]
+    assert first.ended == () and first.cursor == looked
+    assert [t.id for t in agenda(ctx, [], never, since=first.cursor).ended] == [live]
