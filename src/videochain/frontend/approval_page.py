@@ -439,8 +439,7 @@ class _Handler(BaseHTTPRequestHandler):
             stage = (
                 f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
                 f'tabindex="-1" aria-hidden="true"></video>'
-                f'<video class=film src="{source}" controls playsinline preload="metadata"></video>'
-                f"<p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file_name)}</p></div>"
+                f'<video class=film src="{source}" controls playsinline preload="metadata"></video></div>'
             )
         box = ""
         if question.field:

@@ -232,6 +232,7 @@ label.bare { position: relative; padding: 6px 14px; border-radius: 999px; backgr
 .screen .cell { width: 6.4cqw; height: 3.2cqw; border: .45cqw solid #fff; border-radius: 1cqw; }
 .view { position: relative; flex: 1; min-height: 0; }
 .view .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.view .shot.fill { object-fit: cover; }
 .view .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12cqw;
   color: rgb(255 255 255 / .55); text-align: center; }
 .nav { display: flex; justify-content: space-around; align-items: center; padding: 2.6cqw 4cqw 4.8cqw; }
@@ -273,6 +274,8 @@ label.bare { position: relative; padding: 6px 14px; border-radius: 999px; backgr
   background: rgb(255 255 255 / .14); color: #fff; font-size: 14px; font-weight: 600; }
 .says li.open { background: var(--open); color: var(--open-ink); }
 .says .icon { width: 16px; height: 16px; }
+.says li.on { background: none; padding-left: 0; }
+.says .mark { width: 18px; height: 18px; }
 
 @media (max-width: 820px) {
   main.review { display: block; padding: 0; }

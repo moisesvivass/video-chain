@@ -32,7 +32,6 @@ def screen(digest: str = "abc") -> Screen:
         unsent="",
         notes=("A note",),
         file="clip.mp4",
-        file_name="clip.mp4",
         options="none",
         draft=(),
     )

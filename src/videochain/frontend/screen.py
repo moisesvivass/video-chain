@@ -62,6 +62,7 @@ class Screen:
     handle: str = ""  # the account's name alone, without a note on why it could not be checked
     drafted: bool = False  # sent to the network's app as a draft for the person to post, not posted
     file_name: str = ""
+    vertical: bool = True  # taller than wide: a phone's feed fills its screen with it
     """The video's file name alone, for a page: a page can be shared as a picture, and the folders around the file
     can name the person (C:\\Users\\name\\...)."""
 
@@ -130,7 +131,7 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
         problems=(*signed_out, *ctx.problems(request, ctx.clock.now())),
         handle=handle,
         drafted=drafted,
-        file_name=shown(request.file.name),
+        vertical=request.media.is_vertical,
     )
 
 

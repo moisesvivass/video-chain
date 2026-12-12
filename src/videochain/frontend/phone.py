@@ -9,6 +9,7 @@ says everything else."""
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Sequence
 
@@ -49,9 +50,11 @@ def phone_stage(screens: Sequence[Screen], source: str | None) -> str:
             f'<div class=halo><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
             'tabindex="-1" aria-hidden="true"></video></div>'
         )
-        # Muted and playing on its own, as in the feed; its controls pause it and turn the sound on.
-        shot = f'<video class=shot src="{source}" autoplay muted loop controls playsinline></video>'
-        note = f"<p class=small>Won't play here? Open it from your computer: {esc(screens[0].file_name)}</p>"
+        # Muted and playing on its own, as in the feed; its controls pause it and turn the sound on. A vertical
+        # video fills the screen edge to edge, as the apps show it; a wide one keeps its bands above and below.
+        fit = " fill" if screens[0].vertical else ""
+        shot = f'<video class="shot{fit}" src="{source}" autoplay muted loop controls playsinline></video>'
+        note = ""
     if len(screens) > LOOKS:
         note += f"<p class=small>The phone shows the first {LOOKS}; the list says all {len(screens)}.</p>"
     looks = "".join(_look(i, screen) for i, screen in enumerate(shown))
@@ -80,18 +83,19 @@ def _look(i: int, screen: Screen) -> str:
     """What the network's app lays over the video: its top, the buttons down the side, and the account, the text
     and the sound at the bottom, cut where the app cuts them."""
     look, name = surface(screen)
-    account = esc(screen.name)
-    face = f"<span class=face>{esc(_initial(screen.name))}</span>"
+    said = _in_app(screen.name, look)
+    account = esc(said)
+    face = f"<span class=face>{esc(_initial(said))}</span>"
     byline = f"<span class=byline>{face}<b class=who>{account}</b>"
     words = screen.title or screen.text if look == "shorts" else screen.text
     text = f"<span class=words>{esc(words)}</span>" if words else ""
     removed = _tune("Sound removed") if screen.muted else ""
     if look == "tiktok":
         top = "<b>Draft in your TikTok app</b>" if screen.drafted else "<span>Following</span><b>For You</b>"
-        foot = f"<b class=who>{account}</b>{text}{removed or _tune(f'Original sound - {screen.name}')}"
+        foot = f"<b class=who>{account}</b>{text}{removed or _tune(f'Original sound - {said}')}"
     elif look == "reels":
         top = f"<b>{esc(name)}</b>"
-        tune = removed or _tune(f"{screen.name} · Original audio")
+        tune = removed or _tune(f"{said} · Original audio")
         foot = f"{byline}<span class=follow>Follow</span></span>{text}{tune}"
     elif look == "shorts":
         top = ""
@@ -106,15 +110,29 @@ def _look(i: int, screen: Screen) -> str:
     )
 
 
+_HANDLE = re.compile(r"\(@([^()\s]+)\)$")
+
+
+def _in_app(name: str, look: str) -> str:
+    """The account as the app writes it over a video: its handle alone when there is one ("Bread at home
+    (@breadathome)" is "@breadathome" on Shorts, "breadathome" on TikTok and Reels)."""
+    found = _HANDLE.search(name)
+    if found is None or look == "other":
+        return name
+    return f"@{found[1]}" if look == "shorts" else found[1]
+
+
 def _tune(said: str) -> str:
     return f"<span class=tune>{icon('music')}<span>{esc(said)}</span></span>"
 
 
 def _says(i: int, screen: Screen) -> str:
-    """The main settings, under the phone: who sees it, when it goes out, and the sound if it is removed. Only the
-    picked network's list is shown, and so read out."""
+    """The main settings, under the phone: on which network, who sees it, when it goes out, and the sound if it is
+    removed. Only the picked network's list is shown, and so read out; it names the network, so it is never read as
+    the settings of the place next to it."""
     at = screen.when.partition(". ")[0]
     items = [
+        f"<li class=on>{network_mark(screen.network)}{esc(screen.network)}</li>",
         f"<li{' class=open' if screen.public else ''}>{icon(screen.seen_icon)}{esc(screen.seen_words)}</li>",
         f"<li>{icon('time')}{esc(_sent(at) if screen.drafted else at)}</li>",
         *([f"<li>{icon('muted')}Sound removed</li>"] if screen.muted else []),
