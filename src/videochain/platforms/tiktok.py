@@ -99,6 +99,7 @@ COMPLETE = "PUBLISH_COMPLETE"
 IN_INBOX = "SEND_TO_USER_INBOX"  # the end for a draft: the creator posts it from the app
 
 RATE_LIMIT_WAIT = timedelta(seconds=60)
+REVIEW_FRESH = timedelta(seconds=30)  # one creator_info serves a review's name and account check; never a post
 DAILY_WAIT = timedelta(hours=24)
 DAILY_LIMITS = frozenset({"spam_risk_too_many_posts", "spam_risk_too_many_pending_share", "reached_active_user_cap"})
 AUTH_CODES = frozenset({"access_token_invalid", "scope_not_authorized", "scope_permission_missed"})
@@ -127,9 +128,16 @@ ADVICE = {
     "unaudited_client_can_only_post_to_private_accounts": "Your TikTok account is public, and this app can post "
     f"only to a private one. Make it private ({MAKE_PRIVATE}), then ask in the chat to try again.",
     "spam_risk_too_many_pending_share": "Your TikTok app already holds 5 drafts waiting to be posted, the most TikTok "
-    "allows. Post or delete some there, then ask in the chat to try again.",
-    "scope_not_authorized": "Your TikTok connection is missing the permission for drafts. Ask in the chat to connect "
-    "TikTok again.",
+    "allows. Post or delete some there.",
+    "scope_not_authorized": "Your TikTok connection is missing the permission for drafts. Ask in the chat to set it "
+    "up again.",
+}
+# What an agent can do besides, added to TikTok's own words in the reason (the person sees it only under Details)
+FOR_AGENTS = {
+    "unaudited_client_can_only_post_to_private_accounts": f"Or send it as a draft ({INBOX_OPTION}=true): the account "
+    "can stay public, and the person posts it from the TikTok app.",
+    "scope_not_authorized": "Drafts need the video.upload scope: add it to the TikTok developer app if it is missing, "
+    "then connect TikTok again.",
 }
 
 
@@ -143,7 +151,8 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
     """TikTok's error table, by `error.code`. "ok" (or no code) is a success; on an error status, any other code
     falls back to the HTTP status (internal_error included); on HTTP 200 it is a refusal no row maps."""
     code, reason = _error_code(response), reason_of(response)
-    advice = ADVICE.get(code or "", "")
+    advice, extra = ADVICE.get(code or "", ""), FOR_AGENTS.get(code or "")
+    reason = f"{reason}. {extra}" if extra else reason
     if code == "rate_limit_exceeded":
         return PlatformError(ErrorKind.LIMIT, reason, retry_after(response, now) or now + RATE_LIMIT_WAIT)
     if code in DAILY_LIMITS:
@@ -240,6 +249,7 @@ class TikTokPlatform:
     ) -> None:
         self.tokens, self.account_id, self.now = tokens, account_id, now
         self.api = Api(http, classify, now, sleep)
+        self._reviewed: tuple[datetime, dict[str, Any]] | None = None
 
     def _post(self, url: str, *, idempotent: bool, account_id: str | None = None, **kwargs: Any) -> dict[str, Any]:
         """A JSON call with the bearer token; returns `data`."""
@@ -277,8 +287,16 @@ class TikTokPlatform:
             out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out
 
+    def _creator_for_review(self) -> dict[str, Any]:
+        """creator_info for what the person is shown, asked once for the name and the account check together
+        (TikTok rate-limits it). A post always asks afresh, as TikTok requires."""
+        now = self.now()
+        if self._reviewed is None or now - self._reviewed[0] > REVIEW_FRESH:
+            self._reviewed = (now, self._post(CREATOR_INFO, idempotent=True, retry=False))
+        return self._reviewed[1]
+
     def account_name(self) -> str:
-        creator = self._post(CREATOR_INFO, idempotent=True, retry=False)
+        creator = self._creator_for_review()
         return named(creator.get("creator_nickname"), creator.get("creator_username"))
 
     def account_problems(self, request: PublishRequest) -> list[Problem]:
@@ -290,7 +308,7 @@ class TikTokPlatform:
         if inbox(request) or request.options.get(AUDITED_OPTION) == "true":
             return []
         try:
-            offered = self._post(CREATOR_INFO, idempotent=True, retry=False).get("privacy_level_options") or []
+            offered = self._creator_for_review().get("privacy_level_options") or []
         except PlatformError:
             return []
         if PUBLIC_ONLY not in offered or FOLLOWERS in offered:

@@ -718,8 +718,13 @@ def _page_once_ended(url: str) -> str:
         (ErrorKind.INVALID, "Make it private, then ask in the chat to try again.", "Not posted. Make it private"),
         (ErrorKind.INVALID, "", "turned it down. Ask in the chat what to change."),
         (ErrorKind.AUTH, "", "signed you out. Ask in the chat to connect"),
-        (ErrorKind.LIMIT, "", "asked us to wait. It tries again "),
-        (ErrorKind.LIMIT, "Post or delete some drafts there.", "Not posted yet. Post or delete some drafts there."),
+        (ErrorKind.LIMIT, "", "could not take it just now. It tries again by itself "),
+        (ErrorKind.TRANSIENT, "", "could not take it just now. It tries again by itself "),
+        (
+            ErrorKind.LIMIT,
+            "Post or delete some drafts there.",
+            "Not posted yet. Post or delete some drafts there. It tries",
+        ),
     ],
 )
 def test_a_refusal_reads_as_one_plain_next_step_with_the_network_words_folded_away(
@@ -757,3 +762,16 @@ def test_an_account_the_network_will_refuse_is_caught_before_the_page_opens(
     refused = call(home, "approve", targets=[1])
     assert refused.is_error and "the account is public: send it as a draft (inbox=true)" in text(refused)
     assert not opened
+
+
+def test_a_post_back_to_its_draft_is_not_said_to_be_turned_down(home: Path, clip: Path) -> None:
+    """Its approval ran out before it went out: nothing reached the network."""
+    from videochain.domain.states import State
+    from videochain.mcp.server import post_progress
+
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    settings = load(home)
+    with chain_for(settings) as ctx:
+        record = replace(ctx.targets.get(1), state=State.DRAFTED, last_error="too old: approve it again")
+        now = post_progress(ctx, record, settings)
+    assert now.state == "trouble" and "needs your approval again" in now.said and "turned it down" not in now.said

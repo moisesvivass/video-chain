@@ -397,7 +397,8 @@ def test_the_private_account_refusal_says_what_to_do_in_plain_words() -> None:
     web address."""
     error = tiktok.classify(err(403, "unaudited_client_can_only_post_to_private_accounts"), NOW)
     assert error is not None and error.kind is ErrorKind.INVALID
-    assert "unaudited_client_can_only_post_to_private_accounts" in error.reason
+    assert "unaudited_client_can_only_post_to_private_accounts" in error.reason and "inbox=true" in error.reason
+    assert "inbox" not in error.advice  # the agent offers the draft; the person is told one thing
     assert "Settings and privacy > Privacy > Private account" in error.advice and "try again" in error.advice
 
 
@@ -440,6 +441,17 @@ def test_a_public_account_is_caught_before_approval(
         assert problem.field == "account" and "inbox=true" in problem.message and "Private account" in problem.message
     if options.get("inbox") or options.get("audited_app"):
         assert fake.requests == []  # nothing to ask TikTok
+
+
+def test_the_name_and_the_account_check_ask_tiktok_once(
+    platform: TikTokPlatform, fake: FakeTikTok, tmp_path: Path
+) -> None:
+    """creator_info is rate-limited: a review asks it once. A post still asks afresh."""
+    platform.account_name()
+    platform.account_problems(tt_request(tmp_path))
+    assert fake.paths() == [CREATOR]
+    platform.publish(tt_request(tmp_path), None, lambda _: None)
+    assert fake.paths().count(CREATOR) == 2
 
 
 def test_an_account_check_that_fails_claims_nothing(platform: TikTokPlatform, fake: FakeTikTok, tmp_path: Path) -> None:

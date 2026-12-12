@@ -66,7 +66,7 @@ class Progress:
 
 DECIDING = "deciding"  # the outcome while a yes is being given: a second press waits for it
 AGAIN = "Go back to the chat and ask to see it again."
-CHANGED = "Something about it no longer fits the network's rules. Ask in the chat to fix it and show it again."
+CHANGED = "It cannot go out as it is now. Ask in the chat to fix it and show it again."
 DECLINE = "decline"  # the choice every question has: change nothing
 
 
@@ -292,11 +292,12 @@ class ApprovalPages:
                 said = self._decide(post.target, post.screen.digest)
                 ended[post.target] = Progress("working" if self._progress else "done", f"{said[:1].upper()}{said[1:]}")
                 approved += 1
-            except HasProblems as err:  # the post changed since the page opened: its rules are for the chat
+            except HasProblems as err:  # it broke a rule since the page opened (its time passed, say): the rule's
+                # own words are for the chat
                 ended[post.target] = Progress("trouble", f"Not posted. {CHANGED}", details=_sentence(err))
             except Exception as err:  # a refusal from the chain, shown to the person in plain words
                 ended[post.target] = Progress("trouble", f"Not posted. {_sentence(err)}")
-        refused = "; ".join(f"{p.screen.network}: {ended[p.target].said}" for p in pending.posts)
+        refused = "; ".join(f"{p.screen.network}: {_told(ended[p.target])}" for p in pending.posts)
         pending.ended = ended
         pending.outcome = "approve" if approved else f"refused: {refused}"
         pending.expires = self._clock() + EXPIRES_AFTER
@@ -512,6 +513,11 @@ class _Handler(BaseHTTPRequestHandler):
 
 def _e(value: object) -> str:
     return html.escape(str(value))
+
+
+def _told(end: Progress) -> str:
+    """One network's ending, for the agent that waits on the page: the plain sentence and the words behind it."""
+    return f"{end.said} ({end.details})" if end.details else end.said
 
 
 def _sentence(err: Exception) -> str:

@@ -75,4 +75,5 @@ def _step(ctx: Context, target: TargetRecord, step: Callable[[Context, int], Tar
         return Line(target.id, target.state, None if now is target.state else now, str(err))
     except Exception as exc:  # only the type: the message may hold request data
         return Line(target.id, target.state, ctx.targets.get(target.id).state, f"unexpected {type(exc).__name__}")
-    return Line(target.id, target.state, after.state, after.last_error or "")
+    note = " ".join(filter(None, (after.last_error, after.last_advice and f"For the person: {after.last_advice}")))
+    return Line(target.id, target.state, after.state, note)

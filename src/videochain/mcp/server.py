@@ -301,15 +301,16 @@ def _trouble(target: TargetRecord, network: str, settings: Settings) -> Progress
             said = "The upload was cut off, so we are not sure it got there. Ask in the chat to check."
         case State.CANCELLED:
             said = "It was cancelled, so nothing was posted."
-        case State.PAUSED if advice:
-            said = f"Not posted yet. {advice}"
         case State.PAUSED if target.paused_until is None:  # only a sign-in that is over waits for the person
-            said = f"Not posted yet: {network} signed you out. Ask in the chat to connect {network} again."
-        case State.PAUSED if target.paused_until is not None:
+            said = f"Not posted yet. {advice or f'{network} signed you out. Ask in the chat to connect it again.'}"
+        case State.PAUSED if target.paused_until is not None:  # a limit, or a network that was down a moment
             later = spoken_time(target.paused_until, settings.timezone)
-            said = f"Not posted yet: {network} asked us to wait. It tries again {later}, while this computer is on."
-        case _:
+            why = advice or f"{network} could not take it just now."
+            said = f"Not posted yet. {why} It tries again by itself {later}, while this computer is on."
+        case State.FAILED:
             said = f"Not posted. {advice or f'{network} turned it down. Ask in the chat what to change.'}"
+        case _:  # back to a draft: its approval ran out, or it changed after the yes
+            said = "Not posted: it needs your approval again. Ask in the chat to show it again."
     return Progress("trouble", said, details=details)
 
 

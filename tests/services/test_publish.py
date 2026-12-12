@@ -219,3 +219,17 @@ def test_tick_shows_where_an_expired_approval_went(
     clock.advance(APPROVAL_LIFETIME)
     (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
     assert (line.before, line.after) == (State.APPROVED, State.DRAFTED) and "approve it again" in line.note
+
+
+def test_the_advice_is_kept_beside_the_reason_and_tick_passes_it_on(
+    ctx: Context, fake: FakePlatform, video: Path, tmp_path: Path
+) -> None:
+    target_id = approved_target(ctx, video, publish_at=ctx.clock.now() + timedelta(hours=1))
+    publish(ctx, target_id)  # queued for its time
+    fake.faults["mid_upload"] = PlatformError(ErrorKind.INVALID, "HTTP 403: code", advice="Make it private.")
+    assert isinstance(ctx.clock, FixedClock)
+    ctx.clock.advance(timedelta(hours=1))
+    (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
+    after = ctx.targets.get(target_id)
+    assert (after.state, after.last_error, after.last_advice) == (State.FAILED, "HTTP 403: code", "Make it private.")
+    assert line.note == "HTTP 403: code For the person: Make it private."

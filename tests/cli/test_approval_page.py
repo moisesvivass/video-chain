@@ -185,7 +185,7 @@ def test_a_rule_broken_since_the_page_opened_is_said_plainly(tmp_path: Path) -> 
     try:
         url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
         shown, folded = post(pages, url, decision="approve", digest="abc").text.split("<details>", 1)
-        assert "Not posted. Something about it no longer fits" in shown and "SELF_ONLY" not in shown
+        assert "Not posted. It cannot go out as it is now" in shown and "SELF_ONLY" not in shown
         assert "Visibility: brand_content_toggle cannot be SELF_ONLY." in folded
     finally:
         pages.close()
