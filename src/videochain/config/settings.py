@@ -16,6 +16,7 @@ import platformdirs
 import tzlocal
 
 from ..domain.credentials import secret_kind
+from ..domain.paths import shown_path
 
 KNOWN_PLATFORMS = ("local", "youtube", "tiktok", "instagram", "facebook", "pinterest")
 WRITERS = ("manual", "claude")
@@ -156,7 +157,7 @@ def write_template(home: Path, timezone: str) -> Path:
     one could not be loaded again."""
     path = home / CONFIG_NAME
     if path.exists():
-        raise ConfigError(f"{path} already exists: edit it instead")
+        raise ConfigError(f"{shown_path(path)} already exists: edit it instead")
     if zone(timezone) is None:
         raise _unknown_timezone(timezone)
     home.mkdir(parents=True, exist_ok=True)
@@ -174,7 +175,8 @@ def check_home(home: Path) -> None:
     repo = next((p for p in (where, *where.parents) if (p / ".git").exists()), None)
     if repo and not _ignores_everything(home):
         raise ConfigError(
-            f"the settings folder {home} is inside the git repository {repo} and git would track it: move it "
+            f"the settings folder {shown_path(home)} is inside the git repository {shown_path(repo)} and git would "
+            "track it: move it "
             f"outside, or put a .gitignore containing * in it, so your database and settings can never be committed"
         )
 
@@ -203,7 +205,7 @@ def check_no_secrets(path: Path, text: str) -> None:
     if found := secret_lines(text):
         where = ", ".join(f"line {n} ({kind})" for n, kind in found)
         raise ConfigError(
-            f"{path} holds what looks like a secret: {where}. Delete it from the file. Secrets belong only "
+            f"{shown_path(path)} holds what looks like a secret: {where}. Delete it from the file. Secrets belong only "
             "in your keyring: `videochain connect <platform> --new-secret` asks for it there. If it was ever "
             "shared or committed, revoke it in the platform's developer console and make a new one."
         )
@@ -213,7 +215,7 @@ def load(home: Path) -> Settings:
     check_home(home)
     path = home / CONFIG_NAME
     if not path.exists():
-        raise ConfigError(f"no settings at {path}: run `videochain init`")
+        raise ConfigError(f"no settings at {shown_path(path)}: run `videochain init`")
     return from_text(home, path, path.read_text(encoding="utf-8"))
 
 
@@ -224,7 +226,7 @@ def from_text(home: Path, path: Path, text: str) -> Settings:
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"{path} is not valid TOML: {exc}") from None
+        raise ConfigError(f"{shown_path(path)} is not valid TOML: {exc}") from None
     return parse(home, data)
 
 
@@ -244,7 +246,7 @@ def set_value(home: Path, table: tuple[str, ...], key: str, value: str) -> bool:
     try:
         before = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"{path} is not valid TOML: {exc}") from None
+        raise ConfigError(f"{shown_path(path)} is not valid TOML: {exc}") from None
     if not _WRITABLE.match(value):
         raise ConfigError(f"{value!r} cannot go in the settings file as is: change `{key}` there by hand")
     wanted = copy.deepcopy(before)
@@ -276,7 +278,7 @@ def set_value(home: Path, table: tuple[str, ...], key: str, value: str) -> bool:
     except tomllib.TOMLDecodeError:
         after = None
     if after != wanted:
-        raise ConfigError(f"could not change `{key}` in {path} safely: change it there by hand")
+        raise ConfigError(f"could not change `{key}` in {shown_path(path)} safely: change it there by hand")
     from_text(home, path, changed)
     path.write_text(changed, encoding="utf-8")
     return True

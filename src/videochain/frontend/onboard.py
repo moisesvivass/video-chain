@@ -28,6 +28,7 @@ from ..config.settings import (
     zone,
 )
 from ..domain.errors import PlatformError
+from ..domain.paths import shown_path
 from ..platforms.registry import KITS
 from ..services.context import Refused
 from .doctor import checks
@@ -172,7 +173,8 @@ def connect_network(home: Path, network: str, env: Mapping[str, str] = os.enviro
     moved = platform is not None and platform.account != account
     if moved and not set_value(home, ("platforms", network), "account", account):
         raise ConfigError(
-            f'you are signed in to another account: set `account = "{account}"` for {network} in {settings.file}'
+            f'you are signed in to another account: set `account = "{account}"` for {network} '
+            f"in {shown_path(settings.file)}"
         )
     updated = platform is not None and platform.client_id != client_id and _keep_client_id(home, network, client_id)
     after = " It is turned on in your settings." if turned_on else ""
@@ -211,7 +213,7 @@ def enable_platform(settings: Settings, network: str, client_id: str, account: s
     text = settings.file.read_text(encoding="utf-8")
     if network in tomllib.loads(text).get("platforms", {}):
         raise ConfigError(
-            f"you are signed in, but [platforms.{network}] in {settings.file} is turned off: "
+            f"you are signed in, but [platforms.{network}] in {shown_path(settings.file)} is turned off: "
             "set `enabled = true` there to publish to it"
         )
     for value in (client_id, account):

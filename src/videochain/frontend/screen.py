@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
 from ..domain.models import Problem, PublishRequest, Sound, Visibility
+from ..domain.paths import shown_path
 from ..services.context import Context
 from ..store.records import TargetRecord
 from .show import draft_lines, options_line, shown
@@ -105,7 +106,7 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
         declares=platform.declares(request),
         unsent=f"{' and '.join(unsent)} ({network} takes only what is shown)" if unsent else "",
         notes=caps.notes,
-        file=shown(str(request.file)),
+        file=shown(shown_path(request.file)),
         options=options_line(request.options),
         draft=tuple(draft_lines(draft, 10, caps.sends)),
         problems=(*signed_out, *ctx.problems(request, ctx.clock.now())),

@@ -11,6 +11,8 @@ import av
 from av.container import InputContainer
 from av.video.stream import VideoStream
 
+from ..domain.paths import shown_path
+
 VIDEO_SUFFIXES = frozenset({".mp4", ".mov", ".m4v", ".webm"})
 # Only real video containers. Without this, a playlist renamed to .mp4 would make ffmpeg open what it lists.
 _CONTAINERS = {"format_whitelist": "mov,mp4,m4v,matroska,webm"}
@@ -27,7 +29,7 @@ def video_path(path: Path) -> Path:
         allowed = ", ".join(sorted(VIDEO_SUFFIXES))
         raise MediaError(f"{path.name}: not a supported video file ({allowed})")
     if not resolved.is_file():
-        raise MediaError(f"{path}: no such file")
+        raise MediaError(f"{shown_path(path)}: no such file")
     return resolved
 
 

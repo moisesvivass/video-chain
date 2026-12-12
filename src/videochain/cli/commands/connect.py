@@ -8,6 +8,7 @@ import getpass
 from ...auth.secrets import open_store
 from ...config.settings import Settings
 from ...domain.credentials import paste_problem, secret_kind
+from ...domain.paths import shown_path
 from ...frontend.show import InputError
 from ...frontend.wiring import CLAUDE_KEY, sign_in
 from ...platforms.registry import KITS
@@ -29,7 +30,7 @@ def connect_cmd(args: argparse.Namespace) -> int:
         raise InputError(f"unknown platform {args.name!r}: one of {', '.join(KITS)}")
     platform = settings.platforms.get(args.name)
     if platform is None or not platform.client_id:
-        raise InputError(f"enable [platforms.{args.name}] with its client_id in {settings.file} first")
+        raise InputError(f"enable [platforms.{args.name}] with its client_id in {shown_path(settings.file)} first")
     app = KITS[args.name].app
     found = sign_in(
         settings,
@@ -45,7 +46,7 @@ def connect_cmd(args: argparse.Namespace) -> int:
         print(f"Connected {c.platform} account {c.account_id} {c.label}".rstrip())
     configured = {(name, p.account) for name, p in settings.platforms.items()}
     if any((c.platform, c.account_id) not in configured for c in found):
-        print(f"\nPut the account ids you will publish to under `account` in {settings.file}.")
+        print(f"\nPut the account ids you will publish to under `account` in {shown_path(settings.file)}.")
     print("Check with `videochain doctor`.")
     return 0
 

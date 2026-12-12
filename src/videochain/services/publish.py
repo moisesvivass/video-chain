@@ -12,6 +12,7 @@ from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
 from ..domain.gate import Allow, Expired, Refuse, Wait, approval_expires, decide
 from ..domain.models import Checkpoint, Found, Processing, Published, PublishRequest
+from ..domain.paths import shown_path
 from ..domain.states import Event, State
 from ..media.probe import file_changed
 from ..store.records import TargetRecord
@@ -57,8 +58,8 @@ def publish(ctx: Context, target_id: int) -> TargetRecord:
         raise HasProblems(problems)
     if file_changed(request.file, request.file_sha256):
         raise Refused(
-            f"{request.file} is not there any more, or changed since it was approved: add the video again from "
-            "where it is now"
+            f"{shown_path(request.file)} is not there any more, or changed since it was approved: add the video "
+            "again from where it is now"
         )
 
     ctx.targets.apply(target_id, Event.START, now, digest=digest)
@@ -98,7 +99,9 @@ def resume(ctx: Context, target_id: int) -> TargetRecord:
         return _uncertain(ctx, target_id, "the target changed while an upload was open")
     sending = target.state is not State.PROCESSING  # while processing, every byte was already sent
     if sending and file_changed(request.file, request.file_sha256):
-        return _uncertain(ctx, target_id, f"{request.file} changed or cannot be read while its upload was open")
+        return _uncertain(
+            ctx, target_id, f"{shown_path(request.file)} changed or cannot be read while its upload was open"
+        )
     after = _run(ctx, ctx.outgoing(request), checkpoint=intent.checkpoint or None)
     if after.state is State.PROCESSING and now - _sent_at(ctx, target_id) > PROCESSING_LIMIT:
         hours = PROCESSING_LIMIT // timedelta(hours=1)
