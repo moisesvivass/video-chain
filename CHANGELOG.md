@@ -7,6 +7,11 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Added
 
+- **See the post as each app shows it.** The approval page now shows your video inside a phone, the way it will
+  look on TikTok, Instagram Reels and YouTube Shorts: your account name, the text cut where the app cuts it, the
+  sound line, and who can see it and when, right under the phone. Switch between the networks with the buttons
+  above it. Point at the phone to hide the app's buttons and use the video's own controls. Still no script on the page.
+
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode

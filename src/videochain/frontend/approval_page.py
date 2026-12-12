@@ -16,7 +16,8 @@ What the page guards against:
   approval of one is refused if it changed since.
 - Replays: each page decides once. After a yes it only shows how the posts are doing; an unanswered page expires.
 - A click meant for something else: the page opens by itself, so it takes no yes in its first second.
-- Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
+- Framing, scripts and referrers: no JavaScript (the phone's switch between networks is radio buttons and
+  style, outside the form), a strict Content-Security-Policy, no framing, and no
   referrer to any other site.
 """
 
@@ -37,6 +38,7 @@ from typing import Literal
 from urllib.parse import parse_qs
 
 from .page_look import document, icon, network_mark
+from .phone import phone_stage, seen_icon, seen_words
 from .screen import Screen
 
 EXPIRES_AFTER = 60 * 60  # seconds an unanswered page stays valid: people come back to it later
@@ -430,8 +432,10 @@ class _Handler(BaseHTTPRequestHandler):
         if pending.shown_at is None:
             pending.shown_at = self.owner._clock()
         stage = ""
-        if pending.video.is_file():
-            source = f"/approve/{_e(code)}/video"
+        source = f"/approve/{_e(code)}/video" if pending.video.is_file() else None
+        if question.approval:  # the post as it will look on each network, in a phone
+            stage = phone_stage([post.screen for post in posts], source, posts[0].screen.file)
+        elif source is not None:
             stage = (
                 f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
                 f'tabindex="-1" aria-hidden="true"></video>'
@@ -523,9 +527,9 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     """One network: where the post goes and who sees it, then the post as it will read, then its other settings.
     Only what differs from a plain post is named. A question about a post already approved needs only enough to
     recognise it. `choose` gives it a switch, to leave it out."""
-    seen = "everyone" if screen.public else "link" if "link" in screen.who else "lock"
+    seen = seen_icon(screen)
     keep = ""  # what a scheduled post needs from the person until then
-    facts = [f"<li{' class=open' if screen.public else ''}>{icon(seen)}{_e(_seen(screen))}</li>"]
+    facts = [f"<li{' class=open' if screen.public else ''}>{icon(seen)}{_e(seen_words(screen))}</li>"]
     if approval:
         at, _, keep = screen.when.partition(". ")
         facts.append(f"<li>{icon('time')}{_e(at)}</li>")
@@ -550,10 +554,6 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
         f"<div class=rest><ul class=facts>{''.join(facts)}</ul>{f'<p class=keep>{_e(keep)}.</p>' if keep else ''}"
         f"<div class=post>{title}{text}{tags}</div>{f'<ul class=also>{also}</ul>' if also else ''}</div></section>"
     )
-
-
-def _seen(screen: Screen) -> str:
-    return screen.who if "(" in screen.who else f"{screen.who} can see it"
 
 
 def _end(screen: Screen, end: Progress) -> str:

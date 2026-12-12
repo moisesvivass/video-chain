@@ -30,6 +30,10 @@ NETWORK_MARKS = {
         f'<path d="{_NOTE}" stroke="#fe2c55" transform="translate(.7 .5)"/><path d="{_NOTE}" stroke="#fff"/></g>'
     ),
 }
+_THUMB = (
+    "M7.5 10.5v9h-3v-9zM7.5 10.5l3.6-6.3a1.8 1.8 0 0 1 3.3 1.3l-.9 3.7h4.8a1.9 1.9 0 0 1 1.9 2.2l-1.2 6.5"
+    "a1.9 1.9 0 0 1-1.9 1.6H7.5"
+)
 _LINES = {
     "everyone": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.4 5 12.6 0 18M12 3c-5 5.4-5 12.6 0 18"/>',
     "link": '<path d="M9.5 14.5l5-5M8 11l-2.2 2.2a3.5 3.5 0 0 0 5 5L13 16M16 13l2.2-2.2a3.5 3.5 0 0 0-5-5L11 8"/>',
@@ -39,6 +43,22 @@ _LINES = {
     "done": '<path d="M5 12.6l4.6 4.6L19.4 7"/>',
     "trouble": '<path d="M12 6.5v7M12 17.4v.1"/>',
     "skipped": '<path d="M6.5 12h11"/>',
+    # What a network's app shows around a video, for the phone on the approval page: plain shapes, not its art.
+    "heart": '<path d="M12 19.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 6.8a4.3 4.3 0 0 1 7.5 2.7c0 5.4-7.5 10-7.5 10z"/>',
+    "comment": '<path d="M4.5 11.5a7.5 6.5 0 1 1 3.4 5.4l-3.4 1.6 1.2-3.3a6.3 6.3 0 0 1-1.2-3.7z"/>',
+    "share": '<path d="M13.5 5.5l6.5 6-6.5 6V14c-4.5 0-7.5 1.2-9.5 4.5.6-5.5 3.8-9 9.5-9.5z"/>',
+    "bookmark": '<path d="M7 4.5h10v15l-5-3.6-5 3.6z"/>',
+    "send": '<path d="M20.5 3.5L3.5 10.2l6.9 3 3 6.9zM10.4 13.2l10.1-9.7"/>',
+    "more": '<path d="M6 12h.1M12 12h.1M18 12h.1" stroke-width="3"/>',
+    "like": f'<path d="{_THUMB}"/>',
+    "dislike": f'<path d="{_THUMB}" transform="rotate(180 12 12)"/>',
+    "remix": '<path d="M4 8h12l-3-3M20 16H8l3 3"/>',
+    "music": '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+    "home": '<path d="M4 11l8-6.5 8 6.5v8.5h-5.5v-5h-5v5H4z"/>',
+    "search": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3l4.7 4.7"/>',
+    "plus": '<path d="M12 6v12M6 12h12"/>',
+    "inbox": '<rect x="4" y="6" width="16" height="12" rx="2.5"/><path d="M4.5 7.5l7.5 5.5 7.5-5.5"/>',
+    "person": '<circle cx="12" cy="8.2" r="3.8"/><path d="M4.5 20c.8-3.8 3.7-5.6 7.5-5.6s6.7 1.8 7.5 5.6"/>',
 }
 
 
@@ -62,6 +82,16 @@ def document(nonce: str, title: str, body: str, *, refresh: str = "") -> str:
         f'<style nonce="{nonce}">{_STYLE}</style></head>\n<body>{body}</body></html>\n'
     )
 
+
+LOOKS = 8
+"""How many networks the phone on the approval page can switch between: the style has rules for each, so the page
+needs no script and no style of its own."""
+_PICKED = "".join(
+    f".stage > #look-{i}:checked ~ .switch [for=look-{i}] {{ background: #fff; color: #0c0d10; }}\n"
+    f".stage > #look-{i}:focus-visible ~ .switch [for=look-{i}] {{ outline: 3px solid #2f6bff; }}\n"
+    f".stage > #look-{i}:checked ~ .phone .ui-{i}, .stage > #look-{i}:checked ~ .says-{i} {{ display: flex; }}\n"
+    for i in range(LOOKS)
+)
 
 _STYLE = re.sub(
     r"\s*\n\s*",
@@ -162,6 +192,67 @@ input[type=text], input[type=password] { font: inherit; min-height: 52px; paddin
   animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 
+.stage.phones { gap: 14px; padding: 28px 24px; }
+.pick { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.switch { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px;
+  border-radius: 999px; background: rgb(255 255 255 / .14); }
+.switch label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 8px;
+  border-radius: 999px; color: #fff; font-size: 15px; font-weight: 650; cursor: pointer; }
+.switch label:hover { background: rgb(255 255 255 / .12); }
+.switch .mark { width: 24px; height: 24px; }
+.phone { position: relative; flex: none; height: min(calc(100vh - 210px), 760px); aspect-ratio: 9 / 19;
+  max-width: 100%; padding: 9px; border-radius: 46px; background: #000; container-type: inline-size;
+  box-shadow: inset 0 0 0 1.5px #3a3c42, 0 28px 80px rgb(0 0 0 / .55); }
+.screen { position: relative; display: flex; flex-direction: column; height: 100%; border-radius: 38px;
+  overflow: hidden; background: #000; color: #fff; font-size: 3.7cqw;
+  line-height: 1.35; }
+.screen .bar { display: flex; justify-content: space-between; align-items: center; padding: 3.4cqw 8cqw 1.6cqw;
+  font-size: 3.6cqw; font-weight: 650; }
+.screen .cell { width: 6.4cqw; height: 3.2cqw; border: .45cqw solid #fff; border-radius: 1cqw; }
+.view { position: relative; flex: 1; min-height: 0; }
+.view .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.view .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12cqw;
+  color: rgb(255 255 255 / .55); text-align: center; }
+.nav { display: flex; justify-content: space-around; align-items: center; padding: 2.6cqw 4cqw 4.8cqw; }
+.nav .icon { width: 6.6cqw; height: 6.6cqw; stroke-width: 2; }
+.nav .add { display: grid; place-items: center; width: 11cqw; height: 7.4cqw; border-radius: 2.2cqw;
+  background: #fff; color: #000; }
+.ui { display: none; position: absolute; inset: 0; pointer-events: none; transition: opacity .2s;
+  text-shadow: 0 1px 3px rgb(0 0 0 / .5); }
+.ui::before { content: ""; position: absolute; inset: 55% 0 0;
+  background: linear-gradient(transparent, rgb(0 0 0 / .6)); }
+.phone:hover .ui, .phone:focus-within .ui { opacity: 0; }
+.ui .top { position: absolute; top: 3cqw; left: 0; right: 0; display: flex; justify-content: center; gap: 5cqw;
+  padding: 0 5cqw; font-size: 4.3cqw; font-weight: 650; }
+.ui .top span { opacity: .65; }
+.ui.reels .top, .ui.other .top { justify-content: flex-start; font-size: 5.6cqw; }
+.ui .rail { position: absolute; right: 2.6cqw; bottom: 9cqw; display: flex; flex-direction: column;
+  align-items: center; gap: 4.6cqw; }
+.ui .rail .icon { width: 8.6cqw; height: 8.6cqw; stroke-width: 1.9; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
+.ui .face { display: grid; place-items: center; flex: none; width: 10cqw; height: 10cqw; border-radius: 50%;
+  background: #4a4e58; border: .5cqw solid #fff; font-size: 4.4cqw; font-weight: 700; text-shadow: none; }
+.ui .byline .face { width: 7.6cqw; height: 7.6cqw; border: 0; font-size: 3.4cqw; }
+.ui .foot { position: absolute; left: 4cqw; right: 17cqw; bottom: 4.6cqw; display: flex; flex-direction: column;
+  gap: 1.6cqw; }
+.ui .byline { display: flex; align-items: center; gap: 2.2cqw; min-width: 0; }
+.ui .who { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
+.ui .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  white-space: pre-line; }
+.ui.reels .words { -webkit-line-clamp: 1; }
+.ui .tune { display: flex; align-items: center; gap: 1.6cqw; overflow: hidden; white-space: nowrap;
+  font-size: 3.3cqw; }
+.ui .tune span { overflow: hidden; text-overflow: ellipsis; }
+.ui .tune .icon { width: 3.8cqw; height: 3.8cqw; }
+.ui .follow { flex: none; padding: .8cqw 2.6cqw; border: .3cqw solid rgb(255 255 255 / .85); border-radius: 2cqw;
+  font-size: 3.3cqw; font-weight: 650; }
+.ui.shorts .follow { border: 0; border-radius: 999px; background: #fff; color: #0f0f0f; text-shadow: none; }
+.says { position: relative; display: none; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0;
+  list-style: none; }
+.says li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 9px; border-radius: 9px;
+  background: rgb(255 255 255 / .14); color: #fff; font-size: 14px; font-weight: 600; }
+.says li.open { background: var(--open); color: var(--open-ink); }
+.says .icon { width: 16px; height: 16px; }
+
 @media (max-width: 820px) {
   main.review { display: block; }
   .stage { position: relative; height: 46vh; min-height: 280px; padding: 20px; gap: 10px; }
@@ -170,8 +261,11 @@ input[type=text], input[type=password] { font: inherit; min-height: 52px; paddin
   .side { position: relative; margin-top: -22px; padding: 28px 20px 0; border-radius: 22px 22px 0 0;
     background: var(--paper); }
   h1 { font-size: 31px; }
+  .stage.phones { height: auto; min-height: 0; padding: 20px 16px 44px; }
+  .phone { height: min(72vh, 640px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; }
   .sign.working { animation-duration: 4s; } }
-""",
+"""
+    + _PICKED,
 )
