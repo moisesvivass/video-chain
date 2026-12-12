@@ -398,7 +398,7 @@ def test_the_private_account_refusal_says_what_to_do_in_plain_words() -> None:
     error = tiktok.classify(err(403, "unaudited_client_can_only_post_to_private_accounts"), NOW)
     assert error is not None and error.kind is ErrorKind.INVALID
     assert "unaudited_client_can_only_post_to_private_accounts" in error.reason
-    assert "Settings and privacy > Privacy > Private account" in error.advice and "draft" in error.advice
+    assert "Settings and privacy > Privacy > Private account" in error.advice and "try again" in error.advice
 
 
 def test_advice_quotes_no_code_and_no_address() -> None:

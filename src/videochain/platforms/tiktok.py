@@ -124,9 +124,8 @@ FOLLOWERS = "FOLLOWER_OF_CREATOR"  # offered only to a private account
 
 # What the person can do about a refusal, in plain words: TikTok's own stay in the reason, for an agent
 ADVICE = {
-    "unaudited_client_can_only_post_to_private_accounts": "Your TikTok account is public, and TikTok lets this app "
-    f"post only to a private account. Make it private ({MAKE_PRIVATE}) and ask in the chat to try again, or ask to "
-    "send it to your TikTok app as a draft instead.",
+    "unaudited_client_can_only_post_to_private_accounts": "Your TikTok account is public, and this app can post "
+    f"only to a private one. Make it private ({MAKE_PRIVATE}), then ask in the chat to try again.",
     "spam_risk_too_many_pending_share": "Your TikTok app already holds 5 drafts waiting to be posted, the most TikTok "
     "allows. Post or delete some there, then ask in the chat to try again.",
     "scope_not_authorized": "Your TikTok connection is missing the permission for drafts. Ask in the chat to connect "
