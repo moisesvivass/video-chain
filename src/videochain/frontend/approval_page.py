@@ -509,6 +509,20 @@ def _e(value: object) -> str:
     return html.escape(str(value))
 
 
+_LINK = re.compile(r" \((https://[^\s()]+)\)")
+
+
+def _linked(said: str) -> str:
+    """A declaration, escaped, with each web address the network wrote in brackets (its terms, say) made a link
+    on the words before it, so the person can read what they agree to."""
+    out, at = [], 0
+    for found in _LINK.finditer(said):
+        out.append(_e(said[at : found.start()]))
+        out.append(f' (<a href="{_e(found[1])}" target="_blank" rel="noopener noreferrer">read it</a>)')
+        at = found.end()
+    return "".join(out) + _e(said[at:])
+
+
 def _sentence(err: Exception) -> str:
     """A refusal, written for the terminal in lower case with no full stop, as a sentence."""
     said = str(err).rstrip(".")
@@ -533,7 +547,7 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     title = f"<p class=title>{_e(screen.title)}</p>" if screen.title else ""
     text = f"<p class=text>{_e(screen.text)}</p>" if screen.text else "<p class=text>(no text)</p>"
     tags = f"<p class=small>Tags: {_e(', '.join(screen.tags))}</p>" if screen.tags else ""
-    also = "".join(f"<li>{_e(said)}</li>" for said in screen.declares) if approval else ""
+    also = "".join(f"<li>{_linked(said)}</li>" for said in screen.declares) if approval else ""
     digest = f'name="digest" value="{_e(screen.digest)}"'
     name = f"{network_mark(screen.network)}<span class=name>"
     network = f"<strong class=network>{_e(screen.network)}</strong>"
