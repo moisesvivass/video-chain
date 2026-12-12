@@ -15,7 +15,7 @@ import pytest
 from videochain.auth.agent_keys import AgentKeys
 from videochain.mcp import server as server_module
 from videochain.mcp.server import main, serve_online
-from videochain.mcp.tunnel import PROVIDERS, Process, Tunnel, TunnelError, pick
+from videochain.mcp.tunnel import _JOBS, PROVIDERS, Process, Tunnel, TunnelError, _start, pick
 
 
 def fake(*lines: str, stay: bool = True) -> Any:
@@ -299,3 +299,31 @@ def test_closing_it_ourselves_is_not_reported_as_a_death() -> None:
         pass
     time.sleep(0.3)
     assert ended == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="sessions are POSIX")
+def test_the_persons_ctrl_c_reaches_video_chain_not_the_tunnel() -> None:
+    import os
+
+    process = _start([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        pid = process.pid  # type: ignore[attr-defined]
+        assert os.getsid(pid) != os.getsid(0)  # its own session: the terminal's Ctrl+C does not reach it
+    finally:
+        process.kill()
+        process.wait()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects are Windows")
+def test_on_windows_the_tunnel_cannot_outlive_video_chain() -> None:
+    import ctypes
+
+    process = _start([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        inside = ctypes.c_int()
+        handle = int(process._handle)  # type: ignore[attr-defined]
+        assert ctypes.windll.kernel32.IsProcessInJob(handle, _JOBS[-1], ctypes.byref(inside))  # type: ignore[attr-defined,unused-ignore]
+        assert inside.value
+    finally:
+        process.kill()
+        process.wait()
