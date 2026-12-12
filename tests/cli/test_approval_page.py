@@ -372,12 +372,14 @@ def test_a_click_that_lands_as_the_page_opens_posts_nothing(
 def test_a_web_address_in_a_declaration_becomes_a_link_and_nothing_else_does(
     pages: ApprovalPages, tmp_path: Path
 ) -> None:
-    """TikTok's consent line names its terms: the person can open them. Only https addresses in brackets turn
-    into links; anything else stays text."""
+    """TikTok's consent line names its terms: the person can open them. Only a network's terms page in brackets
+    turns into a link; anything else stays text."""
     said = (
         "By posting, you agree to TikTok's Music Usage Confirmation (https://www.tiktok.com/legal/x/en)",
         'Odd (http://plain.example) and <a href="https://evil.example">x</a> (javascript:alert(1))',
+        "It goes on the board x (https://phish.example/login)",  # an option an agent set: never a link
     )
     page = httpx.get(pages.open([Post(3, replace(screen(), declares=said))], tmp_path / "none.mp4")).text
     assert '(<a href="https://www.tiktok.com/legal/x/en" target="_blank" rel="noopener noreferrer">read it</a>)' in page
     assert page.count("<a href=") == 1 and "(http://plain.example)" in page and "&lt;a href=" in page
+    assert "(https://phish.example/login)" in page

@@ -510,13 +510,18 @@ def _e(value: object) -> str:
 
 
 _LINK = re.compile(r" \((https://[^\s()]+)\)")
+# Only the networks' own terms pages become links: a declaration can repeat an option an agent set (a board id,
+# say), and a link on this page must never lead anywhere an agent chose.
+TERMS_PAGES = ("https://www.tiktok.com/legal/",)
 
 
 def _linked(said: str) -> str:
-    """A declaration, escaped, with each web address the network wrote in brackets (its terms, say) made a link
-    on the words before it, so the person can read what they agree to."""
+    """A declaration, escaped, with each of a network's terms pages it names in brackets made a link, so the person
+    can read what they agree to. Any other address stays text."""
     out, at = [], 0
     for found in _LINK.finditer(said):
+        if not found[1].startswith(TERMS_PAGES):
+            continue
         out.append(_e(said[at : found.start()]))
         out.append(f' (<a href="{_e(found[1])}" target="_blank" rel="noopener noreferrer">read it</a>)')
         at = found.end()
