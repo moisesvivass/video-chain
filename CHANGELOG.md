@@ -14,6 +14,10 @@ What changed in each version, for the people who use video-chain. The format fol
   tied to the agent's site. Revoking it ends the sign-in at once.
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
+- **See your posts inside the chat (prototype).** In a chat app that shows MCP Apps (Claude on the web and the
+  desktop app, ChatGPT, VS Code, Goose), `show` draws a card with the video's post on each network, and `status`
+  draws a dashboard of every post. Other apps get the same text as before. The card does not approve: its button
+  only tells the agent you are ready, and you still approve on the approval page or card.
 
 ## [0.3.0] - 2026-12-11
 
