@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from videochain.domain.models import Label
 from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages, Post, Progress, Question
 from videochain.frontend.screen import Screen
 
@@ -383,3 +384,11 @@ def test_a_web_address_in_a_declaration_becomes_a_link_and_nothing_else_does(
     assert '(<a href="https://www.tiktok.com/legal/x/en" target="_blank" rel="noopener noreferrer">read it</a>)' in page
     assert page.count("<a href=") == 1 and "(http://plain.example)" in page and "&lt;a href=" in page
     assert "(https://phish.example/login)" in page
+
+
+def test_a_label_printed_on_the_post_stands_out(pages: ApprovalPages, tmp_path: Path) -> None:
+    said = (Label("Promotes your own business: TikTok labels it 'Promotional content'"), "Comments are on")
+    page = httpx.get(pages.open([Post(3, replace(screen(), declares=said))], tmp_path / "none.mp4")).text
+    assert (
+        "<li><span class=shown>Promotes your own business" in page and "<li><span>Comments are on</span></li>" in page
+    )

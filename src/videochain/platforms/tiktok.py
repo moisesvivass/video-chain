@@ -23,6 +23,7 @@ from ..domain.models import (
     Capabilities,
     Checkpoint,
     Found,
+    Label,
     Limits,
     NotFound,
     Problem,
@@ -210,12 +211,12 @@ def _commercial(options: Mapping[str, str]) -> tuple[str, str]:
     music = f"Music Usage Confirmation ({MUSIC_USAGE})"
     if branded:  # with both on, TikTok shows the paid partnership label alone
         return (
-            "A paid partnership: TikTok labels it 'Paid partnership'",
+            Label("A paid partnership: TikTok labels it 'Paid partnership'"),
             f"By posting, you agree to TikTok's Branded Content Policy ({BRANDED_POLICY}) and {music}",
         )
     agree = f"By posting, you agree to TikTok's {music}"
     if own:
-        return "Promotes your own business: TikTok labels it 'Promotional content'", agree
+        return Label("Promotes your own business: TikTok labels it 'Promotional content'"), agree
     return "No commercial content label ('Promotional content' or 'Paid partnership')", agree
 
 

@@ -116,6 +116,8 @@ label.head { cursor: pointer; }
 .post .text { white-space: pre-wrap; max-width: 62ch; }
 .post .small { margin: -2px 0 12px; }
 .also { color: var(--muted); font-size: 14px; margin: 0; padding: 0; list-style: none; }
+.also .shown { padding: 2px 8px; border-radius: 8px; background: var(--open); color: var(--open-ink); font-weight: 600;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
 input[type=checkbox] { appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0;
   border-radius: 16px; background: var(--muted); cursor: pointer; transition: background .18s; }

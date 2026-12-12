@@ -15,6 +15,7 @@ from videochain.domain.models import (
     Checkpoint,
     Draft,
     Found,
+    Label,
     NotFound,
     Processing,
     Published,
@@ -517,3 +518,12 @@ def test_a_draft_names_the_commercial_labels_the_app_must_be_given(platform: Tik
     said = platform.declares(tt_request(tmp_path, options=options))
     assert said[-1] == "Set these in the TikTok app yourself: the paid partnership label"
     assert not any("By posting" in line for line in said)
+
+
+def test_a_label_tiktok_prints_on_the_post_is_marked_as_one(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """The review makes it stand out: everyone who sees the post sees it."""
+    said = platform.declares(tt_request(tmp_path, options={"brand_organic_toggle": "true", "is_aigc": "true"}))
+    labels = [line for line in said if isinstance(line, Label)]
+    assert labels == ["Has the AI-made label", "Promotes your own business: TikTok labels it 'Promotional content'"]
+    plain = platform.declares(tt_request(tmp_path))
+    assert not any(isinstance(line, Label) for line in plain)  # "No ... label" is no label
