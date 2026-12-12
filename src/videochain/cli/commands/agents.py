@@ -17,6 +17,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     actions.add_parser("list", help="the agents that have a key")
     revoke = actions.add_parser("revoke", help="take an agent's key away")
     revoke.add_argument("name")
+    trust = actions.add_parser(
+        "trust", help="let the agent's app show you the approval card in its chat, instead of the page"
+    )
+    trust.add_argument("name")
+    trust.add_argument("--off", action="store_true", help="go back to the page on this computer")
     p.set_defaults(func=agents_cmd)
 
 
@@ -33,7 +38,16 @@ def agents_cmd(args: argparse.Namespace) -> int:
             if not listed:
                 print("No agent keys yet. Make one with `videochain agents add NAME`.")
             for entry in listed:
-                print(f"{entry.name}  (made {entry.created})")
+                card = ", approves with a card in its chat" if entry.cards else ""
+                print(f"{entry.name}  (made {entry.created}{card})")
+        elif args.action == "trust":
+            keys.trust(args.name.strip(), not args.off)
+            if args.off:
+                print(f"{args.name}'s approvals open the page on this computer again.")
+            else:
+                print(f"{args.name}'s app may now show you the approval card in its chat. Its app shows the card")
+                print("and you answer it: give this only to an agent whose app never answers cards by itself.")
+                print(f"Undo it any time with `videochain agents trust {args.name} --off`.")
         else:
             keys.revoke(args.name)
             print(f"The key for {args.name} no longer works.")

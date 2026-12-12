@@ -2,22 +2,27 @@
 Meta Muse, Grok, Manus, Poke, Lindy and others) or on another computer.
 
 It listens on 127.0.0.1 only. A cloud agent reaches it through a tunnel the person runs (see
-docs/agents/http-mode.md), and every request must carry one of the person's agent keys as a bearer token.
+docs/agents/http-mode.md), and every request must carry one of the person's agent keys as a bearer token, or
+a token from signing the agent in (`sign_in`), which needs that same key once, on video-chain's allow page.
 
 What guards it:
 - An agent key on every request, checked in constant time against stored hashes; one key per agent, each
   revocable alone. A missing or wrong key gets 401 and nothing else.
 - Host checking against DNS rebinding: only 127.0.0.1, localhost and the public name the person gives.
-- A rate limit per key, so a looping agent cannot hammer the networks' APIs or the person's quota.
-- An audit line per request (time, agent, method, path, status), with no bodies, keys or content.
-- Approval stays with the person: the agent's `approve` call opens the approval page on this computer, never
-  a card, because the holder of a key could answer its own card. No key can approve.
+- A rate limit per key, so a looping agent cannot hammer the networks' APIs or the person's quota; and per
+  address for the sign-in pages and for requests without a key, so a stranger cannot crowd out the agents.
+- An audit line per request (time, agent, method, path, status, MCP protocol version), with no bodies, keys or
+  content.
+- Approval stays with the person: the agent's `approve` call opens the approval page on this computer. Only
+  an agent the person trusts with cards (`videochain agents trust NAME`) gets the card instead, shown by its
+  app in their chat: the holder of a key could answer its own card, so that trust is the person's to give.
 - A key reaches only the videos folder, and cannot start a sign-in (`remote` in `server.build`).
 """
 
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, MutableMapping
@@ -26,9 +31,15 @@ from pathlib import Path
 from typing import Any
 
 from ..auth.agent_keys import AgentKeys
+from .caller import AGENT
+from .sign_in import ALLOW_PATH, AgentSignIn
 
 DEFAULT_PORT = 8790
 PER_MINUTE = 120
+SIGN_IN_PER_MINUTE = 30  # the sign-in pages are open to anyone who has the address
+ALL_SENDERS = 10  # a cap on everyone together: the sender's address comes from a header a sender can fake
+SIGN_IN = "(sign-in)"  # the name these requests are counted and logged under
+OPEN_PATHS = ("/.well-known/", "/authorize", "/token", "/register", "/revoke", ALLOW_PATH)
 AUDIT_FILE = "agent-audit.log"
 
 Scope = MutableMapping[str, Any]
@@ -48,9 +59,15 @@ class Gate:
         audit: Path,
         per_minute: int = PER_MINUTE,
         clock: Callable[[], float] = time.monotonic,
+        sign_in: AgentSignIn | None = None,
+        sign_in_app: App | None = None,
+        resource_metadata: str = "",
     ) -> None:
         self.app = app
         self.keys = keys
+        self.sign_in = sign_in
+        self.sign_in_app = sign_in_app
+        self.resource_metadata = resource_metadata
         self.audit = audit
         self.per_minute = per_minute
         self.clock = clock
@@ -61,19 +78,43 @@ class Gate:
             await self.app(scope, receive, send)  # lifespan events pass through
             return
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        # Through the tunnel every request comes from 127.0.0.1: Cloudflare names the real sender
+        sender = headers.get("cf-connecting-ip") or (scope.get("client") or ("?",))[0]
+        path = str(scope.get("path", ""))
+        if self.sign_in_app is not None and path.startswith(OPEN_PATHS):
+            bucket = f"{path == '/token'} {sender}"  # an agent's hourly refresh is never crowded out by pages
+            if not self._allowed(f"{path == '/token'} (everyone)", SIGN_IN_PER_MINUTE * ALL_SENDERS):
+                await _answer(send, 429, "too many sign-in requests: wait a minute", {"retry-after": "60"})
+                return
+            await self._pass(self.sign_in_app, SIGN_IN, SIGN_IN_PER_MINUTE, scope, receive, send, bucket)
+            return
         auth = headers.get("authorization", "")
         key = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
-        name = self.keys.who(key) if key else None
+        name = (self.keys.who(key) or (self.sign_in.agent_of(key) if self.sign_in else None)) if key else None
         if name is None:
+            limit = self.per_minute
+            if not (self._allowed(f"(no key) {sender}", limit) and self._allowed("(no key)", limit * ALL_SENDERS)):
+                await _answer(send, 429, "too many requests without a key: wait a minute", {"retry-after": "60"})
+                return  # not logged: a flood of these would only fill the log
+            challenge = 'Bearer realm="video-chain", error="invalid_token"'
+            if self.resource_metadata:
+                challenge += f', resource_metadata="{self.resource_metadata}"'
             await _answer(
                 send,
                 401,
                 "an agent key is needed: make one with `videochain agents add NAME`",
-                {"www-authenticate": 'Bearer realm="video-chain", error="invalid_token"'},
+                {"www-authenticate": challenge},
             )
             self._log("-", scope, 401)
             return
-        if not self._allowed(name):
+        await self._pass(self.app, name, self.per_minute, scope, receive, send)
+
+    async def _pass(
+        self, app: App, name: str, limit: int, scope: Scope, receive: Receive, send: Send, bucket: str = ""
+    ) -> None:
+        """Hand the request on under `name`, within the rate limit of `bucket` (the name's own unless given),
+        and log how it ended."""
+        if not self._allowed(bucket or name, limit):
             await _answer(send, 429, "too many requests from this agent: wait a minute", {"retry-after": "60"})
             self._log(name, scope, 429)
             return
@@ -85,24 +126,31 @@ class Gate:
                 status = int(message["status"])
             await send(message)
 
+        known = AGENT.set(name)  # the tools read it: an approval card only for an agent the person trusts
         try:
-            await self.app(scope, receive, watched)
+            await app(scope, receive, watched)
         finally:
+            AGENT.reset(known)
             self._log(name, scope, status)
 
-    def _allowed(self, name: str) -> bool:
+    def _allowed(self, name: str, limit: int) -> bool:
         now = self.clock()
+        if len(self.recent) > 1000:  # forget senders that went quiet, so many addresses cannot fill memory
+            self.recent = {k: w for k, w in self.recent.items() if w and w[-1] > now - 60}
         window = self.recent.setdefault(name, deque())
         while window and window[0] <= now - 60:
             window.popleft()
-        if len(window) >= self.per_minute:
+        if len(window) >= limit:
             return False
         window.append(now)
         return True
 
     def _log(self, name: str, scope: Scope, status: int) -> None:
         when = datetime.now(UTC).isoformat(timespec="seconds")
-        line = f"{when} agent={name!r} {scope.get('method', '?')} {scope.get('path', '?')} {status}\n"
+        headers = dict(scope.get("headers", []))
+        version = re.sub(r"[^0-9-]", "", headers.get(b"mcp-protocol-version", b"").decode("latin-1"))[:10]
+        said = f" protocol={version}" if version else ""  # which MCP revision the agent's app speaks
+        line = f"{when} agent={name!r} {scope.get('method', '?')} {scope.get('path', '?')} {status}{said}\n"
         self.audit.parent.mkdir(parents=True, exist_ok=True)
         with self.audit.open("a", encoding="utf-8") as file:
             file.write(line)
@@ -130,12 +178,47 @@ def http_app(home: Path, port: int, public_host: str | None) -> Gate:
 
     from .server import build
 
+    hosts = allowed_hosts(port, public_host)
     mcp_app = build(home, remote=True).streamable_http_app(
         stateless_http=True,
         json_response=True,
-        transport_security=TransportSecuritySettings(allowed_hosts=allowed_hosts(port, public_host)),
+        transport_security=TransportSecuritySettings(allowed_hosts=hosts),
     )
-    return Gate(mcp_app, AgentKeys(home), home / AUDIT_FILE)
+    issuer = f"https://{hosts[-1]}" if public_host else f"http://127.0.0.1:{port}"
+    sign_in = AgentSignIn(home, issuer)
+    return Gate(
+        mcp_app,
+        AgentKeys(home),
+        home / AUDIT_FILE,
+        sign_in=sign_in,
+        sign_in_app=_sign_in_app(sign_in, issuer, hosts),
+        resource_metadata=f"{issuer}/.well-known/oauth-protected-resource/mcp",
+    )
+
+
+def _sign_in_app(sign_in: AgentSignIn, issuer: str, hosts: list[str]) -> App:
+    """The OAuth routes MCP clients expect (metadata, registration, authorize, token, revoke) and the allow
+    page, answering only on the same host names as the MCP app."""
+    from mcp.server.auth.routes import create_auth_routes, create_protected_resource_routes
+    from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
+    from pydantic import AnyHttpUrl
+    from starlette.applications import Starlette
+    from starlette.middleware import Middleware
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    from starlette.routing import Route
+
+    url = AnyHttpUrl(issuer)
+    routes = create_auth_routes(
+        sign_in,
+        url,
+        client_registration_options=ClientRegistrationOptions(enabled=True),
+        revocation_options=RevocationOptions(enabled=True),
+    )
+    for resource in (f"{issuer}/mcp", issuer):  # some agents ask without the /mcp path
+        routes += create_protected_resource_routes(AnyHttpUrl(resource), [url], resource_name="video-chain")
+    routes.append(Route(ALLOW_PATH, sign_in.allow, methods=["GET", "POST"]))
+    names = [h.rsplit(":", 1)[0] if h.startswith(("127.", "localhost")) else h for h in hosts]
+    return Starlette(routes=routes, middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=names)])
 
 
 def serve(home: Path, port: int, public_host: str | None) -> None:

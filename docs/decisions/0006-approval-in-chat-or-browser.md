@@ -41,6 +41,11 @@ and published. Local apps can also be set to accept cards with nobody there. So 
 everywhere. A person who trusts their app can start the server with `--approval-cards`; over HTTP a card is
 never offered. `resolve` and `accept` are tools since 0.2.0, and ask on the same kind of page.
 
+**Changed in Dec 2026: an agent the person trusts gets the card.** Agents now work where the person is, in Claude
+Duet's chat or on a phone, so a page on the computer misses them. `videochain agents trust NAME` lets that one
+agent's app show the card. It is the person's call, made for each agent, and a new key starts without it.
+Other agents keep the page.
+
 **Changed in 0.3: approving on the page posts it.** Before, the person approved and then went back to the chat to
 ask for the post, which added a second yes that decided nothing. The page's button now starts the upload (or
 leaves the post waiting for its time). The answer is still bound to the digest of what was shown. A card or a

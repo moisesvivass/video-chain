@@ -14,6 +14,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 KEYS_FILE = "agent-keys.json"
 PREFIX = "vck_"  # so a leaked key is recognisable, and secret scanners can find it
@@ -28,6 +29,7 @@ class AgentKeyError(ValueError):
 class AgentKey:
     name: str
     created: str
+    cards: bool = False  # the person trusts this agent's app to show them the approval card
 
 
 def _hash(key: str) -> str:
@@ -38,13 +40,13 @@ class AgentKeys:
     def __init__(self, home: Path) -> None:
         self.file = home / KEYS_FILE
 
-    def _read(self) -> dict[str, dict[str, str]]:
+    def _read(self) -> dict[str, dict[str, Any]]:
         if not self.file.exists():
             return {}
         data = json.loads(self.file.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
 
-    def _write(self, data: dict[str, dict[str, str]]) -> None:
+    def _write(self, data: dict[str, dict[str, Any]]) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         temp = self.file.with_suffix(".tmp")
         temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -73,7 +75,30 @@ class AgentKeys:
         self._write(data)
 
     def list(self) -> list[AgentKey]:
-        return [AgentKey(name, entry.get("created", "")) for name, entry in sorted(self._read().items())]
+        return [
+            AgentKey(name, str(entry.get("created", "")), entry.get("cards") is True)
+            for name, entry in sorted(self._read().items())
+        ]
+
+    def trust(self, name: str, cards: bool) -> None:
+        """Let this agent's app show the person the approval card in its chat, or stop it. A new key for the
+        agent starts without it."""
+        data = self._read()
+        if name not in data:
+            raise AgentKeyError(f"no key named {name!r}")
+        data[name]["cards"] = cards
+        self._write(data)
+
+    def trusts_cards(self, name: str) -> bool:
+        return self._read().get(name, {}).get("cards") is True
+
+    def fingerprint(self, name: str) -> str | None:
+        """The stored hash of the agent's current key: a sign-in made with an older key no longer matches it."""
+        return self._read().get(name, {}).get("sha256")
+
+    @staticmethod
+    def hash_of(key: str) -> str:
+        return _hash(key)
 
     def who(self, key: str) -> str | None:
         """The name of the agent this key belongs to, or None. Compared in constant time."""

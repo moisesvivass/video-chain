@@ -29,6 +29,7 @@ from mcp_types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .. import __version__
+from ..auth.agent_keys import AgentKeys
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.gate import approval_expires
 from ..domain.states import State
@@ -48,7 +49,7 @@ from ..frontend.found import find_post
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
-from ..frontend.screen import NETWORKS, is_draft, review_screen, spoken_time
+from ..frontend.screen import NETWORKS, Screen, is_draft, review_screen, spoken_time
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -57,6 +58,7 @@ from ..services.publish import resolve as resolve_service
 from ..services.verify import accept as accept_service
 from ..store.records import TargetRecord
 from .background import Jobs
+from .caller import AGENT
 
 INSTRUCTIONS = """\
 video-chain posts one finished video to the person's own YouTube, Instagram and TikTok. The person says what they
@@ -91,7 +93,8 @@ what it means for them and the one thing to do next."""
 REMOTE_NOTE = """
 You are reaching the person's computer over the network, so two steps differ. You cannot see their files:
 call `videos` and pass `add` a file name from it, never a path. And you cannot `connect` a network: the
-person does that on their own computer. Pages open in the browser of that computer, not where you run."""
+person does that on their own computer. The approval comes as a card in your chat if the person trusted you
+with cards; otherwise pages open in the browser of that computer, not where you run."""
 
 TOOLS = frozenset(
     {
@@ -146,9 +149,31 @@ class Review:
         None for what a card cannot ask: about several networks at once, or with more text than it may hold."""
         if len(self.posts) > 1:
             return None
-        screen = self.posts[0].screen
-        text = "\n".join([f"Approve exactly this? (approval {screen.digest[:12]})", *screen.lines])
+        text = "\n".join(card_lines(self.posts[0].screen))
         return text if len(text) <= CARD_LIMIT else None
+
+
+def card_lines(screen: Screen) -> list[str]:
+    """What goes out, in short sentences that still read well when a phone shows the card as one paragraph.
+    The video by its name when it is in the videos folder, by its whole path anywhere else (two files can share a
+    name), and the network's general notes left to the page: the card is for deciding."""
+    file = Path(screen.file)  # the video is on this computer, so its own path rules apply
+    video = file.name if file.parent == videos_folder() else screen.file
+    said = [
+        f"Publish to {screen.network}: {screen.account}",
+        f"Video: {video}",
+        f"Seen by: {screen.who}",
+        f"When: {screen.when}",
+        f"Sound: {screen.sound}",
+        *(f"Setting: {setting}" for setting in screen.declares),
+        *([f"Options: {screen.options}"] if screen.options != "none" else []),
+        *([f"Not sent: {screen.unsent}"] if screen.unsent else []),
+        *([f"Title: {screen.title}"] if screen.title else []),
+        *([f"Tags: {' '.join('#' + tag for tag in screen.tags)}"] if screen.tags else []),
+    ]
+    ended = [line if line.endswith((".", "!", "?", ")")) else line + "." for line in said]
+    text = [f"Text: {screen.text}"] if screen.text else []  # last and as written: it is what gets posted
+    return [f"Approve exactly this? (approval {screen.digest[:12]})", *ended, *text]
 
 
 def as_tool(name: str, arg: str = "") -> str:
@@ -293,9 +318,17 @@ def keep_sending(home: Path, stop: Event) -> None:
 def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer:
     """The server. `cards` lets a chat app that can show an approval card answer there; off, every approval
     goes to the browser page. `remote` is for agents that come in over HTTP: what such a caller says about
-    itself proves nothing, so it never gets a card, it can only add videos from the videos folder, and
-    signing in to a network stays with the person."""
-    cards = cards and not remote
+    itself proves nothing, so it gets a card only if the person trusts that agent with cards (`videochain
+    agents trust NAME`), it can only add videos from the videos folder, and signing in to a network stays with
+    the person."""
+    trusted = AgentKeys(home)
+
+    def cards_on() -> bool:
+        if not remote:
+            return cards
+        agent = AGENT.get()
+        return agent is not None and trusted.trusts_cards(agent)
+
     instructions = INSTRUCTIONS + REMOTE_NOTE if remote else INSTRUCTIONS
     server = MCPServer("video-chain", instructions=instructions, version=__version__)
 
@@ -377,7 +410,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     ) -> Elicit[Approval] | InBrowser:
         """The browser page, or the approval card when the person turned cards on, the chat app can show one
         and the review fits it. If the target changes before they answer, the card changes and asks again."""
-        if cards and not in_browser and shown.card is not None and shows_cards(call):
+        if cards_on() and not in_browser and shown.card is not None and shows_cards(call):
             return Elicit(shown.card, Approval)
         return InBrowser()
 

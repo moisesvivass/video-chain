@@ -66,7 +66,9 @@ click.
 the chat app to show a card (MCP form elicitation) instead of opening the page. Know what that rests on: the
 card is answered by the app, not by you directly, and an app or a hook can be set to accept it with nobody
 there. Turn it on only in an app you trust to wait for you. Only an accepted card with the box ticked
-approves, and only the exact post on it. Agents that connect over the network never get a card.
+approves, and only the exact post on it. An agent that connects over the network gets a card only if you
+trust it with one (`videochain agents trust NAME`). Its app then shows you the card in its chat, wherever you
+are. Give that only to an agent whose app never answers cards by itself.
 
 All three rest on the person being the one who answers. A chat app built to answer cards on its own, or a
 program that controls your browser or your terminal, could approve without you. Use video-chain with chat
@@ -81,8 +83,9 @@ carry an agent key that you make with `videochain agents add NAME`: one key per 
 with `videochain agents revoke NAME`, and stored only as a SHA-256 fingerprint. Treat a key like a password:
 anyone who holds it can list your posts and the videos in your videos folder, add one of those videos, write
 and change drafts, cancel a post that has not gone out, open approval pages on your computer, and publish what
-you have approved. It cannot approve, sign in to a network, or reach a file outside the videos folder. (In
-0.2.0 a key could approve by answering its own card: use 0.2.1 or later.) Each key is rate limited, and every
+you have approved. It cannot approve unless you trusted that agent with cards, and it cannot sign in to a
+network or reach a file outside the videos folder. (In 0.2.0 any key could approve by answering its own card:
+use 0.2.1 or later.) Each key is rate limited, and every
 request is written to `agent-audit.log` without keys or content.
 
 A cloud agent can reach it only if you open a tunnel from the internet to that port yourself. That is your

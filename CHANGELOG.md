@@ -9,6 +9,11 @@ What changed in each version, for the people who use video-chain. The format fol
 
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
+- **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode
+  with OAuth. A video-chain page opens, you type the key you made for that agent, and you press Allow. The key is
+  tied to the agent's site. Revoking it ends the sign-in at once.
+- **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
+  card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
 
 ## [0.3.0] - 2026-12-11
 
