@@ -32,6 +32,7 @@ from videochain.services.approve import approve
 from videochain.store.lock import runner_lock
 
 TOOLS = {
+    "agenda",
     "setup",
     "connect",
     "status",
@@ -91,7 +92,7 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     tools = session(build(home), lambda client: client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS  # no approve, resolve or accept
     read_only = {t.name for t in tools if t.annotations and t.annotations.read_only_hint}
-    assert read_only == {"status", "show", "videos"}
+    assert read_only == {"agenda", "status", "show", "videos"}
     assert "approve" in {t.name for t in tools}  # it asks the person; it never approves by itself
     (publish,) = [t for t in tools if t.name == "publish"]
     assert publish.annotations is not None and publish.annotations.open_world_hint
@@ -696,3 +697,27 @@ def test_the_page_says_so_when_the_upload_could_not_start(
             assert time.monotonic() < deadline, page
     assert call(home, "publish", targets=[1]).is_error  # the refusal, in words for the agent
     assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))  # and asking again sends it
+
+
+def test_an_agent_on_its_own_schedule_learns_what_to_do_from_the_agenda(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A routine with nobody watching: one read says what is new and what waits for the person, each with its
+    next step, and `since` reports an ending once."""
+    folder = tmp_path / "Videos"
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    assert "Nothing to do" in text(call(home, "agenda"))
+    folder.mkdir(exist_ok=True)
+    (folder / "bread.mp4").write_bytes(clip.read_bytes())
+    first = text(call(home, "agenda"))
+    assert "New videos" in first and "- bread.mp4" in first and "the `add` tool" in first
+    added = call(home, "add", file="bread.mp4", posts=[{"network": "local", "text": "Fresh bread"}])
+    assert not added.is_error
+    ready = text(call(home, "agenda"))
+    assert "New videos" not in ready  # added once, never offered again
+    assert "waiting only for the person's yes" in ready and '"Fresh bread"' in ready
+    assert "do not open the page" in ready
+    as_of = ready.rsplit("since=", 1)[1].split(" ", 1)[0]
+    assert "Ended" not in text(call(home, "agenda", since=as_of))
+    bad = call(home, "agenda", since="yesterday")
+    assert bad.is_error and "since must be" in text(bad)

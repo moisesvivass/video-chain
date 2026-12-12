@@ -33,6 +33,7 @@ from ..auth.agent_keys import AgentKeys
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.gate import approval_expires
 from ..domain.states import State
+from ..frontend.agenda import agenda_text
 from ..frontend.approval_page import DECLINE, ApprovalPages, Post, Progress, Question
 from ..frontend.calls import (
     NewPost,
@@ -85,6 +86,12 @@ When a network is not connected, `setup` says what is missing and `connect` sign
 not end well, `status` shows every post and `tick` continues what can continue. A post goes out once: nothing here
 uploads it twice.
 
+When you work on your own, on a schedule or a check-in with nobody watching, start with `agenda`: it says which
+videos are new, which posts wait for the person's yes, which are on their way and which ended, each with its next
+step. Do your part (write the texts, `add`, `tick`), then tell the person in your own message what is ready and
+what went out, with the links. Never open an approval page when nobody is there to answer it; ask them to approve
+when they are with you. Pass `agenda` the time it gave you last, so you report each ending once.
+
 Talk like a helpful assistant, in the person's language and in everyday words. Say "your Instagram post", not
 "target 10"; "it is posted", not a state. Keep target numbers, tool names and ids to yourself. Decide the small
 things (titles, hashtags, settings) and show the result; ask only what you cannot guess. When something fails, say
@@ -98,6 +105,7 @@ with cards; otherwise pages open in the browser of that computer, not where you 
 
 TOOLS = frozenset(
     {
+        "agenda",
         "setup",
         "connect",
         "status",
@@ -537,6 +545,18 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             answer=answer,
         )
         return open_question(target, question, State.MISMATCH)
+
+    @server.tool(annotations=READ)
+    def agenda(
+        since: Annotated[
+            str, Field(description="The time the last agenda gave (its 'As of'), to hear only what ended after it")
+        ] = "",
+    ) -> str:
+        """What needs doing, in one look, for an agent working on its own schedule: new videos in the videos
+        folder, posts waiting for the person's yes, posts on their way, what only the person can settle, and what
+        ended (with links). Reads only; changes nothing."""
+        with opened(home) as (settings, ctx):
+            return agenda_text(settings, ctx, videos_folder(), since, say=as_tool)
 
     @server.tool(annotations=READ)
     def status() -> str:

@@ -6,7 +6,9 @@ import argparse
 from pathlib import Path
 
 from ...domain.models import Visibility
+from ...frontend.agenda import agenda_text
 from ...frontend.calls import add_video, status_text, target_text
+from ...frontend.inbox import videos_folder
 from ._common import chain_of
 
 
@@ -32,6 +34,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.set_defaults(func=add_cmd)
     p = sub.add_parser("status", help="every post and where each platform stands")
     p.set_defaults(func=status)
+    p = sub.add_parser("agenda", help="what needs doing: new videos, posts waiting for you, and what went out")
+    p.add_argument("--since", default="", help="the 'As of' time of an earlier agenda, to see only what ended after it")
+    p.set_defaults(func=agenda_cmd)
     p = sub.add_parser("show", help="one target: its draft, settings and history")
     p.add_argument("target", type=int)
     p.set_defaults(func=show)
@@ -63,4 +68,10 @@ def status(args: argparse.Namespace) -> int:
 def show(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
     print(target_text(settings, ctx, args.target))
+    return 0
+
+
+def agenda_cmd(args: argparse.Namespace) -> int:
+    settings, ctx = chain_of(args)
+    print(agenda_text(settings, ctx, videos_folder(), args.since))
     return 0

@@ -275,3 +275,16 @@ def test_a_pasted_path_may_come_wrapped_in_quotes(home: Path, clip: Path, wrap: 
 def test_a_path_that_is_wrong_is_still_refused(home: Path, tmp_path: Path) -> None:
     with chain_for(load(home)) as ctx, pytest.raises(MediaError, match="no such file"):
         add_video(load(home), ctx, Path(f'"{tmp_path / "missing.mp4"}"'), ["local"])
+
+
+def test_agenda_names_the_next_step_as_a_command(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "Videos"
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    folder.mkdir()
+    (folder / "soup.mp4").write_bytes(clip.read_bytes())
+    assert run(home, "agenda") == 0
+    out = capsys.readouterr().out
+    assert "- soup.mp4" in out and "`videochain add`" in out
+    assert run(home, "agenda", "--since", "not a time") != 0

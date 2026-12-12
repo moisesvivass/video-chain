@@ -19,15 +19,20 @@ def videos_folder() -> Path:
     return Path(env).expanduser() if env else Path.home() / "Videos" / "video-chain"
 
 
-def list_videos(folder: Path) -> str:
-    """The videos in the folder, newest first, with name, size and date, for the agent to offer."""
+def videos_in(folder: Path) -> list[Path]:
+    """The video files in the folder, newest first. Makes the folder the first time, so the person finds it."""
     if not folder.is_dir():
         folder.mkdir(parents=True, exist_ok=True)
-    found = sorted(
+    return sorted(
         (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
+
+
+def list_videos(folder: Path) -> str:
+    """The videos in the folder, newest first, with name, size and date, for the agent to offer."""
+    found = videos_in(folder)
     if not found:
         return f"The videos folder is empty: {folder}\nAsk the person to put the finished video there, then look again."
     lines = [f"Videos in {folder} (newest first); pass the name to `add`:"]

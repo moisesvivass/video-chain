@@ -35,6 +35,13 @@ app can only post privately.
 
 To change a post before it goes out, use `edit`: if it was approved, the person approves it again.
 
+## Working on your own (a routine or a check-in)
+
+When nobody is watching, start with `agenda`. It lists new videos, posts waiting for the person's yes, posts on
+their way, what only the person can settle and what ended, each with its next step. Write and `add` what you can,
+`tick` what is due, then tell the person what is ready and what went out, with the links. Do not call `approve`
+when nobody is there to answer: ask them when they are with you. Pass `agenda` the time it gave you last time.
+
 ## When something is missing or goes wrong
 
 - **A network is not connected:** `setup` says what is missing. If it needs a client ID and secret, point the person
