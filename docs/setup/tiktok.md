@@ -119,7 +119,9 @@ Paste the client secret when asked, log in to TikTok in the browser, allow acces
 
 Set them in your settings file under `[platforms.tiktok.options]`, or for one video with
 `--option tiktok.NAME=VALUE` on `add`. In the chat, tell the agent. The settings are `is_aigc` (true when
-the video is made with AI), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false),
+the video is made with AI), `brand_organic_toggle` (true when it promotes your own business),
+`brand_content_toggle` (true for a paid partnership; TikTok never lets that be private, so without an audit send
+it as a draft), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false),
 `video_cover_timestamp_ms` (which millisecond of the video is the cover), `audited_app` (true only if
 TikTok audited your app) and `inbox` (true sends a draft to your TikTok app instead of posting; the other
 settings then do not apply, because you choose them in the app).
