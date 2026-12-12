@@ -6,8 +6,9 @@ outside the home folder is written as it is. Files and settings keep the real pa
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 
@@ -41,5 +42,10 @@ def shown_link(link: str, home: Path | None = None) -> str:
     if not link.startswith("file:"):
         return link
     parts = urlparse(link)
-    share = f"//{parts.netloc}" if parts.netloc not in ("", "localhost") else ""  # a network share keeps its server
-    return shown_path(url2pathname(share + parts.path), home)
+    if parts.netloc in ("", "localhost"):
+        return shown_path(url2pathname(parts.path), home)
+    # A network share (file://server/share/...), which only Windows writes: never in the home folder, so it is shown
+    # whole, by its server too.
+    return (
+        f"//{parts.netloc}{unquote(parts.path)}" if os.name != "nt" else url2pathname(f"//{parts.netloc}{parts.path}")
+    )
