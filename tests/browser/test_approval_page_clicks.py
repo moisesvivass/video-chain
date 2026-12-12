@@ -137,6 +137,8 @@ def test_the_phone_switches_between_networks_with_no_script(browser: Any, tmp_pa
         assert tab.locator(".says-1").is_visible()
         tab.get_by_role("radio", name="Reels").press("ArrowLeft")
         assert tab.locator(".ui-0").is_visible()
+        tab.get_by_text("Hide the app's buttons").click()  # a phone has no pointer to hover with
+        assert not tab.locator(".ui-0").is_visible()
         assert decided == [] and tab.get_by_role("button", name="Post now").is_visible()
     finally:
         pages.close()

@@ -6,13 +6,17 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import httpx
 
 from tests.cli.test_approval_page import clock, decided, pages, screen  # noqa: F401  (fixtures, used by name)
+from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.frontend.approval_page import ApprovalPages, Post, Question
 from videochain.frontend.page_look import LOOKS, document
 from videochain.frontend.phone import phone_stage
+from videochain.frontend.screen import IN_APP_WHO, _account
 
 TIKTOK = replace(screen("t"), network="TikTok", title="", text="Proof <i>overnight</i> #bread", muted=True)
 REELS = replace(screen("r"), network="Instagram", title="", account="breadathome", text="Crumb shot")
@@ -24,7 +28,7 @@ def look(page: str, i: int) -> str:
 
 
 def test_each_network_has_its_own_look_with_the_account_and_the_text() -> None:
-    page = phone_stage([TIKTOK, REELS, SHORTS], "/approve/x/video", "clip.mp4")
+    page = phone_stage([TIKTOK, REELS, SHORTS], "/approve/x/video")
     tiktok, reels, shorts = look(page, 0), look(page, 1), look(page, 2)
     assert tiktok.startswith("tiktok") and "For You" in tiktok and "Proof &lt;i&gt;overnight&lt;/i&gt; #bread" in tiktok
     assert "Sound removed" in tiktok and "Original sound" not in tiktok  # what is heard, said where the app says it
@@ -36,7 +40,7 @@ def test_each_network_has_its_own_look_with_the_account_and_the_text() -> None:
 
 
 def test_the_main_settings_show_under_the_phone_for_each_network() -> None:
-    page = phone_stage([TIKTOK, SHORTS], None, "clip.mp4")
+    page = phone_stage([TIKTOK, SHORTS], None)
     first, second = (page.split(f"says-{i}", 1)[1].split("</ul>", 1)[0] for i in (0, 1))
     assert "Everyone can see it" in first and "class=open" in first and "Right away" in first
     assert "Sound removed" in first and "Sound removed" not in second
@@ -45,7 +49,7 @@ def test_the_main_settings_show_under_the_phone_for_each_network() -> None:
 
 
 def test_the_switch_is_radio_buttons_outside_the_form_and_the_style_picks_the_look() -> None:
-    page = phone_stage([TIKTOK, REELS, SHORTS], "/approve/x/video", "clip.mp4")
+    page = phone_stage([TIKTOK, REELS, SHORTS], "/approve/x/video")
     assert page.count('type="radio"') == 3 and page.count(" checked>") == 1 and "<form" not in page
     assert re.findall(r'id="(look-\d)"', page) == ["look-0", "look-1", "look-2"]
     style = document("n", "t", "")
@@ -55,17 +59,43 @@ def test_the_switch_is_radio_buttons_outside_the_form_and_the_style_picks_the_lo
 
 
 def test_more_networks_than_the_style_knows_show_the_first_ones() -> None:
-    page = phone_stage([replace(SHORTS, digest=str(i)) for i in range(LOOKS + 2)], None, "clip.mp4")
+    page = phone_stage([replace(SHORTS, digest=str(i)) for i in range(LOOKS + 2)], None)
     assert page.count('type="radio"') == LOOKS and f"ui-{LOOKS}" not in page
+    assert f"the list says all {LOOKS + 2}" in page
+
+
+def test_a_tiktok_draft_is_shown_as_a_draft_and_says_who_chooses() -> None:
+    draft = replace(TIKTOK, who=IN_APP_WHO, public=False, drafted=True)
+    page = phone_stage([draft], None)
+    assert "Draft in your TikTok app" in page and "For You" not in page
+    assert f"{IN_APP_WHO}<" in page and "can see it" not in page and "Sent to the app: right away" in page
+
+
+def test_the_phone_names_the_account_without_a_note_on_why_it_could_not_be_checked() -> None:
+    unchecked = replace(REELS, account="123 (its name could not be checked: timeout)", handle="123")
+    reels = look(phone_stage([unchecked], None), 0)
+    assert "<b class=who>123</b>" in reels and "123 · Original audio" in reels and "timeout" not in reels
+
+
+def test_two_accounts_on_one_network_are_told_apart_in_the_switch() -> None:
+    page = phone_stage([SHORTS, replace(SHORTS, handle="Second channel")], None)
+    assert page.count("</svg>Shorts<span class=whose>") == 2 and "<span class=whose>Second channel</span>" in page
+    assert "class=whose" not in phone_stage([SHORTS, TIKTOK], None)
+
+
+def test_the_app_buttons_can_be_hidden_with_no_pointer_and_nothing_is_sent() -> None:
+    page = phone_stage([TIKTOK], "/approve/x/video")
+    assert '<input type="checkbox" class=pick id="bare">' in page and "<label class=bare for=bare>" in page
+    assert "#bare:checked ~ .phone .ui" in document("n", "t", "")
 
 
 def test_any_other_network_gets_a_plain_look() -> None:
-    page = phone_stage([replace(REELS, network="Pinterest")], None, "clip.mp4")
+    page = phone_stage([replace(REELS, network="Pinterest")], None)
     assert "ui ui-0 other" in page and ">Pinterest</label>" in page and "Follow" not in page
 
 
 def test_without_the_file_the_phone_still_shows_the_words() -> None:
-    page = phone_stage([TIKTOK], None, "clip.mp4")
+    page = phone_stage([TIKTOK], None)
     assert "<video" not in page and "not there any more" in page and "#bread" in page
 
 
@@ -91,3 +121,17 @@ def test_a_question_that_is_not_an_approval_keeps_the_plain_video(
     question = Question("Is it live?", "Look on YouTube.", (("yes", "It is live"), ("decline", "Not sure")), str)
     page = httpx.get(pages.ask(3, SHORTS, video, question)).text
     assert "class=film" in page and "class=phone" not in page
+
+
+def test_an_account_name_that_could_not_be_checked_keeps_the_id_as_its_name() -> None:
+    def ctx(fails: bool) -> Any:
+        def account_name() -> str:
+            if fails:
+                raise PlatformError(ErrorKind.TRANSIENT, "timeout")
+            return "Bread at home"
+
+        return SimpleNamespace(platform=lambda _: SimpleNamespace(account_name=account_name))
+
+    target: Any = SimpleNamespace(account_id="123", platform="youtube")
+    assert _account(ctx(True), target, "YouTube") == ("123 (its name could not be checked: timeout)", "123", ())
+    assert _account(ctx(False), target, "YouTube") == ("Bread at home", "Bread at home", ())

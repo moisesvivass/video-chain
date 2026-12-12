@@ -23,7 +23,6 @@ What the page guards against:
 
 from __future__ import annotations
 
-import html
 import mimetypes
 import re
 import secrets
@@ -38,7 +37,8 @@ from typing import Literal
 from urllib.parse import parse_qs
 
 from .page_look import document, icon, network_mark
-from .phone import phone_stage, seen_icon, seen_words
+from .page_look import esc as _e
+from .phone import phone_stage
 from .screen import Screen
 
 EXPIRES_AFTER = 60 * 60  # seconds an unanswered page stays valid: people come back to it later
@@ -434,7 +434,7 @@ class _Handler(BaseHTTPRequestHandler):
         stage = ""
         source = f"/approve/{_e(code)}/video" if pending.video.is_file() else None
         if question.approval:  # the post as it will look on each network, in a phone
-            stage = phone_stage([post.screen for post in posts], source, posts[0].screen.file)
+            stage = phone_stage([post.screen for post in posts], source)
         elif source is not None:
             stage = (
                 f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
@@ -509,10 +509,6 @@ class _Handler(BaseHTTPRequestHandler):
                 return  # the browser stopped reading, as it does when seeking
 
 
-def _e(value: object) -> str:
-    return html.escape(str(value))
-
-
 def _sentence(err: Exception) -> str:
     """A refusal, written for the terminal in lower case with no full stop, as a sentence."""
     said = str(err).rstrip(".")
@@ -527,9 +523,8 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     """One network: where the post goes and who sees it, then the post as it will read, then its other settings.
     Only what differs from a plain post is named. A question about a post already approved needs only enough to
     recognise it. `choose` gives it a switch, to leave it out."""
-    seen = seen_icon(screen)
     keep = ""  # what a scheduled post needs from the person until then
-    facts = [f"<li{' class=open' if screen.public else ''}>{icon(seen)}{_e(seen_words(screen))}</li>"]
+    facts = [f"<li{' class=open' if screen.public else ''}>{icon(screen.seen_icon)}{_e(screen.seen_words)}</li>"]
     if approval:
         at, _, keep = screen.when.partition(". ")
         facts.append(f"<li>{icon('time')}{_e(at)}</li>")

@@ -227,7 +227,7 @@ def test_one_page_asks_about_every_network_and_each_can_be_left_out(
     page = httpx.get(url).text
     assert "Ready to post on YouTube, Instagram and TikTok?" in page and "Post and schedule" in page
     assert "Everyone will be able to see it on YouTube, Instagram and TikTok" in page  # before any scrolling
-    assert page.count('type="checkbox"') == 3 and page.count(" checked></label>") == 3
+    assert page.count('type="checkbox" name="digest"') == 3 and page.count(" checked></label>") == 3
     headers = {"Origin": pages.origin}
     done = httpx.post(url, data={"decision": "approve", "digest": ["aaa", "ccc"]}, headers=headers).text
     assert decided == [(3, "aaa"), (5, "ccc")]

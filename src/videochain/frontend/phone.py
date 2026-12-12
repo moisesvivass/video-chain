@@ -2,15 +2,16 @@
 Shorts), with the account, the text and the main settings where the app puts them, and a switch between them.
 
 No script: the switch is a set of radio buttons placed outside the form, so nothing of it is ever sent, and the
-style in page_look shows the look that is picked. Every value is escaped, and the phone is hidden from screen
-readers: the list next to it says the same in words."""
+style in page_look shows the look that is picked. A box under the phone takes the app's buttons away, for a screen
+with no pointer to hover with. Every value is escaped. The phone itself is hidden from screen readers; the
+settings under it are read out for the network that is picked, and the form next to it says everything else."""
 
 from __future__ import annotations
 
-import html
+from collections import Counter
 from collections.abc import Sequence
 
-from .page_look import LOOKS, icon, network_mark
+from .page_look import LOOKS, esc, icon, network_mark
 from .screen import Screen
 
 SURFACES = {"TikTok": ("tiktok", "TikTok"), "Instagram": ("reels", "Reels"), "YouTube": ("shorts", "Shorts")}
@@ -22,6 +23,7 @@ _RAILS = {
     "shorts": ("like", "dislike", "comment", "share", "remix"),
     "other": ("heart", "comment", "share"),
 }
+_NAV = ("home", "search", "plus", "inbox", "person")
 
 
 def surface(screen: Screen) -> tuple[str, str]:
@@ -29,79 +31,73 @@ def surface(screen: Screen) -> tuple[str, str]:
     return SURFACES.get(screen.network, ("other", screen.network))
 
 
-def seen_icon(screen: Screen) -> str:
-    return "everyone" if screen.public else "link" if "link" in screen.who else "lock"
-
-
-def seen_words(screen: Screen) -> str:
-    return screen.who if "(" in screen.who else f"{screen.who} can see it"
-
-
-def phone_stage(screens: Sequence[Screen], source: str | None, file: str) -> str:
+def phone_stage(screens: Sequence[Screen], source: str | None) -> str:
     """The left half of an approval page. `source` is the video's address, None when the file is gone; then the
     phone still shows how the words sit, over a black screen."""
-    screens = screens[:LOOKS]  # the style has rules for this many; one video never goes to more
+    shown = screens[:LOOKS]  # the style has rules for this many
     picks = "".join(
         f'<input type="radio" class=pick name="look" id="look-{i}"{" checked" if i == 0 else ""}>'
-        for i in range(len(screens))
+        for i in range(len(shown))
     )
-    labels = "".join(
-        f'<label for="look-{i}">{network_mark(screen.network)}{_e(surface(screen)[1])}</label>'
-        for i, screen in enumerate(screens)
-    )
+    twice = {name for name, n in Counter(surface(screen)[1] for screen in shown).items() if n > 1}
+    labels = "".join(_label(i, screen, twice) for i, screen in enumerate(shown))
     if source is None:
-        glow, shot = "", "<span class=empty>The video file is not there any more.</span>"
-        note = ""
+        glow, shot, note = "", "<span class=empty>The video file is not there any more.</span>", ""
     else:
         glow = (
             f'<video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" tabindex="-1" '
             'aria-hidden="true"></video>'
         )
-        # Muted and playing on its own, as in the feed; its controls turn the sound on.
+        # Muted and playing on its own, as in the feed; its controls pause it and turn the sound on.
         shot = f'<video class=shot src="{source}" autoplay muted loop controls playsinline></video>'
-        note = f"<p class=small>Won't play here? Open it from your computer: {_e(file)}</p>"
-    looks = "".join(_look(i, screen) for i, screen in enumerate(screens))
-    says = "".join(_says(i, screen) for i, screen in enumerate(screens))
+        note = f"<p class=small>Won't play here? Open it from your computer: {esc(screens[0].file)}</p>"
+    if len(screens) > LOOKS:
+        note += f"<p class=small>The phone shows the first {LOOKS}; the list says all {len(screens)}.</p>"
+    looks = "".join(_look(i, screen) for i, screen in enumerate(shown))
+    says = "".join(_says(i, screen) for i, screen in enumerate(shown))
     nav = "".join(icon(name) if name != "plus" else f"<span class=add>{icon(name)}</span>" for name in _NAV)
     return (
         f"<div class='stage phones'>{glow}{picks}"
+        '<input type="checkbox" class=pick id="bare">'
         f'<div class=switch role="group" aria-label="See it as on">{labels}</div>'
         "<div class=phone><div class=screen>"
-        f'<div class=bar aria-hidden="true"><span>9:41</span><span class=cell></span></div>'
+        '<div class=bar aria-hidden="true"><span>9:41</span><span class=cell></span></div>'
         f"<div class=view>{shot}{looks}</div>"
         f'<div class=nav aria-hidden="true">{nav}</div>'
-        f"</div></div>{says}{note}</div>"
+        f"</div></div>{says}<label class=bare for=bare>Hide the app's buttons</label>{note}</div>"
     )
 
 
-_NAV = ("home", "search", "plus", "inbox", "person")
+def _label(i: int, screen: Screen, twice: set[str]) -> str:
+    """The network's mark and name; with two accounts on one network, the account says which is which."""
+    name = surface(screen)[1]
+    whose = f"<span class=whose>{esc(screen.name)}</span>" if name in twice else ""
+    return f'<label for="look-{i}">{network_mark(screen.network)}{esc(name)}{whose}</label>'
 
 
 def _look(i: int, screen: Screen) -> str:
     """What the network's app lays over the video: its top, the buttons down the side, and the account, the text
     and the sound at the bottom, cut where the app cuts them."""
     look, name = surface(screen)
-    account = _e(screen.account)
-    face = f"<span class=face>{_e(_initial(screen.account))}</span>"
+    account = esc(screen.name)
+    face = f"<span class=face>{esc(_initial(screen.name))}</span>"
     byline = f"<span class=byline>{face}<b class=who>{account}</b>"
     words = screen.title or screen.text if look == "shorts" else screen.text
-    text = f"<span class=words>{_e(words)}</span>" if words else ""
-    sound = "Sound removed" if screen.muted else None
+    text = f"<span class=words>{esc(words)}</span>" if words else ""
+    removed = _tune("Sound removed") if screen.muted else ""
     if look == "tiktok":
-        top = "<span>Following</span><b>For You</b>"
-        tune = _tune(sound or f"Original sound - {screen.account}")
-        foot = f"<b class=who>{account}</b>{text}{tune}"
+        top = "<b>Draft in your TikTok app</b>" if screen.drafted else "<span>Following</span><b>For You</b>"
+        foot = f"<b class=who>{account}</b>{text}{removed or _tune(f'Original sound - {screen.name}')}"
     elif look == "reels":
-        top = f"<b>{_e(name)}</b>"
-        tune = _tune(sound or f"{screen.account} · Original audio")
+        top = f"<b>{esc(name)}</b>"
+        tune = removed or _tune(f"{screen.name} · Original audio")
         foot = f"{byline}<span class=follow>Follow</span></span>{text}{tune}"
     elif look == "shorts":
         top = ""
-        tune = _tune(sound) if sound else ""
-        foot = f"{byline}<span class=follow>Subscribe</span></span>{text}{tune}"
+        foot = f"{byline}<span class=follow>Subscribe</span></span>{text}{removed}"
     else:
-        top = f"<b>{_e(name)}</b>"
-        foot = f"{byline}</span>{text}{_tune(sound) if sound else ''}"
+        top = f"<b>{esc(name)}</b>"
+        foot = f"{byline}</span>{text}{removed}"
     rail = (face if look == "tiktok" else "") + "".join(icon(glyph) for glyph in _RAILS[look])
     return (
         f'<div class="ui ui-{i} {look}" aria-hidden="true"><div class=top>{top}</div>'
@@ -110,23 +106,20 @@ def _look(i: int, screen: Screen) -> str:
 
 
 def _tune(said: str) -> str:
-    return f"<span class=tune>{icon('music')}<span>{_e(said)}</span></span>"
+    return f"<span class=tune>{icon('music')}<span>{esc(said)}</span></span>"
 
 
 def _says(i: int, screen: Screen) -> str:
-    """The main settings, under the phone: who sees it, when it goes out, and the sound if it is removed."""
+    """The main settings, under the phone: who sees it, when it goes out, and the sound if it is removed. Only the
+    picked network's list is shown, and so read out."""
     at = screen.when.partition(". ")[0]
     items = [
-        f"<li{' class=open' if screen.public else ''}>{icon(seen_icon(screen))}{_e(seen_words(screen))}</li>",
-        f"<li>{icon('time')}{_e(at)}</li>",
+        f"<li{' class=open' if screen.public else ''}>{icon(screen.seen_icon)}{esc(screen.seen_words)}</li>",
+        f"<li>{icon('time')}{esc(f'Sent to the app: {at.lower()}' if screen.drafted else at)}</li>",
         *([f"<li>{icon('muted')}Sound removed</li>"] if screen.muted else []),
     ]
-    return f'<ul class="says says-{i}" aria-hidden="true">{"".join(items)}</ul>'
+    return f'<ul class="says says-{i}" aria-label="{esc(screen.network)}">{"".join(items)}</ul>'
 
 
 def _initial(account: str) -> str:
     return next((c.upper() for c in account if c.isalnum()), "?")
-
-
-def _e(value: object) -> str:
-    return html.escape(str(value))

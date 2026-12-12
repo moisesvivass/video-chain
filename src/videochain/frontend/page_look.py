@@ -62,6 +62,11 @@ _LINES = {
 }
 
 
+def esc(value: object) -> str:
+    """Any value, safe to put in the page's text or in a quoted attribute."""
+    return html.escape(str(value))
+
+
 def network_mark(network: str) -> str:
     """The network's mark, or nothing for a place that has none."""
     shape = NETWORK_MARKS.get(network)
@@ -192,15 +197,23 @@ input[type=text], input[type=password] { font: inherit; min-height: 52px; paddin
   animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 
-.stage.phones { gap: 14px; padding: 28px 24px; }
+.stage.phones { gap: 14px; padding: 28px 24px; justify-content: safe center; overflow-y: auto; }
+.stage.phones .small { overflow-wrap: anywhere; }
 .pick { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 .switch { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px;
-  border-radius: 999px; background: rgb(255 255 255 / .14); }
+  max-width: 100%; border-radius: 24px; background: rgb(255 255 255 / .14); }
 .switch label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 8px;
   border-radius: 999px; color: #fff; font-size: 15px; font-weight: 650; cursor: pointer; }
 .switch label:hover { background: rgb(255 255 255 / .12); }
 .switch .mark { width: 24px; height: 24px; }
-.phone { position: relative; flex: none; height: min(calc(100vh - 210px), 760px); aspect-ratio: 9 / 19;
+.switch .whose { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500;
+  opacity: .8; }
+label.bare { position: relative; padding: 6px 14px; border-radius: 999px; background: rgb(255 255 255 / .14);
+  color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.stage > #bare:checked ~ label.bare { background: #fff; color: #0c0d10; }
+.stage > #bare:focus-visible ~ label.bare { outline: 3px solid #2f6bff; }
+.stage > #bare:checked ~ .phone .ui { display: none !important; }
+.phone { position: relative; flex: none; height: min(calc(100vh - 240px), 760px); aspect-ratio: 9 / 19;
   max-width: 100%; padding: 9px; border-radius: 46px; background: #000; container-type: inline-size;
   box-shadow: inset 0 0 0 1.5px #3a3c42, 0 28px 80px rgb(0 0 0 / .55); }
 .screen { position: relative; display: flex; flex-direction: column; height: 100%; border-radius: 38px;
