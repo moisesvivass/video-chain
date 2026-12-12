@@ -373,9 +373,9 @@ def test_a_paid_partnership_is_labelled_and_said_on_the_review(
 ) -> None:
     """Instagram's "Paid partnership" label (Apr 22 2026, Facebook Login only): sent when the person says so,
     named on the review either way."""
-    assert "No paid promotion" in instagram.declares(req)
+    assert "No 'Paid partnership' label" in instagram.declares(req)
     paid = replace(req, options={"is_paid_partnership": "true"})
-    assert "A paid partnership: Instagram labels it 'Paid partnership'" in instagram.declares(paid)
+    assert "Asks Instagram for its 'Paid partnership' label" in instagram.declares(paid)
     instagram.publish(paid, None, lambda _: None)
     assert form(graph.sent("create"))["is_paid_partnership"] == "true"
     assert [p.field for p in instagram.validate(replace(req, options={"is_paid_partnership": "yes"}))] == [

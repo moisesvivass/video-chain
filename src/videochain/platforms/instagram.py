@@ -104,9 +104,10 @@ class InstagramPlatform(GraphPlatform):
             if options.get("share_to_feed") == "false"
             else "Can show in the feed as well as in Reels",
             ai_label(options, "is_ai_generated"),
-            "A paid partnership: Instagram labels it 'Paid partnership'"
+            # UNVERIFIED live (docs/platforms/instagram.md): said as asked, not as done
+            "Asks Instagram for its 'Paid partnership' label"
             if options.get(PAID_OPTION) == "true"
-            else "No paid promotion",
+            else "No 'Paid partnership' label",
             *cover(options, THUMB_OPTION),
         )
 
