@@ -66,7 +66,7 @@ def test_show_draws_the_card_with_the_post_as_it_goes_out(home: Path, clip: Path
     assert not shown.is_error
     assert "What would be published" in text(shown)  # the text is as it was, for apps without screens
     card = shown.structured_content
-    assert card["view"] == "post" and card["asked"] == 1 and card["video"].endswith("clip.mp4")
+    assert card["view"] == "post" and card["asked"] == 1 and card["video"] == "clip.mp4"
     (post,) = card["posts"]
     assert post["platform"] == "local" and post["drafted"] and post["group"] == "needs"
     assert post["title"] == "Bread <b>at</b> home"  # as written: the screen shows it as text
@@ -86,6 +86,7 @@ def test_status_draws_the_dashboard_as_posts_move_along(
     assert "target" in text(waiting)  # the table, as before
     assert waiting.structured_content["counts"] == {"needs": 1, "going": 0, "posted": 0}
     (video,) = waiting.structured_content["videos"]
+    assert video["video"] == "clip.mp4"  # never the folder it is in: that names this computer's user
     (row,) = video["targets"]
     assert row["title"] == "Bread <b>at</b> home" and row["state"] == "Waiting for your approval"
 

@@ -20,7 +20,6 @@ from ..media.frames import frames
 from ..services.context import Context
 from ..store.records import TargetRecord
 from .calls import state_label
-from .inbox import videos_folder
 from .known import KNOWN
 from .screen import NETWORKS, WHO, Screen, is_draft, review_screen, spoken_time
 from .show import shown
@@ -69,8 +68,9 @@ def said(ctx: Context, target: TargetRecord) -> str:
 
 
 def video_name(file: Path) -> str:
-    """The video by its name when it is in the videos folder, by its whole path anywhere else."""
-    return shown(file.name if file.parent == videos_folder() else str(file))
+    """The video by its file name only: a whole path would tell an agent coming in over HTTP how this
+    computer's folders and user are named, and the person knows their video by its name."""
+    return shown(file.name)
 
 
 def post_card(
