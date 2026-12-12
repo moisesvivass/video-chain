@@ -101,3 +101,11 @@ def test_a_cancelled_post_leaves_both_screens(home: Path, clip: Path) -> None:
     assert not call(home, "cancel", target=1).is_error
     assert call(home, "status").structured_content["videos"] == []
     assert call(home, "show", target=1).structured_content["posts"] == []
+
+
+def test_a_video_that_is_gone_still_gets_its_card_without_a_picture(home: Path, clip: Path) -> None:
+    add_two(home, clip)
+    clip.unlink()
+    shown = call(home, "show", target=1)
+    assert not shown.is_error and "videochain/still" not in (shown.meta or {})
+    assert shown.structured_content["posts"][0]["title"] == "Bread <b>at</b> home"

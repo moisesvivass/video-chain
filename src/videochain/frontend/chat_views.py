@@ -219,9 +219,10 @@ function drawPost(data, meta) {
     yes.type = "button";
     yes.addEventListener("click", () => {
       yes.disabled = true;
-      request("ui/message", { role: "user", content: { type: "text", text: setup.looksRight } })
-        .then(() => { yes.textContent = "Sent to the chat"; })
-        .catch(() => { yes.disabled = false; yes.textContent = "Say it in the chat instead"; });
+      const failed = () => { yes.disabled = false; yes.textContent = "Say it in the chat instead"; };
+      request("ui/message", { role: "user", content: [{ type: "text", text: setup.looksRight }] })
+        .then((said) => { if (said && said.isError) failed(); else yes.textContent = "Sent to the chat"; })
+        .catch(failed);
     });
     root.append(yes);
     root.append(el("p", "small", "You approve on the approval page or card, not here."));

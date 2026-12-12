@@ -15,7 +15,6 @@ from typing import Any, Literal
 from ..config.settings import Settings
 from ..domain.models import Sound
 from ..domain.states import State
-from ..media.files import MediaError
 from ..media.frames import frames
 from ..services.context import Context
 from ..store.records import TargetRecord
@@ -135,7 +134,7 @@ def still(file: Path, duration_s: float) -> str | None:
     with tempfile.TemporaryDirectory(prefix="videochain-still-") as folder:
         try:
             (picture,) = frames(file, duration_s, 1, Path(folder), width=STILL_WIDTH)
-        except (MediaError, OSError, ValueError):
+        except Exception:  # a picture is a nicety: nothing about it may stop the preview
             return None
         return "data:image/jpeg;base64," + base64.b64encode(picture.read_bytes()).decode("ascii")
 

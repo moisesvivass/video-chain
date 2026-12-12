@@ -145,7 +145,7 @@ def test_looks_right_says_so_in_the_chat_and_approves_nothing(browser: Any) -> N
     view.get_by_role("button", name="Looks right, ask me to approve").click()
     view.get_by_role("button", name="Sent to the chat").wait_for()
     (message,) = sent(tab, "ui/message")
-    assert message["params"] == {"role": "user", "content": {"type": "text", "text": LOOKS_RIGHT}}
+    assert message["params"] == {"role": "user", "content": [{"type": "text", "text": LOOKS_RIGHT}]}
     assert not sent(tab, "tools/call")
 
 
