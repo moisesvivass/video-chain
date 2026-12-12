@@ -154,8 +154,13 @@ def test_doctor_json_reports_each_check(home: Path, capsys: pytest.CaptureFixtur
     assert {"python", "settings", "database", "local"} <= names
 
 
+class _Console(io.BytesIO):
+    def isatty(self) -> bool:
+        return True
+
+
 def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
-    raw = io.BytesIO()
+    raw = _Console()
     console = io.TextIOWrapper(raw, encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", console)
     safe_output()
@@ -163,6 +168,16 @@ def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatc
     console.flush()
     assert raw.getvalue() == b"caption ?\r\n" or raw.getvalue() == b"caption ?\n"
     assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_output_read_by_another_program_is_utf8_whatever_the_code_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = io.BytesIO()
+    piped = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", piped)
+    safe_output()
+    print("subió 🎬", end="")
+    piped.flush()
+    assert raw.getvalue() == "subió 🎬".encode()
 
 
 def test_every_state_publish_can_stop_in_has_a_next_step() -> None:

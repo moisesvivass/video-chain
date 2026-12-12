@@ -731,3 +731,21 @@ def test_the_agenda_still_shows_the_posts_when_the_videos_folder_cannot_be_read(
     monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(not_a_folder))
     result = call(home, "agenda")
     assert not result.is_error and "could not be read" in text(result) and "As of" in text(result)
+
+
+def test_the_agenda_reads_well_for_an_agent_and_refuses_a_since_it_cannot_trust(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "Videos"
+    folder.mkdir()
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    (folder / "bread.mp4").write_bytes(clip.read_bytes())
+    long_text = "Fresh bread from the oven on a cold morning, with butter and a long story"
+    call(home, "add", file="bread.mp4", posts=[{"network": "local", "text": long_text}])
+    said = text(call(home, "agenda"))
+    assert "tool it" not in said and "tool with all" not in said  # the tool names fit the sentences
+    assert '"Fresh bread from the oven on a cold morning, with…"' in said  # cut at a word
+    naive = call(home, "agenda", since="2026-12-12T16:00:00")
+    assert naive.is_error and "with its offset" in text(naive)
+    future = call(home, "agenda", since="2999-01-01T00:00:00+00:00")
+    assert future.is_error and "later than now" in text(future)

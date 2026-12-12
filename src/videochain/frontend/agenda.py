@@ -15,7 +15,7 @@ from ..media.probe import sha256_file
 from ..services.agenda import Agenda, agenda
 from ..services.context import Context
 from ..store.records import TargetRecord
-from .calls import Say, as_command, state_label
+from .calls import IN_APP, NOT_CHECKED, Say, as_command, state_label
 from .inbox import videos_in
 from .screen import NETWORKS, spoken_time
 from .show import InputError, shown
@@ -23,15 +23,25 @@ from .show import InputError, shown
 SHOWN = 20  # per section: a routine reads this every few hours, so it stays short
 
 
-def parse_since(text: str) -> datetime | None:
-    """The `as_of` time an earlier agenda gave, an ISO time. Empty means everything."""
+SINCE_LIKE = "since must be the time an earlier agenda gave, with its offset, like 2026-12-12T21:00:00+00:00"
+TITLE_SHOWN = 50
+
+
+def parse_since(text: str, now: datetime) -> datetime | None:
+    """The `as_of` time an earlier agenda gave, an ISO time with its offset. Empty means everything. A time
+    without an offset is refused, not guessed: read as UTC, a local time would hide or repeat endings. A time
+    still to come is refused too: it would hide everything that ends until then."""
     if not text.strip():
         return None
     try:
         value = datetime.fromisoformat(text.strip())
     except ValueError:
-        raise InputError("since must be the time an earlier agenda gave, like 2026-12-12T21:00:00+00:00") from None
-    return value if value.tzinfo else value.replace(tzinfo=UTC)
+        raise InputError(SINCE_LIKE) from None
+    if value.tzinfo is None:
+        raise InputError(SINCE_LIKE)
+    if value > now:
+        raise InputError(f"since is later than now ({now.astimezone(UTC).isoformat()}): {SINCE_LIKE}")
+    return value
 
 
 def agenda_text(
@@ -45,7 +55,7 @@ def agenda_text(
 ) -> str:
     """`since_as` is how this front end takes the time back: an option on the command line, an argument in a
     tool call."""
-    after = parse_since(since)
+    after = parse_since(since, ctx.clock.now())
     try:
         videos, trouble = videos_in(folder, create=False), ""
     except OSError as err:  # a drive unplugged, a file where the folder should be: the posts still matter
@@ -71,12 +81,12 @@ def render(
     def name(target: TargetRecord) -> str:
         network = NETWORKS.get(target.platform, target.platform)
         draft = ctx.targets.draft(target.id)
-        title = shown((draft.title or draft.text).splitlines()[0][:50]) if draft and (draft.title or draft.text) else ""
+        title = _short((draft.title or draft.text).splitlines()[0]) if draft and (draft.title or draft.text) else ""
         return f"{network} (target {target.id}){f': "{title}"' if title else ''}"
 
     section(
         f"New videos in {folder}, not added yet. Ask the person what each one is about and where it goes, then "
-        f"{say('add', '')} it with the text you write:",
+        f"add it with the text you write ({say('add', '')}):",
         (f"- {shown(path.name)}" for path in found.new_videos),
         listed_by="videos",
     )
@@ -85,9 +95,9 @@ def render(
         (f"- {name(t)}, video {_video(ctx, t)}" for t in found.to_write),
     )
     section(
-        "Ready, waiting only for the person's yes. Tell them, and when they are there to answer, "
-        f"{say('approve', '')} with all of one video's targets. If nobody is there, do not open the page: it "
-        "waits for them on their computer for an hour only.",
+        "Ready, waiting only for the person's yes. Tell them, and when they are there to answer, ask for it "
+        f"for all of one video's targets at once ({say('approve', '')}). If nobody is there, do not open the "
+        "page: it waits for them on their computer for an hour only.",
         (
             f"- Video {_video(ctx, group[0])}: " + "; ".join(name(t) for t in group)
             for group in _by_post(found.to_approve)
@@ -114,6 +124,14 @@ def render(
     as_of = found.as_of.astimezone(UTC).isoformat()  # to the microsecond, as event times are kept
     lines += ["", f"As of {as_of}. Next time pass {since_as}{as_of} to hear only what ended after this."]
     return "\n".join(lines).strip()
+
+
+def _short(text: str) -> str:
+    """A title cut at a word, never in the middle of one."""
+    if len(text) <= TITLE_SHOWN:
+        return shown(text)
+    cut = text[:TITLE_SHOWN].rsplit(" ", 1)[0] if " " in text[:TITLE_SHOWN] else text[:TITLE_SHOWN]
+    return shown(cut.rstrip(" ,.;:-")) + "…"
 
 
 def _by_post(targets: Iterable[TargetRecord]) -> list[list[TargetRecord]]:
@@ -149,4 +167,9 @@ def _ended(ctx: Context, target: TargetRecord, say: Say) -> str:
         reason = shown(target.last_error or "the network refused it")
         return f"failed: {reason}. {say('retry', str(target.id))} after fixing it"
     label = state_label(ctx, target)
-    return f"{label}{f', {shown(target.remote_url)}' if target.remote_url else ''}"
+    link = f", {shown(target.remote_url)}" if target.remote_url else ""
+    if label == NOT_CHECKED:
+        return f"{label}{link} (the network does not show it back; ask the person to look at it there)"
+    if label == IN_APP:
+        return f"{label}{link} (the person finishes and posts it in the app)"
+    return f"{label}{link}"
