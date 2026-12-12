@@ -197,8 +197,9 @@ input[type=text], input[type=password] { font: inherit; min-height: 52px; paddin
   animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 
-.stage.phones { gap: 14px; padding: 28px 24px; justify-content: safe center; overflow-y: auto; }
+.stage.phones { gap: 12px; padding: 24px; justify-content: safe center; overflow-y: auto; }
 .stage.phones .small { overflow-wrap: anywhere; }
+.halo { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .pick { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 .switch { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px;
   max-width: 100%; border-radius: 24px; background: rgb(255 255 255 / .14); }
@@ -213,7 +214,7 @@ label.bare { position: relative; padding: 6px 14px; border-radius: 999px; backgr
 .stage > #bare:checked ~ label.bare { background: #fff; color: #0c0d10; }
 .stage > #bare:focus-visible ~ label.bare { outline: 3px solid #2f6bff; }
 .stage > #bare:checked ~ .phone .ui { display: none !important; }
-.phone { position: relative; flex: none; height: min(calc(100vh - 240px), 760px); aspect-ratio: 9 / 19;
+.phone { position: relative; flex: none; height: min(calc(100vh - 290px), 760px); aspect-ratio: 9 / 19;
   max-width: 100%; padding: 9px; border-radius: 46px; background: #000; container-type: inline-size;
   box-shadow: inset 0 0 0 1.5px #3a3c42, 0 28px 80px rgb(0 0 0 / .55); }
 .screen { position: relative; display: flex; flex-direction: column; height: 100%; border-radius: 38px;

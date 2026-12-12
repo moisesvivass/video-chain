@@ -44,9 +44,9 @@ def phone_stage(screens: Sequence[Screen], source: str | None) -> str:
     if source is None:
         glow, shot, note = "", "<span class=empty>The video file is not there any more.</span>", ""
     else:
-        glow = (
-            f'<video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" tabindex="-1" '
-            'aria-hidden="true"></video>'
+        glow = (  # in a box of its own, so its blur past the edges never makes the stage scroll
+            f'<div class=halo><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
+            'tabindex="-1" aria-hidden="true"></video></div>'
         )
         # Muted and playing on its own, as in the feed; its controls pause it and turn the sound on.
         shot = f'<video class=shot src="{source}" autoplay muted loop controls playsinline></video>'
