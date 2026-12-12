@@ -2,16 +2,20 @@ from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from tests.fake_platform import STEPS, Crash, FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target
+from videochain.config.settings import Settings
 from videochain.domain.digest import approval_digest
 from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.gate import APPROVAL_LIFETIME
 from videochain.domain.states import State
+from videochain.mcp.server import post_progress
 from videochain.services.approve import approve
 from videochain.services.context import Context, Refused
 from videochain.services.publish import publish, reconcile, resolve, resume
@@ -219,3 +223,18 @@ def test_tick_shows_where_an_expired_approval_went(
     clock.advance(APPROVAL_LIFETIME)
     (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
     assert (line.before, line.after) == (State.APPROVED, State.DRAFTED) and "approve it again" in line.note
+
+
+def test_a_post_the_platform_cut_is_a_mismatch_at_once(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    """Instagram may publish a Reel without its text and say so (config_issue, Oct 5 2026): the person hears it
+    when it happens, not half an hour later from the read-back, and the post is never posted again."""
+    target_id = approved_target(ctx, video)
+    fake.dropped = "Instagram published the Reel without its text"
+    after = publish(ctx, target_id)
+    assert after.state is State.MISMATCH and after.remote_id == f"{target_id}-s1"
+    assert after.last_error == "Instagram published the Reel without its text"
+    with pytest.raises(Refused):
+        publish(ctx, target_id)
+    assert fake.sessions == 1
+    said = post_progress(ctx, after, cast(Settings, SimpleNamespace(timezone=None))).said
+    assert said == "It is posted, but not exactly as you approved it. Instagram published the Reel without its text."

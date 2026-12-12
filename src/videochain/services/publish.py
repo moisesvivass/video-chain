@@ -161,9 +161,14 @@ def _run(ctx: Context, request: PublishRequest, checkpoint: Checkpoint | None) -
     if isinstance(result, Processing):
         return ctx.targets.apply(target_id, Event.PROCESSING, now, detail={"detail": result.detail})
     assert isinstance(result, Published)
-    return ctx.targets.apply(
+    published = ctx.targets.apply(
         target_id, Event.PUBLISHED, now, outcome=Outcome(remote_id=result.remote_id, remote_url=result.url)
     )
+    if not result.dropped:
+        return published
+    # Live, but not as approved, by the platform's own word: the read-back would find it too, only later.
+    outcome = Outcome(error=result.dropped)
+    return ctx.targets.apply(target_id, Event.MISMATCH, now, outcome=outcome, detail={"by": "platform"})
 
 
 def _on_error(ctx: Context, target_id: int, err: PlatformError) -> TargetRecord:

@@ -281,7 +281,8 @@ def post_progress(ctx: Context, target: TargetRecord, settings: Settings) -> Pro
         case State.PUBLISHED | State.VERIFIED:
             return Progress("done", "It is posted." if link else f"It is posted. Open {network} to see it.", link)
         case State.MISMATCH:
-            return Progress("done", "It is posted, but not exactly as you approved it. Ask about it in the chat.", link)
+            why = f"{target.last_error}." if target.last_error else "Ask about it in the chat."
+            return Progress("done", f"It is posted, but not exactly as you approved it. {why}", link)
         case State.APPROVED | State.QUEUED if time and not holds:
             return Progress("later", f"It goes out {time}. Keep this computer on and your chat app open then.")
         case State.APPROVED | State.QUEUED | State.PUBLISHING:

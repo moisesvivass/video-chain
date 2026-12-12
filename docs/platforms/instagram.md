@@ -72,6 +72,7 @@ Host `https://graph.facebook.com/v27.0`. Token: the linked Page's access token, 
    - Meta recommends polling "once per minute, for no more than 5 minutes".
    - Container field `copyright_check_status` {`status`, `matches_found`} is also available.
 4. **Publish:** `POST /{ig-user-id}/media_publish` with `creation_id=<IG_CONTAINER_ID>` returns `{"id":"<IG_MEDIA_ID>"}`. This call runs once and is never retried: a timeout on it is uncertain. The chain saves the media id right after (`phase: published`).
+   - Since Oct 5 2026 the answer may also carry `config_issue`: `CAPTION_NOT_ATTACHED` (live without its caption) or `USER_TAGGING_FAILURE` (live without its user tags). The reference calls it "A part of the request that was dropped even though the media published" and asks to treat it as "a signal to reconcile rather than as an error". The chain keeps the post live, saves the code in the checkpoint, and marks the target `mismatch` at once with what to do in the app. Sources: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish · https://developers.facebook.com/documentation/instagram-platform/changelog/
 
 A Reel is always public: the API has no visibility field.
 

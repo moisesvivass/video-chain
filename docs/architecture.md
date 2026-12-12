@@ -148,7 +148,8 @@ These live in code and are tested. They are not instructions to a model.
 9. **Time is injected.** The clock is a parameter everywhere; schedules are stored in UTC and shown in the
    person's timezone.
 10. **Verify allows for delay.** Platforms show changes with a delay, so verify retries for a window
-    before it calls a target `mismatch`.
+    before it calls a target `mismatch`. When the platform itself says a live post lost part of what was
+    approved (`Published.dropped`), the target is `mismatch` at once.
 
 ## Platforms
 

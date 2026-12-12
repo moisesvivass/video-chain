@@ -37,6 +37,24 @@ THUMB_OPTION = "thumb_offset"
 MEDIA_FIELDS = "id,caption,permalink,timestamp,media_type"
 HASHTAGS_MAX, MENTIONS_MAX = 30, 20
 RECENT = "10"  # how many recent posts reconcile looks through
+# media_publish may answer with a live Reel and what it left out (`config_issue`, Oct 5 2026). Said to the person;
+# any other value is named by its code, which is kept only if it looks like one.
+DROPPED = {
+    "CAPTION_NOT_ATTACHED": "Instagram published the Reel without its text: add the text in the Instagram app",
+    "USER_TAGGING_FAILURE": "Instagram published the Reel without its tagged people: tag them in the Instagram app",
+}
+ISSUE_CODE = re.compile(r"[A-Z][A-Z_]{0,63}")
+
+
+def dropped(issue: object) -> str:
+    """What the person is told about a `config_issue`; empty when there is none."""
+    if not issue:
+        return ""
+    code = str(issue)
+    if code in DROPPED:
+        return DROPPED[code]
+    named = code if ISSUE_CODE.fullmatch(code) else "an issue it did not name"
+    return f"Instagram published the Reel but left part of it out ({named}): check it in the Instagram app"
 
 
 def _post(item: dict[str, Any]) -> RemotePost:
@@ -63,7 +81,7 @@ class InstagramPlatform(GraphPlatform):
     Options: `share_to_feed` ("true" or "false"), `thumb_offset` (milliseconds into the video for the cover),
     `is_ai_generated` ("true" or "false").
     Checkpoint: `container_id` (saved right after the container is created) and `phase`: "created", then
-    "uploaded", then "published" together with `media_id` (saved right after media_publish)."""
+    "uploaded", then "published" together with `media_id` and any `config_issue` (saved right after media_publish)."""
 
     name = "instagram"
     capabilities = Capabilities(
@@ -110,7 +128,7 @@ class InstagramPlatform(GraphPlatform):
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
     ) -> PublishResult:
         if checkpoint is not None and "media_id" in checkpoint:
-            return self._published(str(checkpoint["media_id"]))
+            return self._published(str(checkpoint["media_id"]), str(checkpoint.get("config_issue", "")))
 
         if checkpoint is None:
             self._check_quota()
@@ -159,9 +177,10 @@ class InstagramPlatform(GraphPlatform):
             if err.kind is ErrorKind.INVALID and self._is_published(container):
                 raise PlatformError(ErrorKind.UNCERTAIN, f"published, though Instagram said: {err.reason}") from None
             raise
-        media_id = str(published["id"])
-        save({"container_id": container, "phase": "published", "media_id": media_id})
-        return self._published(media_id)
+        media_id, issue = str(published["id"]), str(published.get("config_issue") or "")[:64]
+        done: Checkpoint = {"container_id": container, "phase": "published", "media_id": media_id}
+        save({**done, "config_issue": issue} if issue else done)
+        return self._published(media_id, issue)
 
     def _is_published(self, container: str) -> bool:
         """Whether the container went out; True when Instagram will not say, so nothing is posted again."""
@@ -199,13 +218,13 @@ class InstagramPlatform(GraphPlatform):
         reason = f"Instagram could not process the video: {status}"[:REASON_MAX]
         return PlatformError(kind or ErrorKind.UNCERTAIN, reason)
 
-    def _published(self, media_id: str) -> Published:
-        """The post is live: a failed link lookup must not turn it into a failure."""
+    def _published(self, media_id: str, issue: str = "") -> Published:
+        """The post is live: a failed link lookup must not turn it into a failure, nor what Instagram left out."""
         try:
             link = self._get(f"{GRAPH}/{media_id}", "permalink").get("permalink")
         except PlatformError:
             link = None
-        return Published(media_id, link)
+        return Published(media_id, link, dropped(issue))
 
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:
         if checkpoint is None:  # no container was saved, so nothing could be published

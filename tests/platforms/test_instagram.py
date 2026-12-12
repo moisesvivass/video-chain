@@ -48,6 +48,7 @@ class Graph:
             "media_url": CDN,
         }
         self.errors: dict[str, httpx.Response] = {}
+        self.config_issue = ""
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         request.read()
@@ -66,7 +67,9 @@ class Graph:
             case "container":
                 return httpx.Response(200, json={"status_code": self.status_code, "status": self.container_status})
             case "publish":
-                return httpx.Response(200, json={"id": MEDIA})
+                return httpx.Response(
+                    200, json={"id": MEDIA, **({"config_issue": self.config_issue} if self.config_issue else {})}
+                )
             case "media":
                 fields = request.url.params["fields"].split(",")
                 return httpx.Response(200, json={k: v for k, v in self.media.items() if k in fields})
@@ -366,3 +369,32 @@ def test_instagrams_own_throttle_code_pauses(instagram: InstagramPlatform, graph
     with pytest.raises(PlatformError) as err:
         instagram.publish(req, None, lambda _: None)
     assert err.value.kind is ErrorKind.LIMIT
+
+
+@pytest.mark.parametrize(
+    ("issue", "said"),
+    [
+        ("CAPTION_NOT_ATTACHED", "Instagram published the Reel without its text: add the text in the Instagram app"),
+        ("USER_TAGGING_FAILURE", "without its tagged people"),
+        ("SOMETHING_NEW", "left part of it out (SOMETHING_NEW)"),
+        ("<b>odd</b> words", "left part of it out (an issue it did not name)"),
+    ],
+)
+def test_a_reel_published_with_a_part_left_out_is_live_and_says_what(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest, issue: str, said: str
+) -> None:
+    """media_publish answers with the live Reel and `config_issue` (Oct 5 2026): Meta says reconcile, not fail.
+    It is kept in the checkpoint, so a resume says it too."""
+    graph.config_issue = issue
+    saved: list[Checkpoint] = []
+    result = instagram.publish(req, None, saved.append)
+    assert isinstance(result, Published) and result.remote_id == MEDIA and said in result.dropped
+    assert saved[-1]["config_issue"] == issue
+    again = instagram.publish(req, saved[-1], saved.append)
+    assert isinstance(again, Published) and said in again.dropped and graph.calls.count("publish") == 1
+
+
+def test_a_whole_reel_drops_nothing(instagram: InstagramPlatform, req: PublishRequest) -> None:
+    saved: list[Checkpoint] = []
+    assert instagram.publish(req, None, saved.append).dropped == ""
+    assert "config_issue" not in saved[-1]
