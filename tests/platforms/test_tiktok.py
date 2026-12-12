@@ -495,7 +495,7 @@ def test_a_paid_partnership_cannot_be_private(platform: TikTokPlatform, tmp_path
 @pytest.mark.parametrize(
     ("options", "label", "policy"),
     [
-        ({}, "No paid promotion", False),
+        ({}, "No commercial content label", False),
         ({"brand_organic_toggle": "true"}, "TikTok labels it 'Promotional content'", False),
         ({"brand_content_toggle": "true"}, "TikTok labels it 'Paid partnership'", True),
         ({"brand_organic_toggle": "true", "brand_content_toggle": "true"}, "'Paid partnership'", True),

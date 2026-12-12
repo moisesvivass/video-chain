@@ -216,7 +216,7 @@ def _commercial(options: Mapping[str, str]) -> tuple[str, str]:
     agree = f"By posting, you agree to TikTok's {music}"
     if own:
         return "Promotes your own business: TikTok labels it 'Promotional content'", agree
-    return "No paid promotion", agree
+    return "No commercial content label ('Promotional content' or 'Paid partnership')", agree
 
 
 def inbox(request: PublishRequest) -> bool:
