@@ -111,7 +111,7 @@ _STYLE = re.sub(
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); overflow-wrap: break-word;
   font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
-h1 { margin: 0 0 12px; font: 650 40px/1.08 "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto,
+h1 { margin: 0 0 10px; font: 650 34px/1.12 "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto,
   sans-serif; letter-spacing: -0.028em; text-wrap: balance; }
 .network { display: block; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
 p { margin: 0 0 12px; }
@@ -124,17 +124,17 @@ svg { flex: none; }
 .small { color: var(--muted); font-size: 14px; margin: 0; }
 
 main { max-width: 600px; margin: 0 auto; padding: 12vh 24px 48px; }
-main.review { max-width: none; margin: 0; padding: 0; display: grid; min-height: 100vh;
-  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); }
-.stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: var(--stage); display: flex;
-  flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 40px; }
+main.review { max-width: 1120px; padding: 32px 32px 0; display: grid; align-items: start; justify-content: center;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 580px); gap: clamp(32px, 5vw, 72px); }
+.stage { position: sticky; top: 32px; height: calc(100vh - 64px); max-height: 920px; overflow: hidden;
+  border-radius: 28px; background: var(--stage); display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 16px; padding: 28px; }
 .stage .glow { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover;
-  filter: blur(56px) saturate(1.5) brightness(.72); pointer-events: none; }
-.stage .film { position: relative; display: block; max-width: 100%; max-height: calc(100vh - 130px); min-height: 0;
-  border-radius: 20px; background: #000; box-shadow: 0 24px 70px rgb(0 0 0 / .45); }
-.stage p { position: relative; color: #fff; text-align: center; text-shadow: 0 1px 8px rgb(0 0 0 / .7); }
-.side { padding: 64px clamp(28px, 5vw, 80px) 0; }
-.side form, .side > .small { max-width: 580px; }
+  filter: blur(72px) saturate(.8) brightness(.5); opacity: .45; pointer-events: none; }
+.stage .film { position: relative; display: block; max-width: 100%; max-height: calc(100vh - 190px); min-height: 0;
+  border-radius: 18px; background: #000; box-shadow: 0 18px 48px rgb(0 0 0 / .4); }
+.stage p { position: relative; color: rgb(255 255 255 / .7); text-align: center; }
+.side { padding: 28px 0 0; }
 
 .place { padding: 22px 0 26px; border-top: 1px solid var(--line); }
 .lead + .place, .lead + [hidden] + .place { margin-top: 28px; }
@@ -147,10 +147,16 @@ label.head { cursor: pointer; }
   background: var(--soft); font-size: 15px; font-weight: 600; }
 .facts li.open { background: var(--open); color: var(--open-ink); }
 .keep { margin: -4px 0 16px; color: var(--muted); font-size: 15px; }
-.post .title { font-size: 18px; line-height: 1.35; font-weight: 650; margin-bottom: 4px; }
-.post .text { white-space: pre-wrap; max-width: 62ch; }
-.post .small { margin: -2px 0 12px; }
-.also { color: var(--muted); font-size: 14px; margin: 0; padding: 0; list-style: none; }
+.post { padding: 14px 16px; border-radius: 14px; background: var(--soft); }
+.post .title { font-size: 17px; line-height: 1.35; font-weight: 650; margin-bottom: 4px; }
+.post .text { white-space: pre-wrap; max-width: 62ch; margin: 0; }
+.post .small { margin: 8px 0 0; }
+.label { margin: 18px 0 2px; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.also { margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.4; }
+.also li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.also li:last-child { border-bottom: 0; }
+.also li::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: .55em; border-radius: 50%;
+  background: var(--muted); }
 
 input[type=checkbox] { appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0;
   border-radius: 16px; background: var(--muted); cursor: pointer; transition: background .18s; }
@@ -197,10 +203,10 @@ input[type=text], input[type=password] { font: inherit; min-height: 52px; paddin
   animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 
-.stage.phones { gap: 12px; padding: 24px; justify-content: safe center; overflow-y: auto; }
+.stage.phones { gap: 12px; padding: 24px 20px; justify-content: safe center; overflow-y: auto; }
 .stage.phones .small { overflow-wrap: anywhere; }
 .halo { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.pick { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.stage input.pick { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 .switch { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px;
   max-width: 100%; border-radius: 24px; background: rgb(255 255 255 / .14); }
 .switch label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px 6px 8px;
@@ -214,7 +220,7 @@ label.bare { position: relative; padding: 6px 14px; border-radius: 999px; backgr
 .stage > #bare:checked ~ label.bare { background: #fff; color: #0c0d10; }
 .stage > #bare:focus-visible ~ label.bare { outline: 3px solid #2f6bff; }
 .stage > #bare:checked ~ .phone .ui { display: none !important; }
-.phone { position: relative; flex: none; height: min(calc(100vh - 290px), 760px); aspect-ratio: 9 / 19;
+.phone { position: relative; flex: none; height: max(380px, min(calc(100vh - 340px), 640px)); aspect-ratio: 9 / 19;
   max-width: 100%; padding: 9px; border-radius: 46px; background: #000; container-type: inline-size;
   box-shadow: inset 0 0 0 1.5px #3a3c42, 0 28px 80px rgb(0 0 0 / .55); }
 .screen { position: relative; display: flex; flex-direction: column; height: 100%; border-radius: 38px;
@@ -268,13 +274,13 @@ label.bare { position: relative; padding: 6px 14px; border-radius: 999px; backgr
 .says .icon { width: 16px; height: 16px; }
 
 @media (max-width: 820px) {
-  main.review { display: block; }
-  .stage { position: relative; height: 46vh; min-height: 280px; padding: 20px; gap: 10px; }
+  main.review { display: block; padding: 0; }
+  .stage { position: relative; top: 0; height: 46vh; min-height: 280px; padding: 20px; gap: 10px; border-radius: 0; }
   .stage .film { max-height: calc(46vh - 40px); border-radius: 14px; }
   .stage p { display: none; }
   .side { position: relative; margin-top: -22px; padding: 28px 20px 0; border-radius: 22px 22px 0 0;
     background: var(--paper); }
-  h1 { font-size: 31px; }
+  h1 { font-size: 28px; }
   .stage.phones { height: auto; min-height: 0; padding: 20px 16px 44px; }
   .phone { height: min(72vh, 640px); }
 }

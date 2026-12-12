@@ -440,7 +440,7 @@ class _Handler(BaseHTTPRequestHandler):
                 f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
                 f'tabindex="-1" aria-hidden="true"></video>'
                 f'<video class=film src="{source}" controls playsinline preload="metadata"></video>'
-                f"<p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file)}</p></div>"
+                f"<p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file_name)}</p></div>"
             )
         box = ""
         if question.field:
@@ -547,7 +547,8 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     return (
         f'<section class=place aria-label="{_e(screen.network)}">{head}'
         f"<div class=rest><ul class=facts>{''.join(facts)}</ul>{f'<p class=keep>{_e(keep)}.</p>' if keep else ''}"
-        f"<div class=post>{title}{text}{tags}</div>{f'<ul class=also>{also}</ul>' if also else ''}</div></section>"
+        f"<div class=post>{title}{text}{tags}</div>"
+        f"{f'<p class=label>Declared with the post</p><ul class=also>{also}</ul>' if also else ''}</div></section>"
     )
 
 

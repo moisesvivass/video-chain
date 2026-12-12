@@ -12,6 +12,9 @@ What changed in each version, for the people who use video-chain. The format fol
   sound line, and who can see it and when, right under the phone. Switch between the networks with the buttons
   above it. Point at the phone, or press Hide the app's buttons, to see the bare video and its controls. A TikTok
   draft shows as a draft. Still no script on the page.
+- **A calmer approval page.** The page is centred, with the video in a dark panel instead of half the screen of
+  blurred colour. The post's text sits in its own box, and what it declares is a clear list under its own label. The
+  page names the video by its file name only, never the folders around it.
 
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.

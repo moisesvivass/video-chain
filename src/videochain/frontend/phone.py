@@ -3,8 +3,9 @@ Shorts), with the account, the text and the main settings where the app puts the
 
 No script: the switch is a set of radio buttons placed outside the form, so nothing of it is ever sent, and the
 style in page_look shows the look that is picked. A box under the phone takes the app's buttons away, for a screen
-with no pointer to hover with. Every value is escaped. The phone itself is hidden from screen readers; the
-settings under it are read out for the network that is picked, and the form next to it says everything else."""
+with no pointer to hover with. Every value is escaped. The app's look laid over the video is hidden from
+screen readers; the settings under the phone are read out for the network that is picked, and the form next to it
+says everything else."""
 
 from __future__ import annotations
 
@@ -50,7 +51,7 @@ def phone_stage(screens: Sequence[Screen], source: str | None) -> str:
         )
         # Muted and playing on its own, as in the feed; its controls pause it and turn the sound on.
         shot = f'<video class=shot src="{source}" autoplay muted loop controls playsinline></video>'
-        note = f"<p class=small>Won't play here? Open it from your computer: {esc(screens[0].file)}</p>"
+        note = f"<p class=small>Won't play here? Open it from your computer: {esc(screens[0].file_name)}</p>"
     if len(screens) > LOOKS:
         note += f"<p class=small>The phone shows the first {LOOKS}; the list says all {len(screens)}.</p>"
     looks = "".join(_look(i, screen) for i, screen in enumerate(shown))
@@ -115,10 +116,15 @@ def _says(i: int, screen: Screen) -> str:
     at = screen.when.partition(". ")[0]
     items = [
         f"<li{' class=open' if screen.public else ''}>{icon(screen.seen_icon)}{esc(screen.seen_words)}</li>",
-        f"<li>{icon('time')}{esc(f'Sent to the app: {at.lower()}' if screen.drafted else at)}</li>",
+        f"<li>{icon('time')}{esc(_sent(at) if screen.drafted else at)}</li>",
         *([f"<li>{icon('muted')}Sound removed</li>"] if screen.muted else []),
     ]
     return f'<ul class="says says-{i}" aria-label="{esc(screen.network)}">{"".join(items)}</ul>'
+
+
+def _sent(at: str) -> str:
+    """When a draft reaches the network's app."""
+    return "Sent to the app right away" if at == "Right away" else f"Sent to the app on {at}"
 
 
 def _initial(account: str) -> str:
