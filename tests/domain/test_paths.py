@@ -8,7 +8,7 @@ import pytest
 
 from videochain.domain.paths import shown_link, shown_path
 
-HOME = Path("/home/someone")
+HOME = Path(Path.cwd().anchor, "home", "someone")  # absolute on every system: a file link needs it
 
 
 def test_a_path_in_the_home_folder_is_written_from_tilde() -> None:

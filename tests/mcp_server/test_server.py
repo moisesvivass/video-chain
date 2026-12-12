@@ -21,6 +21,7 @@ from mcp_types import CallToolResult, ElicitResult, TextContent
 from tests.cli.test_cli import as_person, run
 from videochain.config.settings import load
 from videochain.domain.errors import ErrorKind, PlatformError
+from videochain.domain.paths import shown_path
 from videochain.frontend.wiring import SystemClock, chain_for
 from videochain.mcp.background import KEEP_RESULT, Jobs
 from videochain.mcp.server import as_tool, build, send_due
@@ -235,7 +236,7 @@ def test_approving_in_the_chat_shows_the_person_the_exact_post(home: Path, clip:
     assert not result.is_error and "Approved" in text(result)
     (card,) = cards
     assert "Publish to this computer" in card and "Title: Bread at home" in card and "approval " in card
-    assert str(clip) in card  # outside the videos folder: the whole path, as two files can share a name
+    assert shown_path(clip) in card  # outside the videos folder: the whole path, as two files can share a name
     assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))
 
 
