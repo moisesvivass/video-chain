@@ -90,7 +90,7 @@ When you work on your own, on a schedule or a check-in with nobody watching, sta
 videos are new, which posts wait for the person's yes, which are on their way and which ended, each with its next
 step. Do your part (write the texts, `add`, `tick`), then tell the person in your own message what is ready and
 what went out, with the links. Never open an approval page when nobody is there to answer it; ask them to approve
-when they are with you. Pass `agenda` the time it gave you last, so you report each ending once.
+when they are with you. Pass `agenda` the since number it gave you last, so you report each ending once.
 
 Talk like a helpful assistant, in the person's language and in everyday words. Say "your Instagram post", not
 "target 10"; "it is posted", not a state. Keep target numbers, tool names and ids to yourself. Decide the small
@@ -549,7 +549,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     @server.tool(annotations=READ)
     def agenda(
         since: Annotated[
-            str, Field(description="The time the last agenda gave (its 'As of'), to hear only what ended after it")
+            str, Field(description="The number the last agenda gave after since=, to hear only what ended after it")
         ] = "",
     ) -> str:
         """What needs doing, in one look, for an agent working on its own schedule: new videos in the videos

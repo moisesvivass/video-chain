@@ -4,7 +4,6 @@ tell the person. Every line names its next step, so the agent does not have to w
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
 from itertools import groupby
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -17,30 +16,27 @@ from ..services.context import Context
 from ..store.records import TargetRecord
 from .calls import IN_APP, NOT_CHECKED, Say, as_command, state_label
 from .inbox import videos_in
+from .known import KNOWN
 from .screen import NETWORKS, spoken_time
 from .show import InputError, shown
 
 SHOWN = 20  # per section: a routine reads this every few hours, so it stays short
 
 
-SINCE_LIKE = "since must be the time an earlier agenda gave, with its offset, like 2026-12-12T21:00:00+00:00"
+SINCE_LIKE = "since must be the number an earlier agenda gave after `since=`, like 1234"
 TITLE_SHOWN = 50
 
 
-def parse_since(text: str, now: datetime) -> datetime | None:
-    """The `as_of` time an earlier agenda gave, an ISO time with its offset. Empty means everything. A time
-    without an offset is refused, not guessed: read as UTC, a local time would hide or repeat endings. A time
-    still to come is refused too: it would hide everything that ends until then."""
+def parse_since(text: str, last: int) -> int | None:
+    """The cursor an earlier agenda gave: the number of the last event it covered. Empty means everything. A
+    number past the latest event is refused: it would hide every ending until then."""
     if not text.strip():
         return None
-    try:
-        value = datetime.fromisoformat(text.strip())
-    except ValueError:
-        raise InputError(SINCE_LIKE) from None
-    if value.tzinfo is None:
+    if not text.strip().isdigit():
         raise InputError(SINCE_LIKE)
-    if value > now:
-        raise InputError(f"since is later than now ({now.astimezone(UTC).isoformat()}): {SINCE_LIKE}")
+    value = int(text.strip())
+    if value > last:
+        raise InputError(f"since is past the latest event ({last}): {SINCE_LIKE}")
     return value
 
 
@@ -55,7 +51,7 @@ def agenda_text(
 ) -> str:
     """`since_as` is how this front end takes the time back: an option on the command line, an argument in a
     tool call."""
-    after = parse_since(since, ctx.clock.now())
+    after = parse_since(since, ctx.events.last_id())
     try:
         videos, trouble = videos_in(folder, create=False), ""
     except OSError as err:  # a drive unplugged, a file where the folder should be: the posts still matter
@@ -99,7 +95,7 @@ def render(
         f"for all of one video's targets at once ({say('approve', '')}). If nobody is there, do not open the "
         "page: it waits for them on their computer for an hour only.",
         (
-            f"- Video {_video(ctx, group[0])}: " + "; ".join(name(t) for t in group)
+            f"- Video {_video(ctx, group[0])}: " + "; ".join(name(t) + _fix_first(ctx, t, say) for t in group)
             for group in _by_post(found.to_approve)
         ),
     )
@@ -121,8 +117,8 @@ def render(
     )
     if not lines:
         lines.append(f"Nothing to do: no new videos in {folder}, and no post waits for anything.")
-    as_of = found.as_of.astimezone(UTC).isoformat()  # to the microsecond, as event times are kept
-    lines += ["", f"As of {as_of}. Next time pass {since_as}{as_of} to hear only what ended after this."]
+    as_of = spoken_time(found.as_of, tz)
+    lines += ["", f"As of {as_of}. Next time pass {since_as}{found.cursor} to hear only what ended after this."]
     return "\n".join(lines).strip()
 
 
@@ -137,6 +133,18 @@ def _short(text: str) -> str:
 def _by_post(targets: Iterable[TargetRecord]) -> list[list[TargetRecord]]:
     ordered = sorted(targets, key=lambda t: (t.post_id, t.id))
     return [list(group) for _, group in groupby(ordered, key=lambda t: t.post_id)]
+
+
+def _fix_first(ctx: Context, target: TargetRecord, say: Say) -> str:
+    """What stops a post from being approved, if anything: it cannot be approved anywhere until it is fixed."""
+    try:
+        problems = ctx.problems(ctx.request_for(target), ctx.clock.now())
+    except KNOWN as err:
+        return f" (fix first: {shown(str(err))})"
+    if not problems:
+        return ""
+    said = "; ".join(shown(p.message) for p in problems)
+    return f" (fix first, with {say('edit', str(target.id))}: {said})"
 
 
 def _video(ctx: Context, target: TargetRecord) -> str:
