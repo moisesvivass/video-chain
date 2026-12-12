@@ -12,17 +12,34 @@ from urllib.request import url2pathname
 
 
 def shown_path(path: Path | str, home: Path | None = None) -> str:
-    """`path` with the home folder written as `~`."""
-    path, home = Path(path), home if home is not None else Path.home()
+    """`path` with the home folder written as `~`, also when either is reached through a link (stored videos are
+    resolved paths). Without a home folder to find (a service with no user), the path as it is."""
+    path = Path(path)
+    if home is None:
+        try:
+            home = Path.home()
+        except RuntimeError:
+            return str(path)
+    for inside, base in ((path, home), (_real(path), _real(home))):
+        try:
+            rest = inside.relative_to(base)
+        except ValueError:
+            continue
+        return str(Path("~", rest)) if rest.parts else "~"
+    return str(path)
+
+
+def _real(path: Path) -> Path:
     try:
-        rest = path.relative_to(home)
-    except ValueError:
-        return str(path)
-    return str(Path("~", rest)) if rest.parts else "~"
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
 
 
 def shown_link(link: str, home: Path | None = None) -> str:
     """A post's address: a `file:` one (a post exported on this computer) as its path, any other as it is."""
     if not link.startswith("file:"):
         return link
-    return shown_path(url2pathname(urlparse(link).path), home)
+    parts = urlparse(link)
+    share = f"//{parts.netloc}" if parts.netloc not in ("", "localhost") else ""  # a network share keeps its server
+    return shown_path(url2pathname(share + parts.path), home)

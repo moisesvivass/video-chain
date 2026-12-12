@@ -11,9 +11,10 @@ from tests.fake_platform import FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target, make_context
 from videochain.config.settings import ConfigError, load
-from videochain.frontend.doctor import checks
-from videochain.frontend.inbox import list_videos
+from videochain.frontend.doctor import _check, checks
+from videochain.frontend.inbox import list_videos, videos_folder
 from videochain.frontend.screen import review_screen
+from videochain.mcp.server import card_lines
 from videochain.services.context import Refused
 from videochain.services.publish import publish
 from videochain.store.db import Database
@@ -58,3 +59,20 @@ def test_the_review_and_a_refusal_name_the_video_from_tilde(home: Path, tmp_path
     with pytest.raises(Refused) as refused:
         publish(ctx, target_id)
     assert "someone" not in str(refused.value) and "clip.mp4" in str(refused.value)
+
+
+def test_the_approval_card_names_a_video_in_the_videos_folder_by_its_name(home: Path, tmp_path: Path) -> None:
+    video = videos_folder() / "clip.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_bytes(b"video bytes")
+    ctx = make_context(Database(tmp_path / "chain.db"), FakePlatform(), FixedClock())
+    shown = review_screen(ctx, ctx.targets.get(approved_target(ctx, video)), ZoneInfo("UTC"))
+    assert "Video: clip.mp4." in card_lines(shown)
+
+
+def test_a_check_that_fails_on_a_file_does_not_name_the_person(home: Path) -> None:
+    def denied() -> str:
+        raise PermissionError(13, "Permission denied", str(home / "exports" / ".write-test"))
+
+    found = _check("local", denied)
+    assert not found.ok and "someone" not in found.detail and "Permission denied" in found.detail

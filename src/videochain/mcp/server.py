@@ -32,6 +32,7 @@ from .. import __version__
 from ..auth.agent_keys import AgentKeys
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.gate import approval_expires
+from ..domain.paths import shown_path
 from ..domain.states import State
 from ..frontend.approval_page import DECLINE, ApprovalPages, Post, Progress, Question
 from ..frontend.calls import (
@@ -157,8 +158,8 @@ def card_lines(screen: Screen) -> list[str]:
     """What goes out, in short sentences that still read well when a phone shows the card as one paragraph.
     The video by its name when it is in the videos folder, by its whole path anywhere else (two files can share a
     name), and the network's general notes left to the page: the card is for deciding."""
-    file = Path(screen.file)  # the video is on this computer, so its own path rules apply
-    video = file.name if file.parent == videos_folder() else screen.file
+    file = Path(screen.file)  # the video is on this computer, so its own path rules apply; shown with ~ for home
+    video = file.name if file.parent == Path(shown_path(videos_folder())) else screen.file
     said = [
         f"Publish to {screen.network}: {screen.account}",
         f"Video: {video}",

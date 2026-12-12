@@ -27,8 +27,11 @@ class Check:
 def _check(name: str, probe: Callable[[], str]) -> Check:
     try:
         return Check(name, True, probe())
-    except (MediaError, ConfigError, OSError) as err:
+    except (MediaError, ConfigError) as err:
         return Check(name, False, str(err))
+    except OSError as err:  # its own text names the whole path
+        where = f": {shown_path(err.filename)}" if err.filename else ""
+        return Check(name, False, f"{err.strerror or type(err).__name__}{where}")
 
 
 def checks(home: Path) -> list[Check]:
@@ -54,7 +57,7 @@ def _platform_check(settings: Settings, name: str) -> Check:
         found = _check(name, lambda: _writable(settings.export_dir))
         if not (found.ok and settings.export_dir == legacy_export_dir()):
             return found
-        own = default_export_dir(settings.home).as_posix()
+        own = Path(shown_path(default_export_dir(settings.home))).as_posix()
         hint = f'every install shares it: set export_dir = "{own}" (exports already there stay where they are)'
         return Check(name, True, f"{found.detail}; {hint}")
     account = settings.platforms[name].account

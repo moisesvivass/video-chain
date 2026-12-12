@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from videochain.domain.paths import shown_link, shown_path
 
 HOME = Path("/home/someone")
@@ -25,3 +27,23 @@ def test_a_post_exported_on_this_computer_is_named_by_its_path_and_a_web_link_st
         Path("~", "video-chain-exports", "3", "video.mp4")
     )
     assert shown_link("https://www.youtube.com/shorts/abc", HOME) == "https://www.youtube.com/shorts/abc"
+
+
+def test_a_home_reached_through_a_link_is_still_written_from_tilde(tmp_path: Path) -> None:
+    real = tmp_path / "data" / "someone"
+    (real / "Videos").mkdir(parents=True)
+    (tmp_path / "home").symlink_to(tmp_path / "data")
+    linked = tmp_path / "home" / "someone"
+    assert shown_path(real / "Videos" / "clip.mp4", linked) == str(Path("~", "Videos", "clip.mp4"))
+
+
+def test_without_a_home_folder_the_path_is_written_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_home(cls: type[Path]) -> Path:
+        raise RuntimeError("Could not determine home directory")
+
+    monkeypatch.setattr(Path, "home", classmethod(no_home))
+    assert shown_path(Path("/srv/clip.mp4")) == str(Path("/srv/clip.mp4"))
+
+
+def test_a_post_exported_to_a_network_share_keeps_its_server() -> None:
+    assert "nas" in shown_link("file://nas/videos/3/video.mp4", HOME)
