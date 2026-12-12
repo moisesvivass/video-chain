@@ -52,7 +52,8 @@ def _cloudflare(port: int, name: str | None) -> list[str]:
 
 def _ngrok(port: int, name: str | None) -> list[str]:
     fixed = ["--url", name] if name else []  # without it ngrok uses the account's own free domain
-    return ["http", str(port), *fixed, "--log", "stdout", "--log-format", "logfmt"]
+    # --inspect=false: ngrok's local inspector would otherwise keep every request, keys included, on port 4040
+    return ["http", str(port), *fixed, "--inspect=false", "--log", "stdout", "--log-format", "logfmt"]
 
 
 def _tailscale(port: int, name: str | None) -> list[str]:
@@ -97,7 +98,7 @@ PROVIDERS: dict[str, Provider] = {
 }
 # The order `--tunnel` with no name tries them in. Only fixed addresses: an agent's sign-in is tied to the
 # address, so a new one each start would mean adding the connector again. A quick tunnel is for a try only,
-# by its name. (Recommended order, not yet the owner's choice: ngrok first.)
+# by its name.
 PREFERENCE = ("ngrok", "tailscale")
 
 

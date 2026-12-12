@@ -79,6 +79,7 @@ def test_each_provider_listens_to_this_computer_only() -> None:
         "8790",
         "--url",
         "me.ngrok-free.app",
+        "--inspect=false",
         "--log",
         "stdout",
         "--log-format",
