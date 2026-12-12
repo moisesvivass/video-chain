@@ -12,6 +12,10 @@ What changed in each version, for the people who use video-chain. The format fol
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode
   with OAuth. A video-chain page opens, you type the key you made for that agent, and you press Allow. The key is
   tied to the agent's site. Revoking it ends the sign-in at once.
+- **Connect agents in the cloud in one step.** `videochain-mcp --tunnel` starts HTTP mode and your tunnel
+  (ngrok or Tailscale Funnel; Cloudflare's quick tunnel for a try), sets its public address by itself and prints
+  the connector address to paste into Claude, Duet or Muse. Closing it closes the tunnel. Your tunnel's own login
+  stays in that program.
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
 
