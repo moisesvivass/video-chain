@@ -15,7 +15,7 @@ from ..domain.models import Checkpoint, Found, Processing, Published, PublishReq
 from ..domain.states import Event, State
 from ..media.probe import file_changed
 from ..store.records import TargetRecord
-from ..store.targets import Outcome
+from ..store.targets import Outcome, Step
 from .context import Context, HasProblems, Refused
 
 TRANSIENT_PAUSE = timedelta(minutes=15)
@@ -161,14 +161,12 @@ def _run(ctx: Context, request: PublishRequest, checkpoint: Checkpoint | None) -
     if isinstance(result, Processing):
         return ctx.targets.apply(target_id, Event.PROCESSING, now, detail={"detail": result.detail})
     assert isinstance(result, Published)
-    published = ctx.targets.apply(
-        target_id, Event.PUBLISHED, now, outcome=Outcome(remote_id=result.remote_id, remote_url=result.url)
-    )
+    live = Outcome(remote_id=result.remote_id, remote_url=result.url)
     if not result.dropped:
-        return published
-    # Live, but not as approved, by the platform's own word: the read-back would find it too, only later.
-    outcome = Outcome(error=result.dropped)
-    return ctx.targets.apply(target_id, Event.MISMATCH, now, outcome=outcome, detail={"by": "platform"})
+        return ctx.targets.apply(target_id, Event.PUBLISHED, now, outcome=live)
+    # Live, but not as approved, by the platform's own word; the read-back may not see what was dropped (tags).
+    cut = Step(Event.MISMATCH, Outcome(error=result.dropped), {"by": "platform"})
+    return ctx.targets.apply_both(target_id, now, Step(Event.PUBLISHED, live), cut)
 
 
 def _on_error(ctx: Context, target_id: int, err: PlatformError) -> TargetRecord:

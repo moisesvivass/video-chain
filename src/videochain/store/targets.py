@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -53,6 +53,15 @@ class Outcome:
     paused_until: datetime | None = None
     error: str | None = None
     release_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Step:
+    """One event for `TargetRepo.apply_both`, with what it writes."""
+
+    event: Event
+    outcome: Outcome = field(default_factory=Outcome)
+    detail: Mapping[str, Any] = field(default_factory=dict)
 
 
 class TargetRepo:
@@ -259,6 +268,16 @@ class TargetRepo:
                     "INSERT INTO intents (target_id, digest, opened_at) VALUES (?, ?, ?)", (target_id, digest, iso(now))
                 )
             self._apply(conn, target, event, now, dict(detail or {}), outcome or Outcome())
+        return self.get(target_id)
+
+    def apply_both(self, target_id: int, now: datetime, first: Step, then: Step) -> TargetRecord:
+        """Two events that must land together or not at all, such as a post the platform published and, by its
+        own word, cut: a crash between them must not leave it looking whole. Neither may open an intent."""
+        if {first.event, then.event} & OPENS_INTENT:
+            raise ValueError("apply_both cannot open an upload intent")
+        with self.db.tx() as conn:
+            for step in (first, then):
+                self._apply(conn, self._row(conn, target_id), step.event, now, dict(step.detail), step.outcome)
         return self.get(target_id)
 
     # --- internals

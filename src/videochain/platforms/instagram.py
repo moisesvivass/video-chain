@@ -46,15 +46,26 @@ DROPPED = {
 ISSUE_CODE = re.compile(r"[A-Z][A-Z_]{0,63}")
 
 
-def dropped(issue: object) -> str:
-    """What the person is told about a `config_issue`; empty when there is none."""
-    if not issue:
-        return ""
-    code = str(issue)
-    if code in DROPPED:
-        return DROPPED[code]
-    named = code if ISSUE_CODE.fullmatch(code) else "an issue it did not name"
-    return f"Instagram published the Reel but left part of it out ({named}): check it in the Instagram app"
+def dropped(issue: str) -> str:
+    """What the person is told about a `config_issue` (one code, or several joined by commas); empty when none."""
+    said = []
+    for code in filter(None, (part.strip().upper() for part in issue.split(","))):
+        if code in DROPPED:
+            said.append(DROPPED[code])
+        else:
+            named = code if ISSUE_CODE.fullmatch(code) else "an issue it did not name"
+            said.append(
+                f"Instagram published the Reel but left part of it out ({named}): check it in the Instagram app"
+            )
+    return "; ".join(dict.fromkeys(said))
+
+
+def issue_of(answer: dict[str, Any]) -> str:
+    """media_publish's `config_issue` as text for the checkpoint: the reference shows one string; a list is
+    joined in case it ever comes as one."""
+    issue = answer.get("config_issue") or ""
+    codes = issue if isinstance(issue, list) else [issue]
+    return ",".join(str(code) for code in codes)[:200]
 
 
 def _post(item: dict[str, Any]) -> RemotePost:
@@ -177,7 +188,7 @@ class InstagramPlatform(GraphPlatform):
             if err.kind is ErrorKind.INVALID and self._is_published(container):
                 raise PlatformError(ErrorKind.UNCERTAIN, f"published, though Instagram said: {err.reason}") from None
             raise
-        media_id, issue = str(published["id"]), str(published.get("config_issue") or "")[:64]
+        media_id, issue = str(published["id"]), issue_of(published)
         done: Checkpoint = {"container_id": container, "phase": "published", "media_id": media_id}
         save({**done, "config_issue": issue} if issue else done)
         return self._published(media_id, issue)

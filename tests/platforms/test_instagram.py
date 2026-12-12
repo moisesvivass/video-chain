@@ -48,7 +48,7 @@ class Graph:
             "media_url": CDN,
         }
         self.errors: dict[str, httpx.Response] = {}
-        self.config_issue = ""
+        self.config_issue: str | list[str] = ""
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         request.read()
@@ -378,10 +378,11 @@ def test_instagrams_own_throttle_code_pauses(instagram: InstagramPlatform, graph
         ("USER_TAGGING_FAILURE", "without its tagged people"),
         ("SOMETHING_NEW", "left part of it out (SOMETHING_NEW)"),
         ("<b>odd</b> words", "left part of it out (an issue it did not name)"),
+        (["CAPTION_NOT_ATTACHED", "user_tagging_failure"], "without its text: add the text in the Instagram app; "),
     ],
 )
 def test_a_reel_published_with_a_part_left_out_is_live_and_says_what(
-    instagram: InstagramPlatform, graph: Graph, req: PublishRequest, issue: str, said: str
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest, issue: str | list[str], said: str
 ) -> None:
     """media_publish answers with the live Reel and `config_issue` (Oct 5 2026): Meta says reconcile, not fail.
     It is kept in the checkpoint, so a resume says it too."""
@@ -389,7 +390,7 @@ def test_a_reel_published_with_a_part_left_out_is_live_and_says_what(
     saved: list[Checkpoint] = []
     result = instagram.publish(req, None, saved.append)
     assert isinstance(result, Published) and result.remote_id == MEDIA and said in result.dropped
-    assert saved[-1]["config_issue"] == issue
+    assert saved[-1]["config_issue"] == (",".join(issue) if isinstance(issue, list) else issue)
     again = instagram.publish(req, saved[-1], saved.append)
     assert isinstance(again, Published) and said in again.dropped and graph.calls.count("publish") == 1
 
