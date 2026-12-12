@@ -89,6 +89,26 @@ MIGRATIONS: tuple[str, ...] = (
     CREATE TRIGGER events_no_delete BEFORE DELETE ON events
         BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
     """,
+    # 2: phones paired to approve from (decision 0007), and which way each approval came
+    """
+    CREATE TABLE devices (
+        id           INTEGER PRIMARY KEY,
+        name         TEXT NOT NULL,
+        key_sha256   TEXT NOT NULL UNIQUE,
+        paired_at    TEXT NOT NULL,
+        last_seen_at TEXT,
+        removed_at   TEXT
+    );
+
+    CREATE TABLE pairings (
+        code_sha256 TEXT PRIMARY KEY,
+        expires_at  TEXT NOT NULL,
+        used_at     TEXT,
+        failures    INTEGER NOT NULL DEFAULT 0
+    );
+
+    ALTER TABLE approvals ADD COLUMN via TEXT NOT NULL DEFAULT '';
+    """,
 )
 
 

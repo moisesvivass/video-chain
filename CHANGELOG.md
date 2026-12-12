@@ -7,6 +7,9 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Added
 
+- **Approve from your phone.** With `videochain-mcp --phone-host NAME`, a phone you pair once (a QR code on this
+  computer) shows what waits for your yes and approves it, through your own Tailscale network. A leaked link opens
+  nothing, and each approval records where it was given. See `docs/agents/phone.md`.
 - **An agenda for agents that work on their own.** The `agenda` tool (and `videochain agenda`) says in one read
   which videos in your videos folder are new, which posts wait for your yes, which are on their way, what only you
   can settle and what went out, each with its next step. With `since`, a routine hears each ending once. Agents are

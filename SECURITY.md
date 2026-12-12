@@ -100,6 +100,15 @@ network accepts it.
 An upload is never started twice for the same approval. When the chain cannot tell whether a post went
 out, it stops and asks you to check.
 
+## Approving from a phone
+
+With `--phone-host`, a paired phone approves posts from its own page, through the person's Tailscale network
+([guide](docs/agents/phone.md), [decision 0007](docs/decisions/0007-approval-from-a-phone.md)). The page has its
+own port, works only with a paired phone's key (an `HttpOnly`, `Secure`, `SameSite=Strict` cookie), refuses
+requests that did not come through Tailscale Serve, and takes a form only from its own origin. Phones are paired
+and removed only from the computer itself, with a QR code that works once for five minutes. A program already
+running on the computer as the person could pair a phone; the list of paired phones shows it.
+
 ## Costs
 
 The platform APIs the chain uses are free. Each has daily limits, and when one is reached the chain pauses

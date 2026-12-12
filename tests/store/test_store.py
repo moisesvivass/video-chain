@@ -6,7 +6,7 @@ import pytest
 from tests.factories import NOW, media
 from videochain.domain.models import Sound, Visibility
 from videochain.domain.states import Event, IllegalTransition, State
-from videochain.store.db import Database
+from videochain.store.db import MIGRATIONS, Database
 from videochain.store.events import EventLog
 from videochain.store.posts import PostRepo
 from videochain.store.targets import NotEditable, Outcome, TargetRepo
@@ -35,7 +35,7 @@ def approved(targets: TargetRepo, target_id: int, digest: str = "d1") -> None:
 
 def test_migrates_once_and_reopens(tmp_path: Path) -> None:
     Database(tmp_path / "a.db").close()
-    assert Database(tmp_path / "a.db").version == 1
+    assert Database(tmp_path / "a.db").version == len(MIGRATIONS)
 
 
 def test_events_are_append_only(db: Database, target_id: int) -> None:
@@ -158,3 +158,27 @@ def test_the_column_allow_list_names_only_real_columns(db: Database) -> None:
 
     real = {row["name"] for row in db.conn.execute("PRAGMA table_info(targets)")}
     assert real >= _COLUMNS
+
+
+def test_a_first_version_database_gains_phones_and_keeps_its_approvals(tmp_path: Path) -> None:
+    import sqlite3
+
+    from videochain.store.db import _statements
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    for statement in _statements(MIGRATIONS[0]):
+        conn.execute(statement)
+    conn.execute("PRAGMA user_version = 1")
+    conn.execute("INSERT INTO posts VALUES (1, 'a.mp4', 'h', 1, 1, 1, 1, 1, 1, '', '2026-12-01T00:00:00+00:00')")
+    conn.execute(
+        "INSERT INTO targets (id, post_id, platform, account_id, state, visibility, sound, updated_at)"
+        " VALUES (1, 1, 'local', 'me', 'approved', 'private', 'keep', '2026-12-01T00:00:00+00:00')"
+    )
+    conn.execute("INSERT INTO approvals (target_id, digest, approved_at) VALUES (1, 'd', '2026-12-01T00:00:00+00:00')")
+    conn.commit()
+    conn.close()
+    db = Database(path)
+    assert db.version == len(MIGRATIONS)
+    assert [tuple(r) for r in db.conn.execute("SELECT digest, via FROM approvals")] == [("d", "")]
+    assert db.conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0

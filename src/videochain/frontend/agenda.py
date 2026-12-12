@@ -14,6 +14,7 @@ from ..domain.states import State
 from ..media.probe import sha256_file
 from ..services.agenda import Agenda, agenda
 from ..services.context import Context
+from ..store.devices import DeviceRepo
 from ..store.records import TargetRecord
 from .calls import IN_APP, NOT_CHECKED, Say, as_command, state_label
 from .inbox import videos_in
@@ -95,9 +96,14 @@ def render(
         (f"- {name(t)}, video {_video(ctx, t)}" for t in found.to_write),
     )
     section(
-        "Ready, waiting only for the person's yes. Tell them, and when they are there to answer, ask for it "
-        f"for all of one video's targets at once ({say('approve', '')}). If nobody is there, do not open the "
-        "page: it waits for them on their computer for an hour only.",
+        (
+            "Ready, waiting only for the person's yes. They have a paired phone: tell them it waits there, on their "
+            "phone's video-chain page, and they approve it whenever they like. Do not open the computer's page."
+            if DeviceRepo(ctx.posts.db).paired()
+            else "Ready, waiting only for the person's yes. Tell them, and when they are there to answer, ask for "
+            f"it for all of one video's targets at once ({say('approve', '')}). If nobody is there, do not open "
+            "the page: it waits for them on their computer for an hour only."
+        ),
         (
             f"- Video {_video(ctx, group[0])}: " + "; ".join(name(t) for t in group)
             for group in _by_post(found.to_approve)
