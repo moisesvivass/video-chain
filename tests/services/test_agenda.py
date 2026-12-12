@@ -109,7 +109,7 @@ def test_since_reports_each_ending_once(tmp_path: Path) -> None:
     second = target(ctx, post.id, "tiktok", text="Two")
     move(ctx, second, Event.APPROVE, Event.START, Event.FAIL, outcome=Outcome(error="too long"))
 
-    assert [t.id for t in agenda(ctx, [], never).ended] == [first, second]
+    assert [t.id for t in agenda(ctx, [], never).ended] == [second, first]  # newest first
     assert [t.id for t in agenda(ctx, [], never, since=looked).ended] == [second]
     assert agenda(ctx, [], never, since=clock.now()).empty
 
@@ -122,3 +122,47 @@ def test_a_file_that_vanishes_while_looking_is_skipped(tmp_path: Path) -> None:
 
     assert agenda(ctx, [gone], never).new_videos == ()
     assert agenda(ctx, [], never).to_write == ()
+
+
+def test_a_post_verified_after_it_was_reported_is_not_reported_again(tmp_path: Path) -> None:
+    clock = FixedClock()
+    ctx = chain(tmp_path, clock)
+    post = ctx.posts.add(video(tmp_path / "videos", "a.mp4"), "a" * 64, media(), "", clock.now())
+    live = target(ctx, post.id, "youtube", text="One")
+    move(ctx, live, Event.APPROVE, Event.START, Event.PUBLISHED, outcome=Outcome(remote_id="1"))
+    clock.advance(timedelta(seconds=1))
+    reported = agenda(ctx, [], never)
+    assert [t.id for t in reported.ended] == [live]
+    clock.advance(timedelta(minutes=2))
+    move(ctx, live, Event.VERIFIED)
+
+    assert agenda(ctx, [], never, since=reported.as_of).ended == ()
+
+
+def test_a_retried_post_that_ends_again_is_reported_again_and_the_newest_ending_comes_first(tmp_path: Path) -> None:
+    clock = FixedClock()
+    ctx = chain(tmp_path, clock)
+    post = ctx.posts.add(video(tmp_path / "videos", "a.mp4"), "a" * 64, media(), "", clock.now())
+    retried = target(ctx, post.id, "youtube", text="One")
+    move(ctx, retried, Event.APPROVE, Event.START, Event.FAIL, outcome=Outcome(error="too long"))
+    clock.advance(timedelta(minutes=1))
+    other = target(ctx, post.id, "tiktok", text="Two")
+    move(ctx, other, Event.APPROVE, Event.START, Event.PUBLISHED, outcome=Outcome(remote_id="2"))
+    looked = clock.now()
+    clock.advance(timedelta(minutes=1))
+    ctx.targets.write_draft(retried, text="Shorter", title="", tags=(), author="agent", now=clock.now())
+    move(ctx, retried, Event.APPROVE, Event.START, Event.PUBLISHED, outcome=Outcome(remote_id="1"))
+
+    assert [t.id for t in agenda(ctx, [], never).ended] == [retried, other]
+    assert [t.id for t in agenda(ctx, [], never, since=looked).ended] == [retried]
+
+
+def test_a_new_export_over_an_added_file_is_new_again(tmp_path: Path) -> None:
+    clock = FixedClock()
+    ctx = chain(tmp_path, clock)
+    path = video(tmp_path / "videos", "bread.mp4")
+    ctx.posts.add(path, "a" * 64, media(size_bytes=SIZE), "", clock.now())
+    assert agenda(ctx, [path], never).new_videos == ()
+    path.write_bytes(b"w" * (SIZE + 10))
+
+    assert agenda(ctx, [path], lambda _: "c" * 64).new_videos == (path,)

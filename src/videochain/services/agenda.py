@@ -23,6 +23,9 @@ COMING = (State.APPROVED, State.QUEUED)
 WORKING = (State.PUBLISHING, State.PROCESSING)
 PERSON = (State.UNCERTAIN, State.MISMATCH)
 ENDED = (State.PUBLISHED, State.VERIFIED, State.FAILED)
+# One ending can pass through several of these (published, then verified, maybe mismatch and accepted): it ended
+# when the last run of them began, so a routine hears about it once.
+AFTER_END = frozenset(s.value for s in (*ENDED, State.MISMATCH))
 
 
 @dataclass(frozen=True)
@@ -36,7 +39,7 @@ class Agenda:
     coming: tuple[TargetRecord, ...]  # approved, waiting for their time or for the next send
     working: tuple[TargetRecord, ...]  # uploading or being processed by the network
     needs_person: tuple[TargetRecord, ...]  # only the person can settle these (and a sign-in that ran out)
-    ended: tuple[TargetRecord, ...]  # published, verified or failed since `since` (everything when no `since`)
+    ended: tuple[TargetRecord, ...]  # published or failed after `since` (all when no `since`), newest first
 
     @property
     def empty(self) -> bool:
@@ -53,9 +56,11 @@ def agenda(
 ) -> Agenda:
     """Everything the chain knows, sorted by what it waits for. `videos` are the files in the videos folder;
     `fingerprint` (the file's sha256) is only called for a file whose size matches a video already added, so a
-    renamed or moved copy is not offered again and a folder of large files is not read through on every look."""
+    renamed or moved copy is not offered again and a folder of large files is not read through on every look. A
+    file at the path of a video already added is new again only if its size changed (a new export over it)."""
+    as_of = ctx.clock.now()  # before reading: an ending that lands while this runs is reported next time
     posts = ctx.posts.all()
-    known_paths = {_same(post.source_path) for post in posts}
+    known_paths = {_same(post.source_path): post.media.size_bytes for post in posts}
     sizes = {post.media.size_bytes for post in posts}
     hashes = {post.source_sha256 for post in posts}
     targets = [target for post in posts for target in ctx.targets.for_post(post.id)]
@@ -68,36 +73,49 @@ def agenda(
 
     paused = by_state.get(State.PAUSED, [])
     signed_out = [t for t in paused if t.paused_until is None]  # an auth error: nothing resumes until they sign in
+    endings = {t.id: when for t in picked(ENDED) if (when := _ended_at(ctx, t)) is not None}
+    ended = [t for t in picked(ENDED) if since is None or endings.get(t.id, as_of) > since]
     return Agenda(
-        as_of=ctx.clock.now(),
+        as_of=as_of,
         new_videos=tuple(_new(videos, known_paths, sizes, hashes, fingerprint)),
         to_write=picked(WRITE),
         to_approve=picked(APPROVE),
         coming=picked(COMING),
         working=tuple(sorted([*picked(WORKING), *(t for t in paused if t.paused_until is not None)], key=_id)),
         needs_person=tuple(sorted([*picked(PERSON), *signed_out], key=_id)),
-        ended=tuple(t for t in picked(ENDED) if since is None or _ended_after(ctx, t, since)),
+        ended=tuple(sorted(ended, key=lambda t: (endings.get(t.id, as_of), t.id), reverse=True)),
     )
 
 
 def _new(
-    videos: Iterable[Path], known: set[Path], sizes: set[int], hashes: set[str], fingerprint: Callable[[Path], str]
+    videos: Iterable[Path],
+    known: dict[Path, int],
+    sizes: set[int],
+    hashes: set[str],
+    fingerprint: Callable[[Path], str],
 ) -> Iterable[Path]:
     for path in videos:
-        if _same(path) in known:
-            continue
         try:
-            if path.stat().st_size in sizes and fingerprint(path) in hashes:
+            size = path.stat().st_size
+            if known.get(_same(path)) == size:
+                continue  # the file that was added, still there
+            if size in sizes and fingerprint(path) in hashes:
                 continue  # the same video under another name or in another place
         except OSError:
             continue  # gone, or still being copied in: the next look sees it
         yield path
 
 
-def _ended_after(ctx: Context, target: TargetRecord, since: datetime) -> bool:
-    """Whether the target reached the state it is in after `since`: its last state change is that late."""
-    changes = [e for e in ctx.events.for_target(target.id) if e.detail.get("to") == target.state.value]
-    return bool(changes) and changes[-1].at > since
+def _ended_at(ctx: Context, target: TargetRecord) -> datetime | None:
+    """When the target's latest ending began: the first of the state changes, counted back from the last one,
+    that all lead to an ended state. A retry after a failure starts a new ending; a verify after a publish
+    does not."""
+    began = None
+    for event in reversed([e for e in ctx.events.for_target(target.id) if "to" in e.detail]):
+        if event.detail["to"] not in AFTER_END:
+            break
+        began = event.at
+    return began
 
 
 def _same(path: Path) -> Path:

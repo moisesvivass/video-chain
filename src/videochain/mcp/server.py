@@ -556,7 +556,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         folder, posts waiting for the person's yes, posts on their way, what only the person can settle, and what
         ended (with links). Reads only; changes nothing."""
         with opened(home) as (settings, ctx):
-            return agenda_text(settings, ctx, videos_folder(), since, say=as_tool)
+            return agenda_text(settings, ctx, videos_folder(), since, say=as_tool, since_as="since=")
 
     @server.tool(annotations=READ)
     def status() -> str:

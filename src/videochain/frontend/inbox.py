@@ -3,6 +3,7 @@ files (one in the cloud, reaching video-chain over HTTP) can still name one by i
 
 from __future__ import annotations
 
+import errno
 import os
 from datetime import datetime
 from pathlib import Path
@@ -19,15 +20,25 @@ def videos_folder() -> Path:
     return Path(env).expanduser() if env else Path.home() / "Videos" / "video-chain"
 
 
-def videos_in(folder: Path) -> list[Path]:
-    """The video files in the folder, newest first. Makes the folder the first time, so the person finds it."""
+def videos_in(folder: Path, *, create: bool = True) -> list[Path]:
+    """The video files in the folder, newest first. Makes the folder the first time, so the person finds it,
+    unless `create` is off (a call that only reads). A file that goes away while it is listed is left out."""
     if not folder.is_dir():
+        if folder.exists():
+            raise NotADirectoryError(errno.ENOTDIR, "not a folder", str(folder))
+        if not create:
+            return []
         folder.mkdir(parents=True, exist_ok=True)
-    return sorted(
-        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
+    found: list[tuple[float, Path]] = []
+    for path in folder.iterdir():
+        if path.suffix.lower() not in VIDEO_SUFFIXES:
+            continue
+        try:
+            if path.is_file():
+                found.append((path.stat().st_mtime, path))
+        except OSError:
+            continue
+    return [path for _, path in sorted(found, key=lambda pair: pair[0], reverse=True)]
 
 
 def list_videos(folder: Path) -> str:

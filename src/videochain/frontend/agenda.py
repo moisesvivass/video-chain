@@ -41,19 +41,31 @@ def agenda_text(
     since: str = "",
     say: Say = as_command,
     fingerprint: Callable[[Path], str] = sha256_file,
+    since_as: str = "--since ",
 ) -> str:
-    found = agenda(ctx, videos_in(folder), fingerprint, parse_since(since))
-    return render(found, ctx, settings, folder, say, since=bool(since.strip()))
+    """`since_as` is how this front end takes the time back: an option on the command line, an argument in a
+    tool call."""
+    after = parse_since(since)
+    try:
+        videos, trouble = videos_in(folder, create=False), ""
+    except OSError as err:  # a drive unplugged, a file where the folder should be: the posts still matter
+        videos, trouble = [], f"The videos folder {folder} could not be read ({err.strerror or type(err).__name__})."
+    found = agenda(ctx, videos, fingerprint, after)
+    text = render(found, ctx, settings, folder, say, since=after is not None, since_as=since_as)
+    return f"{trouble}\n\n{text}" if trouble else text
 
 
-def render(found: Agenda, ctx: Context, settings: Settings, folder: Path, say: Say, *, since: bool) -> str:
+def render(
+    found: Agenda, ctx: Context, settings: Settings, folder: Path, say: Say, *, since: bool, since_as: str
+) -> str:
     tz = settings.timezone
     lines: list[str] = []
 
-    def section(title: str, rows: Iterable[str]) -> None:
+    def section(title: str, rows: Iterable[str], listed_by: str = "status") -> None:
         rows = list(rows)
         if rows:
-            more = [f"  ...and {len(rows) - SHOWN} more: {say('status', '')} lists them."] if len(rows) > SHOWN else []
+            extra = len(rows) - SHOWN
+            more = [f"  ...and {extra} more: {say(listed_by, '')} lists them."] if extra > 0 else []
             lines.extend(["", title, *rows[:SHOWN], *more])
 
     def name(target: TargetRecord) -> str:
@@ -66,6 +78,7 @@ def render(found: Agenda, ctx: Context, settings: Settings, folder: Path, say: S
         f"New videos in {folder}, not added yet. Ask the person what each one is about and where it goes, then "
         f"{say('add', '')} it with the text you write:",
         (f"- {shown(path.name)}" for path in found.new_videos),
+        listed_by="videos",
     )
     section(
         f"Added, with no text yet. Write it with {say('edit', 'TARGET')}:",
@@ -98,8 +111,8 @@ def render(found: Agenda, ctx: Context, settings: Settings, folder: Path, say: S
     )
     if not lines:
         lines.append(f"Nothing to do: no new videos in {folder}, and no post waits for anything.")
-    as_of = found.as_of.astimezone(UTC).isoformat(timespec="seconds")
-    lines += ["", f"As of {as_of}. Next time pass since={as_of} to hear only what ended after this."]
+    as_of = found.as_of.astimezone(UTC).isoformat()  # to the microsecond, as event times are kept
+    lines += ["", f"As of {as_of}. Next time pass {since_as}{as_of} to hear only what ended after this."]
     return "\n".join(lines).strip()
 
 
@@ -114,7 +127,7 @@ def _video(ctx: Context, target: TargetRecord) -> str:
 
 def _working(target: TargetRecord, tz: ZoneInfo) -> str:
     if target.state is State.PAUSED and target.paused_until is not None:
-        return f"paused by the network, tries again after {target.paused_until.astimezone(tz).strftime('%H:%M %Z')}"
+        return f"paused by the network, tries again after {spoken_time(target.paused_until, tz)}"
     return "uploading" if target.state is State.PUBLISHING else "the network is still processing it"
 
 

@@ -721,3 +721,13 @@ def test_an_agent_on_its_own_schedule_learns_what_to_do_from_the_agenda(
     assert "Ended" not in text(call(home, "agenda", since=as_of))
     bad = call(home, "agenda", since="yesterday")
     assert bad.is_error and "since must be" in text(bad)
+
+
+def test_the_agenda_still_shows_the_posts_when_the_videos_folder_cannot_be_read(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    not_a_folder = tmp_path / "Videos"
+    not_a_folder.write_text("a file where the folder should be", encoding="utf-8")
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(not_a_folder))
+    result = call(home, "agenda")
+    assert not result.is_error and "could not be read" in text(result) and "As of" in text(result)
