@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import tempfile
+from collections.abc import Mapping
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
@@ -21,7 +22,7 @@ from ..store.records import TargetRecord
 from .calls import state_label
 from .inbox import videos_folder
 from .known import KNOWN
-from .screen import NETWORKS, WHO, is_draft, review_screen, spoken_time
+from .screen import NETWORKS, WHO, Screen, is_draft, review_screen, spoken_time
 from .show import shown
 
 Group = Literal["needs", "going", "posted", "stopped"]
@@ -72,21 +73,24 @@ def video_name(file: Path) -> str:
     return shown(file.name if file.parent == videos_folder() else str(file))
 
 
-def post_card(settings: Settings, ctx: Context, target_id: int) -> dict[str, Any]:
+def post_card(
+    settings: Settings, ctx: Context, target_id: int, known: Mapping[int, Screen] | None = None
+) -> dict[str, Any]:
     """The video of `target_id` with the post each of its networks gets, as it will look there. A post still
     waiting for approval shows what would go out and anything that stops it; one already on its way or posted
-    shows where it stands and its link. Cancelled ones are left out."""
+    shows where it stands and its link. Cancelled ones are left out. `known`: review screens the caller already
+    worked out, by target, so the network is not asked for the account's name twice."""
     asked = ctx.targets.get(target_id)
     post = ctx.posts.get(asked.post_id)
     cards = [
-        _network_card(settings, ctx, target)
+        _network_card(settings, ctx, target, (known or {}).get(target.id))
         for target in ctx.targets.for_post(post.id)
         if target.state is not State.CANCELLED
     ]
     return {"view": "post", "video": video_name(post.source_path), "asked": target_id, "posts": cards}
 
 
-def _network_card(settings: Settings, ctx: Context, target: TargetRecord) -> dict[str, Any]:
+def _network_card(settings: Settings, ctx: Context, target: TargetRecord, screen: Screen | None) -> dict[str, Any]:
     draft = ctx.targets.draft(target.id)
     card: dict[str, Any] = {
         "target": target.id,
@@ -108,7 +112,7 @@ def _network_card(settings: Settings, ctx: Context, target: TargetRecord) -> dic
     }
     if target.state is State.DRAFTED:  # exactly what the approval will show, from the same screen
         with suppress(*KNOWN):
-            screen = review_screen(ctx, target, settings.timezone)
+            screen = screen or review_screen(ctx, target, settings.timezone)
             card |= {
                 "account": screen.account,
                 "who": screen.who,

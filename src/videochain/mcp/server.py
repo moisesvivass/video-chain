@@ -574,12 +574,11 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         with opened(home) as (settings, ctx):
             shown = target_text(settings, ctx, target)
             record = ctx.targets.get(target)
-            card = post_card(settings, ctx, target)
             post = ctx.posts.get(record.post_id)
             picture = still(post.source_path, post.media.duration_s)
             meta: dict[str, object] | None = {"videochain/still": picture} if picture else None
             if record.state is not State.DRAFTED:
-                return with_screen(shown, card, meta)
+                return with_screen(shown, post_card(settings, ctx, target), meta)
             screen = review_screen(ctx, record, settings.timezone)
             step = (
                 FIX_FIRST
@@ -587,7 +586,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
                 else f"To publish it, the person approves it with {as_tool('approve', str(target))}."
             )
             said = "\n".join([shown, "\nWhat would be published", *screen.lines, step])  # the draft as is
-            return with_screen(said, card, meta)
+            return with_screen(said, post_card(settings, ctx, target, {target: screen}), meta)
 
     @server.tool(annotations=WRITES)
     def add(

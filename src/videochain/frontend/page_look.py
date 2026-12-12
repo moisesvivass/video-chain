@@ -30,7 +30,7 @@ NETWORK_MARKS = {
         f'<path d="{_NOTE}" stroke="#fe2c55" transform="translate(.7 .5)"/><path d="{_NOTE}" stroke="#fff"/></g>'
     ),
 }
-_LINES = {
+ICON_SHAPES = {
     "everyone": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.4 5 12.6 0 18M12 3c-5 5.4-5 12.6 0 18"/>',
     "link": '<path d="M9.5 14.5l5-5M8 11l-2.2 2.2a3.5 3.5 0 0 0 5 5L13 16M16 13l2.2-2.2a3.5 3.5 0 0 0-5-5L11 8"/>',
     "lock": '<rect x="5" y="11" width="14" height="9.5" rx="2.6"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -49,7 +49,18 @@ def network_mark(network: str) -> str:
 
 
 def icon(name: str) -> str:
-    return f'<svg class=icon viewBox="0 0 24 24" {HIDDEN}>{_LINES[name]}</svg>'
+    return f'<svg class=icon viewBox="0 0 24 24" {HIDDEN}>{ICON_SHAPES[name]}</svg>'
+
+
+# The two palettes every screen shares: the pages in the browser and the screens inside the chat.
+LIGHT = (
+    "--ink: #0c0d10; --paper: #ffffff; --soft: #f2f3f5; --muted: #5c626d; --line: #e2e4e9; --act: #0c0d10; "
+    "--act-ink: #ffffff; --open: #ffe9b8; --open-ink: #583b00; --good: #12804a; --bad: #b3261e; --stage: #17181c;"
+)
+DARK = (
+    "--ink: #f3f4f6; --paper: #131418; --soft: #1f2127; --muted: #a3a9b5; --line: #2c2f37; --act: #ffffff; "
+    "--act-ink: #0c0d10; --open: #4d3a10; --open-ink: #ffe0a0; --good: #57d393; --bad: #ff8f86; --stage: #08090b;"
+)
 
 
 def document(nonce: str, title: str, body: str, *, refresh: str = "") -> str:
@@ -63,16 +74,13 @@ def document(nonce: str, title: str, body: str, *, refresh: str = "") -> str:
     )
 
 
-_STYLE = re.sub(
-    r"\s*\n\s*",
-    "\n",
-    """
-:root { color-scheme: light dark; --ink: #0c0d10; --paper: #ffffff; --soft: #f2f3f5; --muted: #5c626d;
-  --line: #e2e4e9; --act: #0c0d10; --act-ink: #ffffff; --open: #ffe9b8; --open-ink: #583b00; --good: #12804a;
-  --bad: #b3261e; --stage: #17181c; }
-@media (prefers-color-scheme: dark) { :root { --ink: #f3f4f6; --paper: #131418; --soft: #1f2127; --muted: #a3a9b5;
-  --line: #2c2f37; --act: #ffffff; --act-ink: #0c0d10; --open: #4d3a10; --open-ink: #ffe0a0; --good: #57d393;
-  --bad: #ff8f86; --stage: #08090b; } }
+_STYLE = (
+    re.sub(
+        r"\s*\n\s*",
+        "\n",
+        """
+:root { color-scheme: light dark; @LIGHT@ }
+@media (prefers-color-scheme: dark) { :root { @DARK@ } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); overflow-wrap: break-word;
   font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
@@ -174,4 +182,7 @@ input[type=text], input[type=password] { font: inherit; min-height: 52px; paddin
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; }
   .sign.working { animation-duration: 4s; } }
 """,
+    )
+    .replace("@LIGHT@", LIGHT)
+    .replace("@DARK@", DARK)
 )

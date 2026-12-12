@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 
-from .page_look import _LINES, NETWORK_MARKS
+from .page_look import DARK, ICON_SHAPES, LIGHT, NETWORK_MARKS
 
 MIME_TYPE = "text/html;profile=mcp-app"  # what the MCP Apps extension asks of a view
 PROTOCOL = "2026-01-26"  # the MCP Apps version the script speaks
@@ -34,29 +34,26 @@ def view_document(uri: str) -> str:
     what they show before the data arrives."""
     view = VIEWS[uri]
     marks = {name.lower(): shape for name, shape in NETWORK_MARKS.items()}
-    setup = json.dumps({"view": view, "marks": marks, "icons": _LINES, "protocol": PROTOCOL, "looksRight": LOOKS_RIGHT})
+    setup = json.dumps(
+        {"view": view, "marks": marks, "icons": ICON_SHAPES, "protocol": PROTOCOL, "looksRight": LOOKS_RIGHT}
+    )
     setup = setup.replace("</", "<\\/")  # nothing in it can close the script early
     waiting = "Loading the post" if view == "post" else "Loading your posts"
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>video-chain</title><style>{_squeeze(_STYLE)}</style></head>\n"
+        f"<title>video-chain</title><style>{STYLE}</style></head>\n"
         f'<body><main id="view" aria-live="polite"><p class="small">{waiting}…</p></main>'
         f'<script type="application/json" id="setup">{setup}</script>'
-        f"<script>{_squeeze(_SCRIPT)}</script></body></html>\n"
+        f"<script>{SCRIPT}</script></body></html>\n"
     )
 
 
+# The colours are the pages' own; the chat app may also set the theme, which then wins over the system's.
 _STYLE = """
-:root { color-scheme: light dark; --ink: #0c0d10; --paper: #ffffff; --soft: #f2f3f5; --muted: #5c626d;
-  --line: #e2e4e9; --act: #0c0d10; --act-ink: #ffffff; --open: #ffe9b8; --open-ink: #583b00; --good: #12804a;
-  --bad: #b3261e; --stage: #17181c; }
-:root[data-theme=dark] { --ink: #f3f4f6; --paper: #131418; --soft: #1f2127; --muted: #a3a9b5; --line: #2c2f37;
-  --act: #ffffff; --act-ink: #0c0d10; --open: #4d3a10; --open-ink: #ffe0a0; --good: #57d393; --bad: #ff8f86;
-  --stage: #08090b; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --ink: #f3f4f6; --paper: #131418;
-  --soft: #1f2127; --muted: #a3a9b5; --line: #2c2f37; --act: #ffffff; --act-ink: #0c0d10; --open: #4d3a10;
-  --open-ink: #ffe0a0; --good: #57d393; --bad: #ff8f86; --stage: #08090b; } }
+:root { color-scheme: light dark; @LIGHT@ }
+:root[data-theme=dark] { @DARK@ }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { @DARK@ } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; }
 body { color: var(--ink); overflow-wrap: break-word; font: 15px/1.5 var(--font-sans, "Segoe UI Variable Text",
@@ -308,3 +305,6 @@ request("ui/initialize", {
 }).catch(() => {});
 })();
 """
+
+STYLE = _squeeze(_STYLE).replace("@LIGHT@", LIGHT).replace("@DARK@", DARK)
+SCRIPT = _squeeze(_SCRIPT)

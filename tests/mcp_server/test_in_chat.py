@@ -13,6 +13,7 @@ from mcp_types import TextResourceContents
 from tests.cli.test_cli import as_person, run
 from tests.mcp_server.test_server import call, session, text
 from videochain.frontend.chat_views import DASHBOARD, LOOKS_RIGHT, MIME_TYPE, POST_CARD, view_document
+from videochain.frontend.page_look import DARK, LIGHT
 from videochain.mcp.server import build
 
 
@@ -109,3 +110,8 @@ def test_a_video_that_is_gone_still_gets_its_card_without_a_picture(home: Path, 
     shown = call(home, "show", target=1)
     assert not shown.is_error and "videochain/still" not in (shown.meta or {})
     assert shown.structured_content["posts"][0]["title"] == "Bread <b>at</b> home"
+
+
+def test_the_screens_wear_the_pages_colours() -> None:
+    page = view_document(DASHBOARD)
+    assert LIGHT in page and DARK in page and "@LIGHT@" not in page
