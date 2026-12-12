@@ -276,6 +276,8 @@ def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = 
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
     head = f"Target {after.id} is {state_label(ctx, after)}. {after.remote_url or after.last_error or ''}".rstrip()
+    if after.last_advice:  # the next step, in words the agent can pass on as they are
+        head = f"{head}\nFor the person: {after.last_advice}"
     nxt = NEXT.get(after.state)
     return _text(head, note, nxt(say, str(after.id)) if nxt else "", _paste(ctx, after))
 
@@ -312,6 +314,7 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
         f"  options {options_line(t.options)}",
         *([f"  {t.remote_url}"] if t.remote_url else []),
         *([f"  last error: {t.last_error}"] if t.last_error else []),
+        *([f"  for the person: {t.last_advice}"] if t.last_advice else []),
     ]
     if draft_:
         lines += [f"\nDraft v{draft_.version}", *draft_lines(draft_, 5)]

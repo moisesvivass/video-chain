@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs
 
+from ..services.context import HasProblems
 from .page_look import document, icon, network_mark
 from .screen import Screen
 
@@ -60,10 +61,12 @@ class Progress:
     said: str
     link: str = ""
     paste: str = ""  # text the person pastes into the network's app themselves, for a draft sent there
+    details: str = ""  # the network's own words about a trouble, folded away under the plain sentence
 
 
 DECIDING = "deciding"  # the outcome while a yes is being given: a second press waits for it
 AGAIN = "Go back to the chat and ask to see it again."
+CHANGED = "Something about it no longer fits the network's rules. Ask in the chat to fix it and show it again."
 DECLINE = "decline"  # the choice every question has: change nothing
 
 
@@ -289,6 +292,8 @@ class ApprovalPages:
                 said = self._decide(post.target, post.screen.digest)
                 ended[post.target] = Progress("working" if self._progress else "done", f"{said[:1].upper()}{said[1:]}")
                 approved += 1
+            except HasProblems as err:  # the post changed since the page opened: its rules are for the chat
+                ended[post.target] = Progress("trouble", f"Not posted. {CHANGED}", details=_sentence(err))
             except Exception as err:  # a refusal from the chain, shown to the person in plain words
                 ended[post.target] = Progress("trouble", f"Not posted. {_sentence(err)}")
         refused = "; ".join(f"{p.screen.network}: {ended[p.target].said}" for p in pending.posts)
@@ -564,8 +569,11 @@ def _end(screen: Screen, end: Progress) -> str:
         link = f'<a class=go href="{_e(end.link)}" target="_blank" rel="noopener noreferrer">See it</a>'
     # No script copies it (the page runs none): one tap selects the whole text, ready to copy.
     paste = f"<p class=paste>{_e(end.paste)}</p>" if end.paste else ""
+    # The plain sentence says what to do; the network's own words, codes and addresses included, stay folded
+    # away as text for whoever helps (a <details> opens with no script).
+    details = f"<details><summary>Details</summary><p>{_e(end.details)}</p></details>" if end.details else ""
     return (
         f"<li>{network_mark(screen.network)}<div class=name><strong class=network>{_e(screen.network)}</strong>"
-        f"<p>{_e(end.said)}</p>{paste}</div>"
+        f"<p>{_e(end.said)}</p>{paste}{details}</div>"
         f"{link}<span class='sign {end.state}'>{sign}</span></li>"
     )

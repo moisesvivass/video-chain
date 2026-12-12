@@ -246,7 +246,8 @@ right-click the video, hold **Option**, **Copy "name" as Pathname**, paste.
 
 ### TikTok refuses with "unaudited_client_can_only_post_to_private_accounts"
 
-**Why.** With your own app, TikTok only accepts private posts, on an account that is set to private.
+**Why.** With your own app, TikTok only accepts private posts, on an account that is set to private. video-chain
+now checks the account before you approve, so you should only see this if the account went public after that.
 **What to do.** In the TikTok app: Settings and privacy > Privacy > **Private account**. Then ask to retry
 the post and approve it again. Read the warning in the [TikTok guide](setup/tiktok.md#the-limit-to-know-first)
 before you do this on an account with an audience.

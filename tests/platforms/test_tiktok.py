@@ -392,15 +392,64 @@ def test_sentinel_token_only_in_the_header_and_never_in_a_reason(tmp_path: Path)
     assert not any("SENTINEL" in reason for reason in reasons)
 
 
-def test_the_private_account_refusal_says_what_to_do() -> None:
+def test_the_private_account_refusal_says_what_to_do_in_plain_words() -> None:
+    """TikTok's words stay in the reason, for an agent; the person gets one plain next step, with no code and no
+    web address."""
     error = tiktok.classify(err(403, "unaudited_client_can_only_post_to_private_accounts"), NOW)
     assert error is not None and error.kind is ErrorKind.INVALID
-    assert "Settings and privacy > Privacy > Private account" in error.reason and "try it again" in error.reason
+    assert "unaudited_client_can_only_post_to_private_accounts" in error.reason
+    assert "Settings and privacy > Privacy > Private account" in error.advice and "draft" in error.advice
+
+
+def test_advice_quotes_no_code_and_no_address() -> None:
+    for code, advice in tiktok.ADVICE.items():
+        assert code not in advice and "http" not in advice and "HTTP" not in advice and "_" not in advice
+        assert advice.endswith(".") and advice[0].isupper()
+
+
+def test_a_refusal_with_no_advice_leaves_it_empty() -> None:
+    error = tiktok.classify(err(400, "invalid_param"), NOW)
+    assert error is not None and error.advice == ""
+
+
+@pytest.mark.parametrize(
+    ("privacy", "options", "stopped"),
+    [
+        (["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], {}, True),
+        (["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], {}, False),
+        (["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], {"inbox": "true"}, False),
+        (["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], {"audited_app": "true"}, False),
+        ([], {}, False),  # TikTok said nothing: nothing is claimed
+    ],
+)
+def test_a_public_account_is_caught_before_approval(
+    platform: TikTokPlatform,
+    fake: FakeTikTok,
+    tmp_path: Path,
+    privacy: list[str],
+    options: dict[str, str],
+    stopped: bool,
+) -> None:
+    """Live on Dec 12 2026: a public account was offered PUBLIC_TO_EVERYONE, MUTUAL_FOLLOW_FRIENDS and SELF_ONLY,
+    and TikTok refused even the private post after the approval. A private account gets FOLLOWER_OF_CREATOR."""
+    fake.privacy = privacy
+    found = platform.account_problems(tt_request(tmp_path, options=options))
+    assert bool(found) is stopped
+    if stopped:
+        (problem,) = found
+        assert problem.field == "account" and "inbox=true" in problem.message and "Private account" in problem.message
+    if options.get("inbox") or options.get("audited_app"):
+        assert fake.requests == []  # nothing to ask TikTok
+
+
+def test_an_account_check_that_fails_claims_nothing(platform: TikTokPlatform, fake: FakeTikTok, tmp_path: Path) -> None:
+    fake.override[CREATOR] = err(401, "access_token_invalid")
+    assert platform.account_problems(tt_request(tmp_path)) == []
 
 
 def test_words_that_reach_a_chat_name_no_terminal_command(platform: TikTokPlatform) -> None:
-    """Hints and notes are shown in the chat and on the approval card, to a person who may have no terminal."""
-    for words in (*tiktok.HINTS.values(), *platform.capabilities.notes):
+    """Advice and notes are shown in the chat and on the approval card, to a person who may have no terminal."""
+    for words in (*tiktok.ADVICE.values(), *platform.capabilities.notes):
         assert "videochain" not in words and "`" not in words
     assert any("goes out when you publish it again after its time" in note for note in platform.capabilities.notes)
 
@@ -447,13 +496,13 @@ def test_a_draft_names_the_settings_the_app_must_be_given(platform: TikTokPlatfo
     assert len(platform.declares(tt_request(tmp_path, options={"inbox": "true"}))) == 1
 
 
-def test_a_refusal_carries_its_hint_whatever_its_kind(
+def test_a_refusal_carries_its_advice_whatever_its_kind(
     fake: FakeTikTok, platform: TikTokPlatform, tmp_path: Path
 ) -> None:
     fake.override[INIT] = err(403, "spam_risk_too_many_pending_share")
     with pytest.raises(PlatformError) as caught:
         platform.publish(tt_request(tmp_path), None, lambda _: None)
-    assert caught.value.kind is ErrorKind.LIMIT and "post or delete some there" in caught.value.reason
+    assert caught.value.kind is ErrorKind.LIMIT and "Post or delete some there" in caught.value.advice
 
 
 def test_a_public_post_names_the_draft_as_the_way_out(platform: TikTokPlatform, tmp_path: Path) -> None:

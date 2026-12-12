@@ -19,11 +19,13 @@ PARTIAL_MIN = 4  # a shorter tail could be ordinary text
 
 
 class PlatformError(Exception):
-    """An error raised by an adapter, already classified."""
+    """An error raised by an adapter, already classified. `reason` is the platform's own words, for an agent and
+    the history; `advice`, when the adapter knows the cause, is one plain sentence for the person with the one
+    thing to do next, and never quotes the platform (no codes, no web addresses)."""
 
-    def __init__(self, kind: ErrorKind, reason: str, retry_after: datetime | None = None) -> None:
+    def __init__(self, kind: ErrorKind, reason: str, retry_after: datetime | None = None, *, advice: str = "") -> None:
         super().__init__(f"{kind.value}: {reason}")
-        self.kind, self.reason, self.retry_after = kind, reason, retry_after
+        self.kind, self.reason, self.retry_after, self.advice = kind, reason, retry_after, advice
 
     def scrub(self, secrets: Iterable[str]) -> PlatformError:
         """Remove these values from the reason, in place: a platform may quote a credential back."""

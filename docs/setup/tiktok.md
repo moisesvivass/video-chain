@@ -18,7 +18,8 @@ These are TikTok's rules for an app it has not audited:
 - Every post arrives private (TikTok calls it `SELF_ONLY`). Only you see it, under the lock tab on your
   profile.
 - The account must be a private account at the moment of posting. If it is public, TikTok refuses with
-  `unaudited_client_can_only_post_to_private_accounts`, and video-chain says how to fix it.
+  `unaudited_client_can_only_post_to_private_accounts`. video-chain checks this before you approve: with a public
+  account it asks you to make the account private or to send the video as a draft.
 - At most 5 accounts can post through the app per day.
 
 **Setting a real account to private has consequences.** New followers must be approved by you, and people

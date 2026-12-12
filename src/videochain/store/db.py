@@ -89,6 +89,10 @@ MIGRATIONS: tuple[str, ...] = (
     CREATE TRIGGER events_no_delete BEFORE DELETE ON events
         BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
     """,
+    # 2: what the person can do about the last error, in plain words, beside the platform's own
+    """
+    ALTER TABLE targets ADD COLUMN last_advice TEXT;
+    """,
 )
 
 

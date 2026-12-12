@@ -118,15 +118,19 @@ INVALID_CODES = frozenset(
     }
 )
 
-# What the person can do about a refusal, added to TikTok's own words
-HINTS = {
-    "unaudited_client_can_only_post_to_private_accounts": "Until TikTok audits the app, the TikTok account must be "
-    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then try it again. Or send it as "
-    f"a draft ({INBOX_OPTION}=true): the account can stay public, and you post it from the TikTok app.",
-    "spam_risk_too_many_pending_share": "TikTok holds at most 5 drafts that wait in its app at a time: post or delete "
-    "some there.",
-    "scope_not_authorized": "Drafts need the video.upload permission: add it to your TikTok app if it is missing, "
-    "then connect TikTok again.",
+MAKE_PRIVATE = "in the TikTok app, Settings and privacy > Privacy > Private account"
+PUBLIC_ONLY = "PUBLIC_TO_EVERYONE"  # offered only to a public account
+FOLLOWERS = "FOLLOWER_OF_CREATOR"  # offered only to a private account
+
+# What the person can do about a refusal, in plain words: TikTok's own stay in the reason, for an agent
+ADVICE = {
+    "unaudited_client_can_only_post_to_private_accounts": "Your TikTok account is public, and TikTok lets this app "
+    f"post only to a private account. Make it private ({MAKE_PRIVATE}) and ask in the chat to try again, or ask to "
+    "send it to your TikTok app as a draft instead.",
+    "spam_risk_too_many_pending_share": "Your TikTok app already holds 5 drafts waiting to be posted, the most TikTok "
+    "allows. Post or delete some there, then ask in the chat to try again.",
+    "scope_not_authorized": "Your TikTok connection is missing the permission for drafts. Ask in the chat to connect "
+    "TikTok again.",
 }
 
 
@@ -140,16 +144,15 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
     """TikTok's error table, by `error.code`. "ok" (or no code) is a success; on an error status, any other code
     falls back to the HTTP status (internal_error included); on HTTP 200 it is a refusal no row maps."""
     code, reason = _error_code(response), reason_of(response)
-    hint = HINTS.get(code or "")
-    reason = f"{reason}. {hint}" if hint else reason
+    advice = ADVICE.get(code or "", "")
     if code == "rate_limit_exceeded":
         return PlatformError(ErrorKind.LIMIT, reason, retry_after(response, now) or now + RATE_LIMIT_WAIT)
     if code in DAILY_LIMITS:
-        return PlatformError(ErrorKind.LIMIT, reason, now + DAILY_WAIT)
+        return PlatformError(ErrorKind.LIMIT, reason, now + DAILY_WAIT, advice=advice)
     if code in AUTH_CODES:
-        return PlatformError(ErrorKind.AUTH, reason)
+        return PlatformError(ErrorKind.AUTH, reason, advice=advice)
     if code in INVALID_CODES:
-        return PlatformError(ErrorKind.INVALID, reason)
+        return PlatformError(ErrorKind.INVALID, reason, advice=advice)
     if response.status_code < 400 and (code or "ok") != "ok":
         return Unmapped(reason)
     return None
@@ -278,6 +281,29 @@ class TikTokPlatform:
     def account_name(self) -> str:
         creator = self._post(CREATOR_INFO, idempotent=True, retry=False)
         return named(creator.get("creator_nickname"), creator.get("creator_username"))
+
+    def account_problems(self, request: PublishRequest) -> list[Problem]:
+        """Until TikTok audits the app, a direct post works only from a private account, and TikTok says which
+        the account is only through the levels it offers: a public one gets PUBLIC_TO_EVERYONE, a private one
+        FOLLOWER_OF_CREATOR. Asked before approval, so the person is not told after pressing Post now. A draft
+        goes to the app whatever the account, and a creator_info that fails says nothing here: the account name
+        reports a sign-in that is over."""
+        if inbox(request) or request.options.get(AUDITED_OPTION) == "true":
+            return []
+        try:
+            offered = self._post(CREATOR_INFO, idempotent=True, retry=False).get("privacy_level_options") or []
+        except PlatformError:
+            return []
+        if PUBLIC_ONLY not in offered or FOLLOWERS in offered:
+            return []
+        return [
+            Problem(
+                "account",
+                "the TikTok account is public, and TikTok lets this app post only to a private account. Send it to "
+                f"the TikTok app as a draft ({INBOX_OPTION}=true), or the person makes the account private "
+                f"({MAKE_PRIVATE}) and asks again",
+            )
+        ]
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         if inbox(request):

@@ -7,6 +7,9 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Added
 
+- **A public TikTok account is caught before you approve.** Until TikTok audits your app it posts only from a
+  private account. video-chain now asks TikTok which kind yours is when it shows the post, and offers the draft
+  or the private account instead of failing after you press Post now.
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode
@@ -34,6 +37,9 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Changed
 
+- **Errors in plain words.** When a post does not go out, the approval page says why in one plain sentence with
+  the one thing to do next. The network's own words, codes and addresses are folded under Details, and agents
+  get both.
 - **One page for all networks.** A video for YouTube, Instagram and TikTok is approved once. Switch a network
   off to leave it out.
 - **The pages speak plainly.** They show your post, where it goes, who sees it and one button, with no technical

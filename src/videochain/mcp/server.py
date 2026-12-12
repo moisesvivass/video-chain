@@ -288,10 +288,29 @@ def post_progress(ctx: Context, target: TargetRecord, settings: Settings) -> Pro
             return Progress("working", "Uploading")
         case State.PROCESSING:
             return Progress("working", f"{network} is getting it ready")
-        case State.UNCERTAIN:
-            return Progress("trouble", "The upload was cut off, so we are not sure it got there. Ask in the chat.")
         case _:
-            return Progress("trouble", f"Not posted. {target.last_error or 'Ask in the chat what happened.'}")
+            return _trouble(target, network, settings)
+
+
+def _trouble(target: TargetRecord, network: str, settings: Settings) -> Progress:
+    """A post that did not go out, in plain words with the one thing to do next. The network's own words, codes
+    and addresses included, go under Details, never in the sentence."""
+    details, advice = target.last_error or "", target.last_advice or ""
+    match target.state:
+        case State.UNCERTAIN:
+            said = "The upload was cut off, so we are not sure it got there. Ask in the chat to check."
+        case State.CANCELLED:
+            said = "It was cancelled, so nothing was posted."
+        case State.PAUSED if advice:
+            said = f"Not posted yet. {advice}"
+        case State.PAUSED if target.paused_until is None:  # only a sign-in that is over waits for the person
+            said = f"Not posted yet: {network} signed you out. Ask in the chat to connect {network} again."
+        case State.PAUSED if target.paused_until is not None:
+            later = spoken_time(target.paused_until, settings.timezone)
+            said = f"Not posted yet: {network} asked us to wait. It tries again {later}, while this computer is on."
+        case _:
+            said = f"Not posted. {advice or f'{network} turned it down. Ask in the chat what to change.'}"
+    return Progress("trouble", said, details=details)
 
 
 def send_due(home: Path) -> None:

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
 from ..domain.models import Problem, PublishRequest, Sound, Visibility
+from ..domain.ports import SupportsAccountCheck
 from ..services.context import Context
 from ..store.records import TargetRecord
 from .show import draft_lines, options_line, shown
@@ -108,7 +109,11 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
         file=shown(str(request.file)),
         options=options_line(request.options),
         draft=tuple(draft_lines(draft, 10, caps.sends)),
-        problems=(*signed_out, *ctx.problems(request, ctx.clock.now())),
+        problems=(
+            *signed_out,
+            *_account_problems(platform, request, signed_out),
+            *ctx.problems(request, ctx.clock.now()),
+        ),
     )
 
 
@@ -122,8 +127,13 @@ def _account(ctx: Context, target: TargetRecord, network: str) -> tuple[str, tup
     except PlatformError as err:
         if err.kind is ErrorKind.AUTH:
             return known, (Problem("account", f"you are not signed in to {network}: {shown(err.reason)}"),)
-        return f"{known} (its name could not be checked: {shown(err.reason)})", ()
+        return f"{known} (its name could not be checked just now)", ()
     return shown(name) or known, ()
+
+
+def _account_problems(platform: object, request: PublishRequest, signed_out: tuple[Problem, ...]) -> list[Problem]:
+    """What the network says about the account itself, when it can tell: nothing to ask while signed out."""
+    return platform.account_problems(request) if isinstance(platform, SupportsAccountCheck) and not signed_out else []
 
 
 def _who(request: PublishRequest, *, native: bool) -> str:

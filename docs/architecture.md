@@ -89,9 +89,13 @@ class Platform(Protocol):
 - `publish` is one resumable call. The adapter calls `save` after every durable step (a session URI, a
   container id, an upload offset), and the service stores the checkpoint on the intent row in the same
   transaction. Calling `publish` again with a checkpoint resumes, or polls a `Processing` result.
-- Errors are raised as `PlatformError(kind, reason, retry_after)`.
-- Optional protocols: `SupportsCatalog` (list one's own posts) and `SupportsDownload` (download one's own
-  video file). Only the platforms that allow it implement them.
+- Errors are raised as `PlatformError(kind, reason, retry_after, advice=...)`. `reason` is the platform's own
+  words, kept for agents and the history. `advice` is optional: one plain sentence for the person, with the one
+  thing to do next and no codes or web addresses. It is stored beside the error (`last_advice`). The approval
+  page shows the advice, or a plain line for the error kind, and folds the reason away under Details.
+- Optional protocols: `SupportsCatalog` (list one's own posts), `SupportsDownload` (download one's own
+  video file) and `SupportsAccountCheck` (what about the connected account stops a post, asked before
+  approval). Only the platforms that allow it implement them.
 
 ## The rules the code enforces
 
