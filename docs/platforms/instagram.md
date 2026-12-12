@@ -59,8 +59,9 @@ Host `https://graph.facebook.com/v27.0`. Token: the linked Page's access token, 
 0. **Check the quota first:** `GET /{ig-user-id}/content_publishing_limit?fields=quota_usage,config`. A full quota is a limit, raised before anything exists.
 1. **Create a resumable container:** `POST /{ig-user-id}/media`
    - Sent by the chain: `media_type=REELS`, `upload_type=resumable`, `caption`.
-   - Optional, from the target's options: `share_to_feed` (true means Feed and Reels tabs, false means Reels tab only), `thumb_offset` (ms, default 0), `is_ai_generated=true`.
-   - Other optional fields the API accepts and the chain does not send: `cover_url` (public JPEG; overrides `thumb_offset`), `audio_name`, `collaborators` (≤3 usernames), `location_id`, `user_tags`, `trial_params`.
+   - Optional, from the target's options: `share_to_feed` (true means Feed and Reels tabs, false means Reels tab only), `thumb_offset` (ms, default 0), `is_ai_generated=true`, `is_paid_partnership=true`.
+   - `is_paid_partnership` (added Apr 22 2026, "Available for Instagram API with Facebook Login only") turns on the "Paid partnership" label without naming a brand. Whether Instagram accepts it on a Reel from an account not set up for branded content is **UNVERIFIED** (not tried live yet). Sources: https://developers.facebook.com/documentation/instagram-platform/changelog/ · https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media
+   - Other optional fields the API accepts and the chain does not send: `cover_url` (public JPEG; overrides `thumb_offset`), `audio_name`, `collaborators` (≤3 usernames), `location_id`, `user_tags`, `trial_params`, `branded_content_sponsor_ids` (≤2 Instagram user ids of the brands; sets `is_paid_partnership`; ids come from the Business Discovery API).
    - Returns `{"id":"<IG_CONTAINER_ID>"}`. The chain saves it in the checkpoint at once (`phase: created`).
 2. **Upload the file:** `POST https://rupload.facebook.com/ig-api-upload/v27.0/<IG_CONTAINER_ID>`
    - Headers: `Authorization: OAuth <TOKEN>`, `offset: 0`, `file_size: <bytes>`, with the binary as the body.

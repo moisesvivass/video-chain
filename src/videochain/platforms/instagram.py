@@ -32,7 +32,8 @@ from ..domain.rules import not_yes_no
 from ._http import REASON_MAX, ai_label, bearer, by_status, cover, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
 
-BOOL_OPTIONS = ("share_to_feed", "is_ai_generated")
+PAID_OPTION = "is_paid_partnership"  # Instagram's "Paid partnership" label, with Facebook Login only
+BOOL_OPTIONS = ("share_to_feed", "is_ai_generated", PAID_OPTION)
 THUMB_OPTION = "thumb_offset"
 MEDIA_FIELDS = "id,caption,permalink,timestamp,media_type"
 HASHTAGS_MAX, MENTIONS_MAX = 30, 20
@@ -61,7 +62,7 @@ class InstagramPlatform(GraphPlatform):
     Instagram cannot schedule through the API: the chain queues the target and publishes when it is due.
 
     Options: `share_to_feed` ("true" or "false"), `thumb_offset` (milliseconds into the video for the cover),
-    `is_ai_generated` ("true" or "false").
+    `is_ai_generated` and `is_paid_partnership` ("true" or "false").
     Checkpoint: `container_id` (saved right after the container is created) and `phase`: "created", then
     "uploaded", then "published" together with `media_id` (saved right after media_publish)."""
 
@@ -103,6 +104,9 @@ class InstagramPlatform(GraphPlatform):
             if options.get("share_to_feed") == "false"
             else "Can show in the feed as well as in Reels",
             ai_label(options, "is_ai_generated"),
+            "A paid partnership: Instagram labels it 'Paid partnership'"
+            if options.get(PAID_OPTION) == "true"
+            else "No paid promotion",
             *cover(options, THUMB_OPTION),
         )
 
@@ -175,8 +179,9 @@ class InstagramPlatform(GraphPlatform):
         for key in ("share_to_feed", THUMB_OPTION):
             if key in request.options:
                 data[key] = request.options[key]
-        if request.options.get("is_ai_generated") == "true":
-            data["is_ai_generated"] = "true"
+        for label in ("is_ai_generated", PAID_OPTION):  # sent only when on: off is Instagram's default
+            if request.options.get(label) == "true":
+                data[label] = "true"
         return data
 
     def _check_quota(self) -> None:

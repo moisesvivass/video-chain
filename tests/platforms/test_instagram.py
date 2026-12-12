@@ -366,3 +366,25 @@ def test_instagrams_own_throttle_code_pauses(instagram: InstagramPlatform, graph
     with pytest.raises(PlatformError) as err:
         instagram.publish(req, None, lambda _: None)
     assert err.value.kind is ErrorKind.LIMIT
+
+
+def test_a_paid_partnership_is_labelled_and_said_on_the_review(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest
+) -> None:
+    """Instagram's "Paid partnership" label (Apr 22 2026, Facebook Login only): sent when the person says so,
+    named on the review either way."""
+    assert "No paid promotion" in instagram.declares(req)
+    paid = replace(req, options={"is_paid_partnership": "true"})
+    assert "A paid partnership: Instagram labels it 'Paid partnership'" in instagram.declares(paid)
+    instagram.publish(paid, None, lambda _: None)
+    assert form(graph.sent("create"))["is_paid_partnership"] == "true"
+    assert [p.field for p in instagram.validate(replace(req, options={"is_paid_partnership": "yes"}))] == [
+        "is_paid_partnership"
+    ]
+
+
+def test_no_paid_partnership_field_goes_out_unless_asked(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest
+) -> None:
+    instagram.publish(req, None, lambda _: None)
+    assert "is_paid_partnership" not in form(graph.sent("create"))
