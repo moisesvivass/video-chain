@@ -42,7 +42,6 @@ SNEAKY = '<img src=x onerror="parent.sneaked=1">'
 CARD = {
     "view": "post",
     "video": "bread.mp4",
-    "asked": 1,
     "posts": [
         {
             "target": 1,
@@ -166,3 +165,11 @@ def test_the_dashboard_counts_and_opens_links_through_the_chat_app(browser: Any)
     (link,) = sent(tab, "ui/open-link")
     assert link["params"] == {"url": "https://www.instagram.com/reel/abc/"}
     assert view.locator("html").get_attribute("data-theme") == "dark"
+
+
+def test_a_failed_network_does_not_hold_back_the_others(browser: Any) -> None:
+    mixed = json.loads(json.dumps(CARD))
+    mixed["posts"][1].update(group="needs", state="Not posted", drafted=False, problems=["the upload was refused"])
+    _, view = shown(browser, POST_CARD, mixed)
+    assert view.get_by_text("the upload was refused").is_visible()
+    assert view.get_by_role("button", name="Looks right, ask me to approve").count() == 1

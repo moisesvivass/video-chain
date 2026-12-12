@@ -9,25 +9,24 @@ from __future__ import annotations
 import base64
 import tempfile
 from collections.abc import Mapping
-from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
 from ..config.settings import Settings
-from ..domain.models import Sound
+from ..domain.models import Sound, Visibility
 from ..domain.states import State
 from ..media.frames import frames
 from ..services.context import Context
 from ..store.records import TargetRecord
 from .calls import state_label
 from .known import KNOWN
-from .screen import NETWORKS, WHO, Screen, is_draft, review_screen, spoken_time
+from .screen import IN_APP_WHO, NETWORKS, WHO, Screen, is_draft, review_screen, spoken_time
 from .show import shown
 
 Group = Literal["needs", "going", "posted", "stopped"]
 
-NEEDS = frozenset({State.NEW, State.DRAFTED, State.PAUSED, State.UNCERTAIN, State.MISMATCH, State.FAILED})
-GOING = frozenset({State.APPROVED, State.QUEUED, State.PUBLISHING, State.PROCESSING})
+NEEDS = frozenset({State.DRAFTED, State.PAUSED, State.UNCERTAIN, State.MISMATCH, State.FAILED})
+GOING = frozenset({State.NEW, State.APPROVED, State.QUEUED, State.PUBLISHING, State.PROCESSING})
 POSTED = frozenset({State.PUBLISHED, State.VERIFIED})
 
 # What each state means for the person, in the words of the approval page. A state not here shows its label.
@@ -87,12 +86,55 @@ def post_card(
         for target in ctx.targets.for_post(post.id)
         if target.state is not State.CANCELLED
     ]
-    return {"view": "post", "video": video_name(post.source_path), "asked": target_id, "posts": cards}
+    return {"view": "post", "video": video_name(post.source_path), "posts": cards}
 
 
 def _network_card(settings: Settings, ctx: Context, target: TargetRecord, screen: Screen | None) -> dict[str, Any]:
+    if target.state is State.DRAFTED:
+        return _waiting_card(settings, ctx, target, screen)
     draft = ctx.targets.draft(target.id)
-    card: dict[str, Any] = {
+    sends = _sends(ctx, target.platform)
+    return _card(
+        settings,
+        ctx,
+        target,
+        title=shown(draft.title) if draft and "title" in sends else "",
+        text=shown(draft.text, allow="\n\t") if draft else "",
+        tags=[shown(tag) for tag in draft.tags] if draft and "tags" in sends else [],
+        problems=[shown(target.last_error)] if target.last_error and group(target.state) == "needs" else [],
+    )
+
+
+def _waiting_card(settings: Settings, ctx: Context, target: TargetRecord, screen: Screen | None) -> dict[str, Any]:
+    """A post waiting for approval: exactly what the approval will show, from the same screen. When the screen
+    cannot be worked out, the card says so, and offers nothing to approve."""
+    try:
+        screen = screen or review_screen(ctx, target, settings.timezone)
+    except KNOWN as err:
+        return _card(settings, ctx, target, problems=[shown(str(err))])
+    except Exception as err:  # a network's own client failing on one card must not hide the others
+        return _card(
+            settings, ctx, target, problems=[f"It could not be checked ({type(err).__name__}): ask in the chat"]
+        )
+    return _card(
+        settings,
+        ctx,
+        target,
+        account=screen.account,
+        who=screen.who,
+        public=screen.public,
+        when=screen.when,
+        title=screen.title,
+        text=screen.text,
+        tags=list(screen.tags),
+        problems=[f"{p.field}: {p.message}" for p in screen.problems],
+    )
+
+
+def _card(settings: Settings, ctx: Context, target: TargetRecord, **shown_as: Any) -> dict[str, Any]:
+    """One network's part of the card: where it stands, and its post as `shown_as` says, or from the record."""
+    drafted_in_app = is_draft(target)
+    return {
         "target": target.id,
         "platform": target.platform,
         "network": NETWORKS.get(target.platform, target.platform),
@@ -101,31 +143,23 @@ def _network_card(settings: Settings, ctx: Context, target: TargetRecord, screen
         "drafted": target.state is State.DRAFTED,
         "link": target.remote_url or "",
         "account": shown(target.account_id),
-        "who": "You choose, in the TikTok app" if is_draft(target) else WHO[target.visibility],
-        "public": False,
+        "who": IN_APP_WHO if drafted_in_app else WHO[target.visibility],
+        "public": target.visibility is Visibility.PUBLIC and not drafted_in_app,
         "when": _when(settings, target),
         "muted": target.sound is Sound.MUTE,
-        "title": shown(draft.title) if draft else "",
-        "text": shown(draft.text, allow="\n\t") if draft else "",
-        "tags": [shown(tag) for tag in draft.tags] if draft else [],
+        "title": "",
+        "text": "",
+        "tags": [],
         "problems": [],
-    }
-    if target.state is State.DRAFTED:  # exactly what the approval will show, from the same screen
-        with suppress(*KNOWN):
-            screen = screen or review_screen(ctx, target, settings.timezone)
-            card |= {
-                "account": screen.account,
-                "who": screen.who,
-                "public": screen.public,
-                "when": screen.when,
-                "title": screen.title,
-                "text": screen.text,
-                "tags": list(screen.tags),
-                "problems": [f"{p.field}: {p.message}" for p in screen.problems],
-            }
-    elif target.last_error and card["group"] == "needs":
-        card["problems"] = [shown(target.last_error)]
-    return card
+    } | shown_as
+
+
+def _sends(ctx: Context, platform: str) -> frozenset[str]:
+    """The fields the network shows: a title on a network that has none would preview something it never posts."""
+    try:
+        return frozenset(ctx.platform(platform).capabilities.sends)
+    except KNOWN:
+        return frozenset({"text"})
 
 
 def _when(settings: Settings, target: TargetRecord) -> str:
@@ -141,6 +175,12 @@ def still(file: Path, duration_s: float) -> str | None:
         except Exception:  # a picture is a nicety: nothing about it may stop the preview
             return None
         return "data:image/jpeg;base64," + base64.b64encode(picture.read_bytes()).decode("ascii")
+
+
+def _headline(ctx: Context, platform: str, title: str, text: str) -> str:
+    """The line a person knows a post by: its title where the network shows one, or the text's first line."""
+    line = title if title and "title" in _sends(ctx, platform) else text.split("\n")[0]
+    return shown(line[:80])
 
 
 def dashboard(settings: Settings, ctx: Context) -> dict[str, Any]:
@@ -163,7 +203,7 @@ def dashboard(settings: Settings, ctx: Context) -> dict[str, Any]:
                     "group": kind,
                     "state": said(ctx, target),
                     "when": _when(settings, target) if target.publish_at else "",
-                    "title": shown((draft.title or draft.text).split("\n")[0][:80]) if draft else "",
+                    "title": _headline(ctx, target.platform, draft.title, draft.text) if draft else "",
                     "link": target.remote_url or "",
                 }
             )

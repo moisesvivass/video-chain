@@ -189,7 +189,7 @@ function drawPost(data, meta) {
   root.append(top);
   let blocked = 0;
   for (const p of data.posts) {
-    const place = el("section", p.target === data.asked ? "place asked" : "place");
+    const place = el("section", "place");
     const head = el("div", "head");
     const who = el("div", "name");
     who.append(el("span", "network", p.network), el("span", "small", p.account));
@@ -207,7 +207,7 @@ function drawPost(data, meta) {
     place.append(post);
     for (const problem of p.problems || []) place.append(el("p", "problem", problem));
     if (p.link) place.append(linkButton(p.link, `Open on ${p.network}`));
-    if (p.problems && p.problems.length) blocked += 1;
+    if (p.drafted && p.problems && p.problems.length) blocked += 1;
     root.append(place);
   }
   const drafted = data.posts.filter((p) => p.drafted).length;

@@ -12,8 +12,12 @@ from mcp_types import TextResourceContents
 
 from tests.cli.test_cli import as_person, run
 from tests.mcp_server.test_server import call, session, text
+from videochain.config.settings import load
+from videochain.domain.states import State
+from videochain.frontend import in_chat
 from videochain.frontend.chat_views import DASHBOARD, LOOKS_RIGHT, MIME_TYPE, POST_CARD, view_document
 from videochain.frontend.page_look import DARK, LIGHT
+from videochain.frontend.wiring import chain_for
 from videochain.mcp.server import build
 
 
@@ -66,7 +70,7 @@ def test_show_draws_the_card_with_the_post_as_it_goes_out(home: Path, clip: Path
     assert not shown.is_error
     assert "What would be published" in text(shown)  # the text is as it was, for apps without screens
     card = shown.structured_content
-    assert card["view"] == "post" and card["asked"] == 1 and card["video"] == "clip.mp4"
+    assert card["view"] == "post" and card["video"] == "clip.mp4"
     (post,) = card["posts"]
     assert post["platform"] == "local" and post["drafted"] and post["group"] == "needs"
     assert post["title"] == "Bread <b>at</b> home"  # as written: the screen shows it as text
@@ -116,3 +120,34 @@ def test_a_video_that_is_gone_still_gets_its_card_without_a_picture(home: Path, 
 def test_the_screens_wear_the_pages_colours() -> None:
     page = view_document(DASHBOARD)
     assert LIGHT in page and DARK in page and "@LIGHT@" not in page
+
+
+def test_a_public_post_says_everyone_before_and_after_it_goes_out(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    posts = [{"network": "local", "text": "Bread", "visibility": "public"}]
+    assert not call(home, "add", file=str(clip), posts=posts).is_error
+    assert call(home, "show", target=1).structured_content["posts"][0]["public"] is True
+    as_person(monkeypatch)
+    assert run(home, "approve", "1") == 0
+    assert not call(home, "publish", targets=[1]).is_error
+    (posted,) = call(home, "show", target=1).structured_content["posts"]
+    assert posted["group"] == "posted" and posted["public"] is True and posted["who"] == "Everyone"
+
+
+def test_a_post_whose_review_cannot_be_worked_out_says_why_and_offers_no_approval(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_two(home, clip)
+
+    def broken(*_: object) -> None:
+        raise RuntimeError("the network's client broke")
+
+    monkeypatch.setattr(in_chat, "review_screen", broken)
+    with chain_for(load(home)) as ctx:
+        (card,) = in_chat.post_card(load(home), ctx, 1)["posts"]
+    assert card["drafted"] and card["problems"] == ["It could not be checked (RuntimeError): ask in the chat"]
+
+
+def test_a_post_still_being_written_needs_nothing_from_the_person() -> None:
+    assert in_chat.group(State.NEW) == "going" and in_chat.group(State.DRAFTED) == "needs"
