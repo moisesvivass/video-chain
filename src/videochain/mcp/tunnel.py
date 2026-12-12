@@ -135,10 +135,10 @@ class Process(Protocol):
 def _start(command: Sequence[str]) -> Process:
     """Starts the tunnel program apart from the person's terminal, so their Ctrl+C reaches video-chain alone, which
     then closes the tunnel itself; on Windows it is also tied to this process, so it can never outlive it."""
-    windows = sys.platform == "win32"
+    windows = False
     flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP
+    if sys.platform == "win32":  # the check the type checker understands
+        windows, flags = True, subprocess.CREATE_NEW_PROCESS_GROUP
     process = subprocess.Popen(  # noqa: S603 - a fixed program and arguments, never a shell
         list(command),
         stdin=subprocess.DEVNULL,
@@ -196,6 +196,7 @@ def _tie_to_this_process(process: subprocess.Popen[str]) -> None:
     kernel32.CreateJobObjectW.restype = wintypes.HANDLE
     kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     job = kernel32.CreateJobObjectW(None, None)
     if not job:
         return  # best effort: closing video-chain normally still closes the tunnel
