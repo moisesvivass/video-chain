@@ -56,3 +56,12 @@ def test_a_removed_phone_stops_at_once(tmp_path: Path) -> None:
     assert not devices.remove(phone.id, NOW)
     assert devices.paired() == []
     assert devices.device_for("", NOW) is None
+
+
+def test_looking_at_a_code_does_not_use_it_but_a_wrong_one_counts(tmp_path: Path) -> None:
+    devices = repo(tmp_path)
+    code = devices.start_pairing(NOW)
+    assert devices.pairing_open(code, NOW) and devices.pairing_open(code, NOW)
+    for _ in range(WRONG_CODES):
+        assert not devices.pairing_open("guess", NOW)
+    assert not devices.pairing_open(code, NOW)

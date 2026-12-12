@@ -345,6 +345,15 @@ class _Handler(BaseHTTPRequestHandler):
     # -- the phone's side
 
     def _pair_form(self, code: str) -> None:
+        with self.owner.chain() as (_, ctx, devices):
+            usable = devices.pairing_open(code, ctx.clock.now())
+        if not usable:
+            self._page(
+                HTTPStatus.GONE,
+                "This pairing code has run out",
+                [f"It works once, for five minutes. On your computer, open {self.owner.local_origin} for a new one."],
+            )
+            return
         body = (
             "<main class=side><h1>Pair this phone</h1>"
             "<p class=lead>Give it a name you will recognise in the list on your computer.</p>"
@@ -446,7 +455,7 @@ def _waiting(waiting: Waiting) -> str:
     public = [post.screen.network for post in waiting.posts if post.screen.public]
     seen = f"<p class=seen>Everyone will be able to see it on {_e(names(public))}</p>" if public else ""
     film = (
-        f'<video class=film src="/video/{waiting.post_id}" controls playsinline preload="metadata"></video>'
+        f'<video class=film src="/video/{waiting.post_id}#t=0.5" controls playsinline preload="metadata"></video>'
         if waiting.video.is_file()
         else ""
     )

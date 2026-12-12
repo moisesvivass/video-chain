@@ -154,6 +154,8 @@ def test_a_copied_pairing_code_works_once(pages: tuple[PhonePages, list[int]]) -
     assert httpx.post(at(phone, "/pair"), headers={**VIA_TAILSCALE, "Origin": PHONE}, data=data).status_code == 303
     second = httpx.post(at(phone, "/pair"), headers={**VIA_TAILSCALE, "Origin": PHONE}, data=data)
     assert second.status_code == 403 and "Set-Cookie" not in second.headers
+    spent = httpx.get(at(phone, f"/pair?code={code.group(1)}"), headers=VIA_TAILSCALE)
+    assert spent.status_code == 410 and "has run out" in spent.text and "<form" not in spent.text
 
 
 def test_a_post_changed_after_the_phone_showed_it_is_not_approved(

@@ -48,6 +48,18 @@ class DeviceRepo:
             )
         return code
 
+    def pairing_open(self, code: str, now: datetime) -> bool:
+        """Whether this code can still pair a phone, without using it. A wrong one counts as a wrong try."""
+        with self.db.tx() as conn:
+            row = conn.execute(
+                "SELECT expires_at FROM pairings WHERE code_sha256 = ? AND used_at IS NULL", (fingerprint(code),)
+            ).fetchone()
+            expires = parse_time(row["expires_at"]) if row else None
+            if expires is not None and expires > now:
+                return True
+            self._wrong(conn, now)
+        return False
+
     def pair(self, code: str, name: str, now: datetime) -> tuple[Device, str]:
         """Use the code once and return the new device with its key, which is shown only now."""
         name = " ".join(name.split())[:NAME_MAX] or "Phone"
