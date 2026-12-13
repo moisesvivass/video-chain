@@ -5,6 +5,13 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+### Changed
+
+- **Plainer first steps.** Approving a post that has no text yet says to write its text first, an edited post no
+  longer says "approve it again" when it was never approved, and the agent knows it can try the whole flow on
+  `local`, a folder on your computer, before any account is connected. The desktop guide starts with the videos
+  folder, so you say a video's name instead of copying its path.
+
 ### Added
 
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if

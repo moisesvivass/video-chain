@@ -94,9 +94,15 @@ EDITABLE = frozenset({State.DRAFTED, State.APPROVED, State.QUEUED, State.FAILED}
 """States in which the draft may change."""
 
 
+PLAINER = {
+    (State.NEW, Event.APPROVE): "this post has no text yet, so there is nothing to approve: write its text first",
+}
+"""What a person can do about the refusals they meet most, in their words."""
+
+
 class IllegalTransition(ValueError):
     def __init__(self, state: State, event: Event) -> None:
-        super().__init__(f"cannot {event.value} a target that is {state.value}")
+        super().__init__(PLAINER.get((state, event), f"cannot {event.value} a target that is {state.value}"))
         self.state, self.event = state, event
 
 

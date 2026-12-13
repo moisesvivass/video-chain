@@ -191,7 +191,9 @@ Visibility = Literal["public", "unlisted", "private"]
 class PostTo(BaseModel):
     """One network the video goes to, and the post it gets there."""
 
-    network: str = Field(description="youtube, instagram or tiktok")
+    network: str = Field(
+        description="youtube, instagram or tiktok; or local, a folder on this computer, to try it out with no account"
+    )
     title: str | None = Field(default=None, description="YouTube only")
     text: str | None = Field(default=None, description="The caption, or YouTube's description")
     tags: list[str] | None = Field(default=None, description="YouTube only, without #")

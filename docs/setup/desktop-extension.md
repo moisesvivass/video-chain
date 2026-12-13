@@ -103,8 +103,11 @@ Ask in the chat, with the video's full path and a line about what the video is:
 
 > Publish "C:\Videos\bread.mp4" on YouTube and TikTok. It's a 30-second recipe for no-knead bread.
 
-**How to get a video's path.** Dragging the video into the chat does not work: video-chain reads the file
-from your disk, so it needs to know where the file is.
+**The easiest way: the videos folder.** Put the finished video in the `video-chain` folder inside your
+**Videos** folder (video-chain makes it the first time you ask), then just say its name: "publish bread.mp4 on
+YouTube". Dragging the video into the chat does not work: video-chain reads the file from your disk.
+
+**Or give its full path.**
 
 - **Windows:** right-click the video and choose **Copy as path**. Paste it into the chat.
 - **Mac:** right-click the video, hold the **Option** key, and choose **Copy "name" as Pathname**. Paste it
