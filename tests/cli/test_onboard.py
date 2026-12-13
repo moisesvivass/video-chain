@@ -16,6 +16,7 @@ from videochain.frontend.onboard import (
     enable_platform,
     ensure_settings,
     env_name,
+    network_setup,
     setup_text,
 )
 from videochain.frontend.wiring import app_secret_name, writer
@@ -320,3 +321,42 @@ def test_connecting_names_the_account_and_follows_the_one_the_person_ticked(
     assert said == "Connected instagram: Account 222." and load(home).platforms["instagram"].account == "222"
     signs_in(monkeypatch, Connected("instagram", "111"), Connected("instagram", "222"))
     assert "Account 222." in connect_network(home, "instagram", form)  # the one in use stays
+
+
+def test_keys_pasted_on_the_setup_page_win_and_the_secret_is_checked_by_the_sign_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    asked = signs_in(monkeypatch, Connected("youtube", "youtube"))
+    connect_network(home, "youtube", {}, typed=(" typed.apps ", " typed-secret "))
+    assert asked[0]["client_id"] == "typed.apps" and asked[0]["fresh"] is True
+    new_secret = asked[0]["new_secret"]
+    assert callable(new_secret) and new_secret() == "typed-secret"
+    assert load(home).platforms["youtube"].client_id == "typed.apps"  # kept for renewing the tokens
+
+
+def test_a_pasted_client_id_unlike_the_forms_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Renewing the tokens reads the form's client ID first: with the page's secret it would fail later."""
+    asked = signs_in(monkeypatch, Connected("youtube", "youtube"))
+    with pytest.raises(Refused, match="the extension's settings hold another YouTube: client ID"):
+        connect_network(tmp_path / "home", "youtube", YOUTUBE_FORM, typed=("typed.apps", "typed-secret"))
+    connect_network(tmp_path / "home", "youtube", YOUTUBE_FORM, typed=("new.apps", "typed-secret"))  # the same one
+    assert len(asked) == 1
+
+
+def test_a_pasted_client_id_that_is_not_one_is_refused_before_signing_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = signs_in(monkeypatch, Connected("youtube", "youtube"))
+    with pytest.raises(Refused, match="that client ID does not look right"):
+        connect_network(tmp_path / "home", "youtube", {}, typed=('x"\n[evil]', "secret"))
+    assert not asked
+
+
+def test_each_network_says_where_it_stands(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    found = {n.network: n for n in network_setup(home, YOUTUBE_FORM)}
+    assert list(found) == ["youtube", "instagram", "tiktok"]
+    assert found["youtube"].state == "ready" and not found["youtube"].empty
+    assert found["tiktok"].state == "todo" and found["tiktok"].empty == ("TikTok: client key", "TikTok: client secret")
+    assert "the setup page walks the person through it" in setup_text(home, {}, page=True)

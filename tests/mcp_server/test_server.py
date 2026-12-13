@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import sys
+import threading
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
@@ -323,10 +324,51 @@ def test_a_target_with_problems_shows_no_card(home: Path, clip: Path) -> None:
 
 def test_setup_starts_the_settings_and_says_what_is_missing(tmp_path: Path) -> None:
     fresh = tmp_path / "new-home"
-    shown = text(call(fresh, "setup"))
+    shown = text(call(fresh, "setup", open_page=False))
     assert (fresh / "config.toml").exists()
     assert "started a new settings folder" in shown
     assert 'youtube: fill in "YouTube: client ID" and "YouTube: client secret" in the extension\'s settings' in shown
+
+
+def test_setup_opens_the_setup_page_while_nothing_is_connected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+    shown = text(call(tmp_path / "new-home", "setup"))
+    (url,) = opened
+    assert url.startswith("http://127.0.0.1:") and "/setup/" in url
+    assert url not in shown  # the agent never gets the page's address
+    assert "The setup page opened in the person's browser" in shown
+    assert "youtube: the setup page walks the person through it" in shown
+
+
+def test_a_sign_in_started_on_the_setup_page_runs_in_the_background(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The keys typed on the page reach the sign-in, and the `connect` tool collects that same sign-in."""
+    asked: list[tuple[str, object]] = []
+
+    def connect_network(home: Path, network: str, typed: object = None) -> str:
+        asked.append((network, typed))
+        return "Connected youtube: Bread at home."
+
+    monkeypatch.setattr("videochain.mcp.server.connect_network", connect_network)
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+    home = tmp_path / "new-home"
+    server = build(home)
+    session(server, lambda client: client.call_tool("setup", {}))
+    (url,) = opened
+    origin = url.split("/setup/")[0]
+    form = {"network": "youtube", "client_id": "typed.apps", "client_secret": "typed-secret"}
+    answer = httpx.post(url, data=form, headers={"Origin": origin})
+    assert answer.status_code == 303
+    for _ in range(100):
+        if asked:
+            break
+        time.sleep(0.02)
+    assert asked == [("youtube", ("typed.apps", "typed-secret"))]
+    said = session(server, lambda client: client.call_tool("connect", {"network": "youtube"}))
+    assert "Connected youtube: Bread at home." in text(said)
 
 
 def test_approve_asks_the_agent_only_for_the_targets(home: Path) -> None:
@@ -696,3 +738,18 @@ def test_the_page_says_so_when_the_upload_could_not_start(
             assert time.monotonic() < deadline, page
     assert call(home, "publish", targets=[1]).is_error  # the refusal, in words for the agent
     assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))  # and asking again sends it
+
+
+def test_a_job_can_be_looked_at_without_collecting_it() -> None:
+    jobs = Jobs(lambda: 0.0)
+    assert jobs.peek("k") is None
+    gate = threading.Event()
+    jobs.start("k", lambda: gate.wait(5) and "done")  # type: ignore[arg-type, return-value]
+    assert jobs.peek("k") == ("running", "")
+    gate.set()
+    for _ in range(100):
+        if jobs.peek("k") != ("running", ""):
+            break
+        time.sleep(0.01)
+    assert jobs.peek("k") == ("done", "done")
+    assert jobs.run("k", lambda: "new", running="still") == "done"  # the tool still collects it once

@@ -12,6 +12,7 @@ import os
 import re
 import tomllib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -103,50 +104,87 @@ def _empty(network: str, field: str) -> Refused:
     return Refused(f'"{field}" is empty: {_fill_in(network, field)}, then connect {network} again')
 
 
-def setup_text(home: Path, env: Mapping[str, str] = os.environ) -> str:
-    """Every check, and for each network the one next step, in words for a person."""
+@dataclass(frozen=True)
+class NetworkSetup:
+    """Where one network stands: `connected`, `ready` (both keys are there, it only needs signing in) or `todo`,
+    with the fields still empty."""
+
+    network: str
+    state: Literal["connected", "ready", "todo"]
+    empty: tuple[str, ...] = ()
+
+
+def network_setup(home: Path, env: Mapping[str, str] = os.environ) -> list[NetworkSetup]:
+    """Each network the extension sets up, and where it stands. Starts the settings folder the first time."""
+    ensure_settings(home, env)
+    settings = load(home)
+    connected = {c.name for c in checks(home) if c.ok}
+    store = open_store(settings.home)
+    found = []
+    for network in NETWORKS:
+        if network in connected:
+            found.append(NetworkSetup(network, "connected"))
+            continue
+        client_id, secret = LABELS[network]
+        has_secret = setting(env, env_name(network, "CLIENT_SECRET")) or store.get(app_secret_name(KITS[network]))
+        empty = tuple(
+            field
+            for field, has in ((client_id, client_id_for(settings, network, env)), (secret, has_secret))
+            if not has
+        )
+        found.append(NetworkSetup(network, "todo" if empty else "ready", empty))
+    return found
+
+
+def setup_text(home: Path, env: Mapping[str, str] = os.environ, *, page: bool = False) -> str:
+    """Every check, and for each network the one next step, in words for a person. `page` says the setup page
+    is open in their browser, where they can paste the keys instead of using the extension's settings."""
     fresh = ensure_settings(home, env)
     settings = load(home)
     lines = ["video-chain set up: started a new settings folder." if fresh else "video-chain set up:"]
     found = checks(home)
-    connected = {c.name for c in found if c.ok}
-    store = open_store(settings.home)
     lines += [f"  {'ok' if c.ok else 'missing'}  {c.name}: {c.detail}" for c in found if c.name not in KITS]
     if note := timezone_note(settings, env):
         lines.append(f"  note  timezone: {note}")
     else:
         lines.append(f"  ok  timezone: {settings.timezone}, for scheduled times")
-    for network in NETWORKS:
-        if network in connected:
-            lines.append(f"  ok  {network}: connected")
-            continue
-        client_id, secret = LABELS[network]
-        has_secret = setting(env, env_name(network, "CLIENT_SECRET")) or store.get(app_secret_name(KITS[network]))
-        empty = [
-            field
-            for field, has in ((client_id, client_id_for(settings, network, env)), (secret, has_secret))
-            if not has
-        ]
-        if empty:
-            lines.append(f"  todo  {network}: {_fill_in(network, *empty)}, then connect")
-        else:  # both are there: `connect` will not stop on a missing one
-            lines.append(f"  todo  {network}: ready to connect with the `connect` tool")
+    for network in network_setup(home, env):
+        if network.state == "connected":
+            lines.append(f"  ok  {network.network}: connected")
+        elif network.state == "ready":  # both are there: `connect` will not stop on a missing one
+            lines.append(f"  todo  {network.network}: ready to connect with the `connect` tool")
+        elif page:
+            lines.append(f"  todo  {network.network}: the setup page walks the person through it")
+        else:
+            lines.append(f"  todo  {network.network}: {_fill_in(network.network, *network.empty)}, then connect")
     return "\n".join(lines)
 
 
-def connect_network(home: Path, network: str, env: Mapping[str, str] = os.environ) -> str:
+def connect_network(
+    home: Path, network: str, env: Mapping[str, str] = os.environ, typed: tuple[str, str] | None = None
+) -> str:
     """Open the network's sign-in page in the browser, wait for it, and store the tokens. On success the
     network is turned on in the settings file, so `add` can use it right away. A client ID that differs from
     the file's (new keys typed in the form) replaces it there, so renewing the tokens uses the same app the
-    sign-in did."""
+    sign-in did. `typed` is the client ID and secret the person pasted into the setup page: they win over the
+    form's, and the secret is kept in the keyring once the network accepts it, like the form's."""
     if network not in NETWORKS:
         raise Refused(f"the extension connects {', '.join(NETWORKS)}; {network} is set up from the command line")
     ensure_settings(home, env)
     settings = load(home)
-    client_id = client_id_for(settings, network, env)
+    typed_id, typed_secret = (value.strip() for value in typed or ("", ""))
+    if typed_id and not _PLAIN.match(typed_id):
+        raise Refused(f"that {LABELS[network][0].partition(': ')[2]} does not look right: copy it again")
+    form_id = setting(env, env_name(network, "CLIENT_ID"))
+    if typed_id and form_id and typed_id != form_id:  # renewing the tokens would use the form's, with this secret
+        raise Refused(
+            f"the extension's settings hold another {LABELS[network][0]}: clear it in Settings > Extensions > "
+            "video-chain, quit and reopen the chat app, then connect again"
+        )
+    client_id = typed_id or client_id_for(settings, network, env)
     if not client_id:
         raise _empty(network, LABELS[network][0])
-    given = setting(env, env_name(network, "CLIENT_SECRET"))
+    given = typed_secret or setting(env, env_name(network, "CLIENT_SECRET"))
 
     def no_secret() -> str:
         raise _empty(network, LABELS[network][1])

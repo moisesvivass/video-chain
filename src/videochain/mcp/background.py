@@ -13,6 +13,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Literal
 
 
 @dataclass
@@ -55,6 +56,17 @@ class Jobs:
         with self._lock:
             job = self._jobs.get(key)
             return job is not None and job.done.is_set() and job.error is not None
+
+    def peek(self, key: str) -> tuple[Literal["running", "done", "failed"], str] | None:
+        """How the job for `key` stands, without collecting it: ("running", ""), ("done", its answer) or
+        ("failed", what went wrong), or None if there is none. The tool that started it still gets its answer."""
+        with self._lock:
+            job = self._jobs.get(key)
+        if job is None:
+            return None
+        if not job.done.is_set():
+            return "running", ""
+        return ("failed", str(job.error)) if job.error is not None else ("done", job.result)
 
     def deadline(self) -> float:
         """When a call that starts now has to answer."""

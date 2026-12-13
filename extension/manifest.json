@@ -104,7 +104,7 @@
   "tools": [
     {
       "name": "setup",
-      "description": "What is set up and what is missing."
+      "description": "What is set up and what is missing. Opens the setup page, where you connect each network."
     },
     {
       "name": "connect",
