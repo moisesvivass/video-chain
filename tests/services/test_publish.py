@@ -272,3 +272,17 @@ def test_a_mismatch_the_read_back_found_points_to_the_chat(ctx: Context, video: 
     after = ctx.targets.apply(target_id, Event.MISMATCH, ctx.clock.now(), outcome=Outcome(error="text differs"))
     said = post_progress(ctx, after, cast(Settings, SimpleNamespace(timezone=None))).said
     assert said.endswith("Ask about it in the chat.") and "text differs" not in said
+
+
+def test_the_advice_is_kept_beside_the_reason_and_tick_passes_it_on(
+    ctx: Context, fake: FakePlatform, video: Path, tmp_path: Path
+) -> None:
+    target_id = approved_target(ctx, video, publish_at=ctx.clock.now() + timedelta(hours=1))
+    publish(ctx, target_id)  # queued for its time
+    fake.faults["mid_upload"] = PlatformError(ErrorKind.INVALID, "HTTP 403: code", advice="Make it private.")
+    assert isinstance(ctx.clock, FixedClock)
+    ctx.clock.advance(timedelta(hours=1))
+    (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
+    after = ctx.targets.get(target_id)
+    assert (after.state, after.last_error, after.last_advice) == (State.FAILED, "HTTP 403: code", "Make it private.")
+    assert line.note == "HTTP 403: code For the person: Make it private."

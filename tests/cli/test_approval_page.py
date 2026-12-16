@@ -11,9 +11,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from videochain.domain.models import Label
+from videochain.domain.models import Label, Problem
 from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages, Post, Progress, Question
 from videochain.frontend.screen import Screen
+from videochain.services.context import HasProblems
 
 
 def screen(digest: str = "abc") -> Screen:
@@ -170,6 +171,22 @@ def test_a_refusal_from_the_chain_is_shown_and_nothing_is_approved(tmp_path: Pat
         url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
         answer = post(pages, url, decision="approve", digest="abc")
         assert "Not posted. The target changed" in answer.text
+    finally:
+        pages.close()
+
+
+def test_a_rule_broken_since_the_page_opened_is_said_plainly(tmp_path: Path) -> None:
+    """The rule's own words are for whoever helps: they stay under Details."""
+
+    def broken(target: int, digest: str) -> str:
+        raise HasProblems([Problem("visibility", "brand_content_toggle cannot be SELF_ONLY")])
+
+    pages = ApprovalPages(broken)
+    try:
+        url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
+        shown, folded = post(pages, url, decision="approve", digest="abc").text.split("<details>", 1)
+        assert "Not posted. It cannot go out as it is now" in shown and "SELF_ONLY" not in shown
+        assert "Visibility: brand_content_toggle cannot be SELF_ONLY." in folded
     finally:
         pages.close()
 

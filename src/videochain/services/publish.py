@@ -182,14 +182,16 @@ def _on_error(ctx: Context, target_id: int, err: PlatformError) -> TargetRecord:
         case ErrorKind.AUTH:
             return _pause(ctx, target_id, err, now, None)  # retried on every run until the person reconnects
         case ErrorKind.INVALID:
-            outcome = Outcome(error=err.reason, release_reason="the platform rejected the request")
+            outcome = Outcome(
+                error=err.reason, advice=err.advice or None, release_reason="the platform rejected the request"
+            )
             return ctx.targets.apply(target_id, Event.FAIL, now, outcome=outcome)
         case ErrorKind.UNCERTAIN:
             return _uncertain(ctx, target_id, err.reason)
 
 
 def _pause(ctx: Context, target_id: int, err: PlatformError, now: datetime, until: datetime | None) -> TargetRecord:
-    outcome = Outcome(paused_until=until, error=err.reason)
+    outcome = Outcome(paused_until=until, error=err.reason, advice=err.advice or None)
     return ctx.targets.apply(target_id, Event.PAUSE, now, outcome=outcome, detail={"kind": err.kind})
 
 

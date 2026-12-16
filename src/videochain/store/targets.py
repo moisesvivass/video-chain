@@ -34,6 +34,7 @@ _COLUMNS = frozenset(
         "remote_url",
         "paused_until",
         "last_error",
+        "last_advice",
         "visibility",
         "sound",
         "publish_at",
@@ -52,6 +53,7 @@ class Outcome:
     remote_url: str | None = None
     paused_until: datetime | None = None
     error: str | None = None
+    advice: str | None = None  # what the person can do about `error`, in plain words
     release_reason: str | None = None
 
 
@@ -326,6 +328,7 @@ class TargetRepo:
             changes["remote_url"] = outcome.remote_url
         changes["paused_until"] = iso(outcome.paused_until) if event is Event.PAUSE else None
         changes["last_error"] = outcome.error
+        changes["last_advice"] = outcome.advice
         self._set(conn, target.id, changes)
 
         if event in RELEASES_INTENT:

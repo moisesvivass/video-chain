@@ -697,3 +697,82 @@ def test_the_page_says_so_when_the_upload_could_not_start(
             assert time.monotonic() < deadline, page
     assert call(home, "publish", targets=[1]).is_error  # the refusal, in words for the agent
     assert "Target 1 is verified" in text(call(home, "publish", targets=[1]))  # and asking again sends it
+
+
+def _refused_on_send(monkeypatch: pytest.MonkeyPatch, advice: str, kind: ErrorKind = ErrorKind.INVALID) -> None:
+    def refused(*args: object, **kwargs: object) -> None:
+        raise PlatformError(kind, "HTTP 403: some_code: read https://example.com/<b>", advice=advice)
+
+    monkeypatch.setattr(LocalPlatform, "publish", refused)
+
+
+def _page_once_ended(url: str) -> str:
+    deadline = time.monotonic() + 10
+    while "Not posted" not in (page := httpx.get(url).text):
+        assert time.monotonic() < deadline, page
+    return page
+
+
+@pytest.mark.parametrize(
+    ("kind", "advice", "said"),
+    [
+        (ErrorKind.INVALID, "Make it private, then ask in the chat to try again.", "Not posted. Make it private"),
+        (ErrorKind.INVALID, "", "turned it down. Ask in the chat what to change."),
+        (ErrorKind.AUTH, "", "signed you out. Ask in the chat to connect"),
+        (ErrorKind.LIMIT, "", "could not take it just now. It tries again by itself "),
+        (ErrorKind.TRANSIENT, "", "could not take it just now. It tries again by itself "),
+        (
+            ErrorKind.LIMIT,
+            "Post or delete some drafts there.",
+            "Not posted yet. Post or delete some drafts there. It tries",
+        ),
+    ],
+)
+def test_a_refusal_reads_as_one_plain_next_step_with_the_network_words_folded_away(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch, kind: ErrorKind, advice: str, said: str
+) -> None:
+    """Moi saw "HTTP 403: unaudited_client_…: … https://developers.tiktok.com/…" after pressing Post now."""
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    opened = _settle_page(monkeypatch)
+    _refused_on_send(monkeypatch, advice, kind)
+    call(home, "approve", targets=[1])
+    _answer(opened[0], "approve")
+    page = _page_once_ended(opened[0])
+    shown, folded = page.split("<details>", 1)
+    assert said in shown and "HTTP" not in shown and "https://example.com" not in shown
+    assert (
+        "<summary>Details</summary>" in folded and "HTTP 403: some_code: read https://example.com/&lt;b&gt;" in folded
+    )
+    assert "<a " not in folded.split("</details>", 1)[0]  # the network's address stays text
+    told = text(call(home, "show", target=1))
+    assert "last error: HTTP 403" in told and (f"for the person: {advice}" in told) is bool(advice)
+
+
+def test_an_account_the_network_will_refuse_is_caught_before_the_page_opens(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A TikTok account that is public, with an app TikTok has not audited: the yes would be wasted."""
+    from videochain.domain.models import Problem, PublishRequest
+
+    def public_account(self: LocalPlatform, request: PublishRequest) -> list[Problem]:
+        return [Problem("account", "the account is public: send it as a draft (inbox=true)")]
+
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    monkeypatch.setattr(LocalPlatform, "account_problems", public_account, raising=False)
+    opened = _settle_page(monkeypatch)
+    refused = call(home, "approve", targets=[1])
+    assert refused.is_error and "the account is public: send it as a draft (inbox=true)" in text(refused)
+    assert not opened
+
+
+def test_a_post_back_to_its_draft_is_not_said_to_be_turned_down(home: Path, clip: Path) -> None:
+    """Its approval ran out before it went out: nothing reached the network."""
+    from videochain.domain.states import State
+    from videochain.mcp.server import post_progress
+
+    call(home, "add", file=str(clip), posts=[{"network": "local"}], notes="Bread")
+    settings = load(home)
+    with chain_for(settings) as ctx:
+        record = replace(ctx.targets.get(1), state=State.DRAFTED, last_error="too old: approve it again")
+        now = post_progress(ctx, record, settings)
+    assert now.state == "trouble" and "needs your approval again" in now.said and "turned it down" not in now.said

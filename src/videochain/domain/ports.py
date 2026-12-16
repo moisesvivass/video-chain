@@ -78,6 +78,14 @@ class SupportsCatalog(Protocol):
 
 
 @runtime_checkable
+class SupportsAccountCheck(Protocol):
+    def account_problems(self, request: PublishRequest) -> list[Problem]:
+        """What about the connected account stops this post, asked of the network before approval: a post the
+        network is sure to refuse is not put in front of the person. Empty when it cannot tell."""
+        ...
+
+
+@runtime_checkable
 class SupportsDownload(Protocol):
     def download(self, account_id: str, remote_id: str, dest: Path) -> Path | None:
         """Download one's own video file. None when the platform withholds it (licensed audio, for example)."""

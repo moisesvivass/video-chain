@@ -17,7 +17,8 @@ Sources: https://developers.tiktok.com/docs/en/getting-started-create-an-app , h
 8. App review: describe each product and scope, and upload 1 to 5 demo videos (max 50 MB each). Statuses are Draft, In review, Live and Not approved. Review time is not stated.
 9. Content Posting **audit** (separate from app review): apply at https://developers.tiktok.com/application/content-posting-api. Until the client is audited:
    - All posts are `SELF_ONLY` (private).
-   - The posting account must be set to private at the time of posting. Otherwise you get `unaudited_client_can_only_post_to_private_accounts`.
+   - The posting account must be set to private at the time of posting. Otherwise you get `unaudited_client_can_only_post_to_private_accounts`, also for a `SELF_ONLY` post (seen live on Dec 12 2026).
+   - creator_info tells the two apart before posting: only a public account is offered `PUBLIC_TO_EVERYONE`, and only a private one `FOLLOWER_OF_CREATOR` (see the table below; on Dec 12 2026 a public account got `PUBLIC_TO_EVERYONE`, `MUTUAL_FOLLOW_FRIENDS`, `SELF_ONLY`). The chain asks it when it shows the post for approval, and refuses a direct post from a public account unless `audited_app` is set. A draft (`inbox`) goes through whatever the account.
    - At most 5 users can post in a 24-hour window.
    - Audited clients get a 24-hour active-creator cap based on the estimates in the audit form.
 
