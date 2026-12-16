@@ -175,3 +175,79 @@ def test_an_agent_signs_in_by_its_address_with_the_librarys_own_client(
     assert "video-chain set up" in answer
     assert storage.client is not None and storage.client.client_id == ADDRESS
     assert network.fetched and "Let Duet use video-chain?" in person.pages[0]
+
+
+def documents_on(network: Network, now: list[float]) -> ClientDocuments:
+    return ClientDocuments(_safe_return, network.resolve, network.fetch, clock=lambda: now[0])
+
+
+def test_an_address_that_does_not_connect_is_skipped_for_the_next() -> None:
+    """A home network without IPv6: the first address fails, the next one answers."""
+    network = Network(document(), addresses=["2606:2800:21f:cb07:6820:80da:af6b:8b2c", "93.184.215.14"])
+    answers = network.fetch
+
+    async def no_ipv6(address: str, host: str, target: str) -> tuple[int, dict[str, str], bytes]:
+        if ":" in address:
+            raise httpx.ConnectError("network unreachable")
+        return await answers(address, host, target)
+
+    network.fetch = no_ipv6  # type: ignore[method-assign]
+    assert fetched(network).client_id == ADDRESS
+
+
+def test_a_signed_in_agent_keeps_its_document_while_its_site_is_down_but_not_when_it_says_no() -> None:
+    network, now = Network(document(), headers={"cache-control": "max-age=60"}), [0.0]
+    documents = documents_on(network, now)
+    asyncio.run(documents.client(ADDRESS))
+    now[0] = 120.0
+
+    async def down(*_: Any) -> tuple[int, dict[str, str], bytes]:
+        return 503, {}, b""
+
+    documents.fetch = down
+    assert asyncio.run(documents.client(ADDRESS)).client_id == ADDRESS  # the last good one
+
+    async def gone(*_: Any) -> tuple[int, dict[str, str], bytes]:
+        return 404, {}, b""
+
+    documents.fetch = gone
+    with pytest.raises(ClientDocumentError, match="404"):
+        asyncio.run(documents.client(ADDRESS))
+    assert ADDRESS not in documents.cache  # and it is not kept for later
+
+
+def test_a_slow_site_and_a_bad_name_end_quickly_and_plainly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client_documents, "TIMEOUT", 0.05)
+    network = Network(document())
+
+    async def slow(*_: Any) -> tuple[int, dict[str, str], bytes]:
+        await asyncio.sleep(5)
+        return 200, {}, b""
+
+    network.fetch = slow  # type: ignore[method-assign]
+    with pytest.raises(ClientDocumentError, match="too long"):
+        fetched(network)
+
+    async def bad_name(_: str) -> list[str]:
+        raise UnicodeError("label too long")
+
+    network.resolve = bad_name  # type: ignore[method-assign]
+    with pytest.raises(ClientDocumentError, match="could not be found"):
+        fetched(network)
+
+
+def test_failures_wait_a_minute_and_new_fetches_are_limited() -> None:
+    network, now = Network(b"", addresses=["10.0.0.1"]), [0.0]
+    documents = documents_on(network, now)
+    with pytest.raises(ClientDocumentError, match="not a public site"):
+        asyncio.run(documents.client(ADDRESS))
+    with pytest.raises(ClientDocumentError, match="a moment ago"):
+        asyncio.run(documents.client(ADDRESS))
+    for i in range(client_documents.PER_MINUTE - 1):
+        with pytest.raises(ClientDocumentError, match="not a public site"):
+            asyncio.run(documents.client(f"https://agent.example/{i}.json"))
+    with pytest.raises(ClientDocumentError, match="too many new agents"):
+        asyncio.run(documents.client("https://agent.example/one-more.json"))
+    now[0] = 61.0
+    with pytest.raises(ClientDocumentError, match="not a public site"):
+        asyncio.run(documents.client("https://agent.example/one-more.json"))

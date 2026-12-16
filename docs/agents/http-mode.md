@@ -155,7 +155,10 @@ out. The agent then gives you the link.
 - An agent may name itself by the address of a document on its own site, as MCP now asks, instead of
   registering. video-chain fetches that document only from a public https site: never from this computer,
   your home network or a cloud's internal addresses. It follows no redirects, reads at most 5 KB, and accepts
-  the document only if it names that exact address and returns only to https sites.
+  the document only if it names that exact address and returns only to https sites. The fetch goes out from
+  your computer, so that site sees your internet address, as any site you visit does. Anyone who knows your
+  tunnel's address can start one, which is why at most 20 new documents are fetched a minute and a failed
+  address waits a minute. Keep the tunnel's address to yourself and your agents.
 - Every answer to a sign-in names video-chain as its sender (`iss`, RFC 9207), so an agent signed in to
   several places is never handed a code from the wrong one.
 - A key is tied to the site its agent first signed in from. If a page made by someone else would send it

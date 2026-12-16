@@ -18,6 +18,7 @@ Documents are cached for as long as their server says, within limits, so a sign-
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import socket
@@ -32,7 +33,9 @@ from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import ValidationError
 
 MAX_SIZE = 5 * 1024  # bytes: the draft says documents should stay small
-TIMEOUT = 5.0  # seconds, for the whole fetch
+TIMEOUT = 5.0  # seconds, for the whole lookup and fetch together
+FAILED_FOR = 60  # seconds a failed address is not tried again
+PER_MINUTE = 20  # fetches of new documents, for everyone together: each one goes out from this computer
 FRESH_DEFAULT = 10 * 60  # seconds a document is kept when its server says nothing
 FRESH_MAX = 24 * 60 * 60
 MAX_CACHED = 50
@@ -44,6 +47,10 @@ Fetch = Callable[[str, str, str], Awaitable[tuple[int, dict[str, str], bytes]]]
 
 class ClientDocumentError(ValueError):
     """Why an agent's address could not be used, in words for the person or the agent's developer."""
+
+
+class SiteDown(ClientDocumentError):
+    """The agent's site could not be reached or had trouble: unlike a refusal, it says nothing about the agent."""
 
 
 def is_document_address(client_id: str) -> bool:
@@ -93,11 +100,9 @@ def public(address: str) -> bool:
 
 
 async def resolve_host(host: str) -> list[str]:
-    """Every address the name resolves to, for https."""
-    import asyncio
-
+    """Every address the name resolves to, for https, in the system's order of preference."""
     found = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    return sorted({str(info[4][0]) for info in found})
+    return list(dict.fromkeys(str(info[4][0]) for info in found))
 
 
 async def fetch_pinned(address: str, host: str, target: str) -> tuple[int, dict[str, str], bytes]:
@@ -136,31 +141,69 @@ class ClientDocuments:
     fetch: Fetch | None = None
     clock: Callable[[], float] = time.time
     cache: dict[str, _Cached] = field(default_factory=dict)
+    failed: dict[str, float] = field(default_factory=dict)  # address -> when it may be tried again
+    recent: list[float] = field(default_factory=list)  # when the last fetches went out
 
     async def client(self, client_id: str) -> OAuthClientInformationFull:
+        """The agent's checked document. A document fetched before is kept even past its time, and used when
+        its site cannot be reached, so a signed-in agent does not lose its sign-in because its site is down."""
+        now = self.clock()
         cached = self.cache.get(client_id)
-        if cached is not None and cached.until > self.clock():
+        if cached is not None and cached.until > now:
             return cached.client
+        if cached is None:
+            if self.failed.get(client_id, 0) > now:
+                raise ClientDocumentError("this address failed a moment ago: try again in a minute")
+            self.recent = [t for t in self.recent if t > now - 60]
+            if len(self.recent) >= PER_MINUTE:
+                raise ClientDocumentError("too many new agents are signing in: try again in a minute")
+            self.recent.append(now)
+        try:
+            async with asyncio.timeout(TIMEOUT):
+                client, fresh = await self._fetched(client_id)
+        except (ClientDocumentError, TimeoutError) as err:
+            if cached is not None and isinstance(err, SiteDown | TimeoutError):
+                return cached.client  # the last good one, while its site is down
+            self.cache.pop(client_id, None)  # its site said no: what it said before no longer counts
+            self._forget_failed(now)
+            self.failed[client_id] = now + FAILED_FOR
+            if isinstance(err, ClientDocumentError):
+                raise
+            raise ClientDocumentError("the agent's site took too long to answer") from None
+        self._keep(client_id, _Cached(client, self.clock() + fresh))
+        return client
+
+    async def _fetched(self, client_id: str) -> tuple[OAuthClientInformationFull, float]:
         host, target = checked_address(client_id)
         try:
             addresses = await (self.resolve or resolve_host)(host)
-        except OSError:
-            raise ClientDocumentError(f"{host} could not be found") from None
+        except (OSError, ValueError):  # ValueError: a name that cannot be written in IDNA
+            raise SiteDown(f"{host} could not be found") from None
         if not addresses or not all(map(public, addresses)):
             raise ClientDocumentError(f"{host} is not a public site, so video-chain does not fetch from it")
-        try:
-            status, headers, body = await (self.fetch or fetch_pinned)(addresses[0], host, target)
-        except httpx.HTTPError:
-            raise ClientDocumentError(f"{host} did not answer") from None
+        for address in addresses:  # in order: an IPv6 address may be unreachable from a home network
+            try:
+                status, headers, body = await (self.fetch or fetch_pinned)(address, host, target)
+                break
+            except (httpx.HTTPError, httpx.InvalidURL):
+                continue
+        else:
+            raise SiteDown(f"{host} did not answer")
+        if status >= 500:
+            raise SiteDown(f"{host} had trouble ({status}) giving the agent's document")
         if status != 200:
             raise ClientDocumentError(f"{host} answered {status} for the agent's document")
-        client = self._checked(client_id, headers, body)
-        if len(self.cache) >= MAX_CACHED:
-            self.cache = {k: c for k, c in self.cache.items() if c.until > self.clock()}
-            while len(self.cache) >= MAX_CACHED:
-                del self.cache[next(iter(self.cache))]  # the oldest first: dicts keep order
-        self.cache[client_id] = _Cached(client, self.clock() + _fresh_for(headers))
-        return client
+        return self._checked(client_id, headers, body), _fresh_for(headers)
+
+    def _keep(self, client_id: str, entry: _Cached) -> None:
+        self.cache.pop(client_id, None)
+        while len(self.cache) >= MAX_CACHED:
+            del self.cache[next(iter(self.cache))]  # the oldest first: dicts keep order
+        self.cache[client_id] = entry
+
+    def _forget_failed(self, now: float) -> None:
+        if len(self.failed) >= MAX_CACHED:
+            self.failed = {k: t for k, t in self.failed.items() if t > now}
 
     def _checked(self, client_id: str, headers: dict[str, str], body: bytes) -> OAuthClientInformationFull:
         if "json" not in headers.get("content-type", ""):
