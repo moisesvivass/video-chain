@@ -9,6 +9,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..config.settings import Settings
+from ..domain.paths import shown_link, shown_path
+from ..domain.ports import SupportsAccountCheck
 from ..domain.states import State
 from ..media.probe import sha256_file
 from ..services.agenda import Agenda, agenda
@@ -54,17 +56,21 @@ def agenda_text(
     """`since_as` is how this front end takes the time back: an option on the command line, an argument in a
     tool call."""
     after = parse_since(since, ctx.events.last_id())
+    folder_said = shown_path(folder)
     try:
         videos, trouble = videos_in(folder, create=False), ""
     except OSError as err:  # a drive unplugged, a file where the folder should be: the posts still matter
-        videos, trouble = [], f"The videos folder {folder} could not be read ({err.strerror or type(err).__name__})."
+        videos, trouble = (
+            [],
+            f"The videos folder {folder_said} could not be read ({err.strerror or type(err).__name__}).",
+        )
     found = agenda(ctx, videos, fingerprint, after)
-    text = render(found, ctx, settings, folder, say, since=after is not None, since_as=since_as)
+    text = render(found, ctx, settings, folder_said, say, since=after is not None, since_as=since_as)
     return f"{trouble}\n\n{text}" if trouble else text
 
 
 def render(
-    found: Agenda, ctx: Context, settings: Settings, folder: Path, say: Say, *, since: bool, since_as: str
+    found: Agenda, ctx: Context, settings: Settings, folder: str, say: Say, *, since: bool, since_as: str
 ) -> str:
     tz = settings.timezone
     lines: list[str] = []
@@ -98,8 +104,9 @@ def render(
             "phone's video-chain page, and they approve it whenever they like. Do not open the computer's page."
             if SERVING.is_set() and DeviceRepo(ctx.posts.db).paired()
             else "Ready, waiting only for the person's yes. Tell them, and when they are there to answer, ask for "
-            f"it for all of one video's targets at once ({say('approve', '')}). If nobody is there, do not open "
-            "the page: it waits for them on their computer for an hour only."
+            f"it for all of one video's targets at once ({say('approve', '')}), leaving out any marked fix first: "
+            "one of those stops the whole request. If nobody is there, do not open the page: it waits for them on "
+            "their computer for an hour only."
         ),
         (
             f"- Video {_video(ctx, group[0])}: " + "; ".join(name(t) + _fix_first(ctx, t, say) for t in group)
@@ -143,9 +150,15 @@ def _by_post(targets: Iterable[TargetRecord]) -> list[list[TargetRecord]]:
 
 
 def _fix_first(ctx: Context, target: TargetRecord, say: Say) -> str:
-    """What stops a post from being approved, if anything: it cannot be approved anywhere until it is fixed."""
+    """What stops a post from being approved, if anything: its own rules, and what the network says about the
+    account (a public TikTok account, say), the same checks the approval runs, so the agenda never calls ready
+    what the approval will refuse."""
     try:
-        problems = ctx.problems(ctx.request_for(target), ctx.clock.now())
+        request = ctx.request_for(target)
+        problems = ctx.problems(request, ctx.clock.now())
+        platform = ctx.platform(target.platform)
+        if isinstance(platform, SupportsAccountCheck):
+            problems = [*problems, *platform.account_problems(request)]
     except KNOWN as err:
         return f" (fix first: {shown(str(err))})"
     if not problems:
@@ -179,10 +192,10 @@ def _person_step(target: TargetRecord, say: Say) -> str:
 
 def _ended(ctx: Context, target: TargetRecord, say: Say) -> str:
     if target.state is State.FAILED:
-        reason = shown(target.last_error or "the network refused it")
+        reason = shown(target.last_error or "the network refused it").rstrip(".")
         return f"failed: {reason}. {say('retry', str(target.id))} after fixing it"
     label = state_label(ctx, target)
-    link = f", {shown(target.remote_url)}" if target.remote_url else ""
+    link = f", {shown(shown_link(target.remote_url))}" if target.remote_url else ""
     if label == NOT_CHECKED:
         return f"{label}{link} (the network does not show it back; ask the person to look at it there)"
     if label == IN_APP:

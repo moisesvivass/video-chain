@@ -342,9 +342,10 @@ def _network(code: str, setup: NetworkSetup, signing: Signing | None, asked: str
         )
         return _section(network, name, state, badge, rest)
     if setup.state == "connected":
-        said = signing.said if signing is not None and signing.state == "done" else f"{name} is connected."
+        # The head already says Connected: the line under it only says more when a sign-in just ended here.
+        said = signing.said if signing is not None and signing.state == "done" else ""
         badge = f"<span class='sign done'>{icon('done')}</span>"
-        return _section(network, name, "Connected", badge, f"<p class=keep>{_e(said)}</p>")
+        return _section(network, name, "Connected", badge, f"<p class=keep>{_e(said)}</p>" if said else "")
     trouble = ""
     if asked:
         trouble = f"<p class=trouble role=alert>{_e(asked)}</p>"

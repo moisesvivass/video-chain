@@ -189,3 +189,16 @@ def test_the_app_writes_the_account_by_its_handle() -> None:
     )
     tiktok = replace(TIKTOK, account="Moi (@moitesting)", handle="")
     assert "<b class=who>moitesting</b>" in phone_stage([tiktok], None)
+
+
+def test_a_folder_on_this_computer_never_opens_the_phone_before_a_network() -> None:
+    """Live on Dec 16: with `local` first, the phone opened on "this computer" with a folder as the account."""
+    here = replace(SHORTS, network="this computer", account="~/video-chain/out", handle="")
+    page = phone_stage([here, TIKTOK], None)
+    assert page.index("TikTok") < page.index("this computer")
+    assert 'id="look-0" checked' in page and "ui ui-0 tiktok" in page
+
+
+def test_a_tiktok_draft_shows_the_video_without_the_text_it_does_not_send() -> None:
+    page = phone_stage([replace(TIKTOK, drafted=True)], None)
+    assert "Draft in your TikTok app" in page and "overnight" not in page.split("class=says", 1)[0]

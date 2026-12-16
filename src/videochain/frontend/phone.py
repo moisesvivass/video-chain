@@ -35,7 +35,9 @@ def surface(screen: Screen) -> tuple[str, str]:
 
 def phone_stage(screens: Sequence[Screen], source: str | None) -> str:
     """The left half of an approval page. `source` is the video's address, None when the file is gone; then the
-    phone still shows how the words sit, over a black screen."""
+    phone still shows how the words sit, over a black screen. The networks' apps come first: a place with no app
+    of its own (`local`, a folder on this computer) is shown last."""
+    screens = sorted(screens, key=lambda screen: surface(screen)[0] == "other")  # stable: the networks keep order
     shown = screens[:LOOKS]  # the style has rules for this many
     picks = "".join(
         f'<input type="radio" class=pick name="look" id="look-{i}"{" checked" if i == 0 else ""}>'
@@ -88,6 +90,8 @@ def _look(i: int, screen: Screen) -> str:
     face = f"<span class=face>{esc(_initial(said))}</span>"
     byline = f"<span class=byline>{face}<b class=who>{account}</b>"
     words = screen.title or screen.text if look == "shorts" else screen.text
+    if screen.drafted:  # a draft takes the video only: the person pastes the text in the app
+        words = ""
     text = f"<span class=words>{esc(words)}</span>" if words else ""
     removed = _tune("Sound removed") if screen.muted else ""
     if look == "tiktok":

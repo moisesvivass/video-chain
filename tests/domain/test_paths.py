@@ -32,7 +32,10 @@ def test_a_post_exported_on_this_computer_is_named_by_its_path_and_a_web_link_st
 def test_a_home_reached_through_a_link_is_still_written_from_tilde(tmp_path: Path) -> None:
     real = tmp_path / "data" / "someone"
     (real / "Videos").mkdir(parents=True)
-    (tmp_path / "home").symlink_to(tmp_path / "data")
+    try:
+        (tmp_path / "home").symlink_to(tmp_path / "data")
+    except OSError:  # Windows without Developer Mode or admin rights: WinError 1314
+        pytest.skip("this account may not make links")
     linked = tmp_path / "home" / "someone"
     assert shown_path(real / "Videos" / "clip.mp4", linked) == str(Path("~", "Videos", "clip.mp4"))
 

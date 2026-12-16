@@ -667,7 +667,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             partial(view_document, uri)
         )
 
-    @server.tool(annotations=READ)
+    @server.tool(annotations=ASKS)
     def agenda(
         since: Annotated[
             str, Field(description="The number the last agenda gave after since=, to hear only what ended after it")

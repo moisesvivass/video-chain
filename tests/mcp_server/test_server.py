@@ -900,3 +900,39 @@ def test_a_job_can_be_looked_at_without_collecting_it() -> None:
         time.sleep(0.01)
     assert jobs.peek("k") == ("done", "done")
     assert jobs.run("k", lambda: "new", running="still") == "done"  # the tool still collects it once
+
+
+def test_the_agenda_never_calls_ready_what_the_approval_will_refuse(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live on Dec 16: a direct TikTok post from a public account was listed as waiting only for the yes, and the
+    approval refused it. The agenda asks the network the same question and names the fix; the videos folder is
+    written from ~ like every other path."""
+    from videochain.domain.models import Problem, PublishRequest
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    folder = tmp_path / "Videos"
+    folder.mkdir()
+    (folder / "new.mp4").write_bytes(b"not added yet")
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    call(home, "add", file=str(clip), posts=[{"network": "local", "text": "Fresh bread"}])
+
+    def public_account(self: LocalPlatform, request: PublishRequest) -> list[Problem]:
+        return [Problem("account", "the account is public: send it as a draft (inbox=true)")]
+
+    monkeypatch.setattr(LocalPlatform, "account_problems", public_account, raising=False)
+    said = text(call(home, "agenda"))
+    assert "fix first" in said and "the account is public" in said
+    assert str(tmp_path) not in said and f"New videos in {Path('~', 'Videos')}" in said
+
+
+def test_an_ended_failure_reads_as_one_sentence(home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    call(home, "add", file=str(clip), posts=[{"network": "local", "text": "Fresh bread"}])
+    settings = load(home)
+    with chain_for(settings) as ctx:
+        from videochain.domain.states import State
+        from videochain.frontend.agenda import _ended
+
+        record = replace(ctx.targets.get(1), state=State.FAILED, last_error="Sent to the TikTok app.")
+        said = _ended(ctx, record, as_tool)
+    assert ".." not in said and said.startswith("failed: Sent to the TikTok app. ")

@@ -173,6 +173,13 @@ def test_the_page_says_how_each_sign_in_ended(pages: SetupPages, world: World) -
     assert "You are set up" in page and 'http-equiv="refresh"' not in page
 
 
+def test_a_network_connected_earlier_says_so_once(pages: SetupPages, world: World) -> None:
+    """Live on Dec 16: "Connected" in the head and "YouTube is connected." under it said the same thing twice."""
+    world.networks[0] = NetworkSetup(world.networks[0].network, "connected")
+    page = httpx.get(pages.open()).text
+    assert "is connected." not in page and "Connected" in page
+
+
 def test_a_form_too_large_is_refused_before_anything_starts(pages: SetupPages, world: World) -> None:
     url = pages.open()
     answer = send(pages, url, network="youtube", client_id="x" * 5000, client_secret=TYPED)
