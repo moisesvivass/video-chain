@@ -260,7 +260,7 @@ Each guide in [docs/agents/](docs/agents/README.md) shows where that line goes f
 run in the cloud, `videochain-mcp --http` serves the same tools on this computer (`127.0.0.1`), protected by
 a key for each agent that you make with `videochain agents add NAME`: see [docs/agents/http-mode.md](docs/agents/http-mode.md).
 
-The agent gets these tools: `setup`, `connect`, `status`, `show`, `videos`, `add`, `edit`, `approve`,
+The agent gets these tools: `agenda`, `setup`, `connect`, `status`, `show`, `videos`, `add`, `edit`, `approve`,
 `publish`, `tick`, `resolve`, `accept`, `retry` and `cancel`. The decisions stay with you:
 
 - **Approving.** The `approve` tool opens one approval page in your browser, with the exact post for each

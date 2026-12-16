@@ -33,6 +33,7 @@ from videochain.services.approve import approve
 from videochain.store.lock import runner_lock
 
 TOOLS = {
+    "agenda",
     "setup",
     "connect",
     "status",
@@ -92,7 +93,7 @@ def test_the_tools_leave_every_decision_to_the_person(home: Path) -> None:
     tools = session(build(home), lambda client: client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS  # no approve, resolve or accept
     read_only = {t.name for t in tools if t.annotations and t.annotations.read_only_hint}
-    assert read_only == {"status", "show", "videos"}
+    assert read_only == {"agenda", "status", "show", "videos"}
     assert "approve" in {t.name for t in tools}  # it asks the person; it never approves by itself
     (publish,) = [t for t in tools if t.name == "publish"]
     assert publish.annotations is not None and publish.annotations.open_world_hint
@@ -776,3 +777,55 @@ def test_a_post_back_to_its_draft_is_not_said_to_be_turned_down(home: Path, clip
         record = replace(ctx.targets.get(1), state=State.DRAFTED, last_error="too old: approve it again")
         now = post_progress(ctx, record, settings)
     assert now.state == "trouble" and "needs your approval again" in now.said and "turned it down" not in now.said
+
+
+def test_an_agent_on_its_own_schedule_learns_what_to_do_from_the_agenda(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A routine with nobody watching: one read says what is new and what waits for the person, each with its
+    next step, and `since` reports an ending once."""
+    folder = tmp_path / "Videos"
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    assert "Nothing to do" in text(call(home, "agenda"))
+    folder.mkdir(exist_ok=True)
+    (folder / "bread.mp4").write_bytes(clip.read_bytes())
+    first = text(call(home, "agenda"))
+    assert "New videos" in first and "- bread.mp4" in first and "the `add` tool" in first
+    added = call(home, "add", file="bread.mp4", posts=[{"network": "local", "text": "Fresh bread"}])
+    assert not added.is_error
+    ready = text(call(home, "agenda"))
+    assert "New videos" not in ready  # added once, never offered again
+    assert "waiting only for the person's yes" in ready and '"Fresh bread"' in ready
+    assert "do not open the page" in ready
+    as_of = ready.rsplit("since=", 1)[1].split(" ", 1)[0]
+    assert "Ended" not in text(call(home, "agenda", since=as_of))
+    bad = call(home, "agenda", since="yesterday")
+    assert bad.is_error and "since must be" in text(bad)
+
+
+def test_the_agenda_still_shows_the_posts_when_the_videos_folder_cannot_be_read(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    not_a_folder = tmp_path / "Videos"
+    not_a_folder.write_text("a file where the folder should be", encoding="utf-8")
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(not_a_folder))
+    result = call(home, "agenda")
+    assert not result.is_error and "could not be read" in text(result) and "As of" in text(result)
+
+
+def test_the_agenda_reads_well_for_an_agent_and_refuses_a_since_it_cannot_trust(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "Videos"
+    folder.mkdir()
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    (folder / "bread.mp4").write_bytes(clip.read_bytes())
+    long_text = "Fresh bread from the oven on a cold morning, with butter and a long story"
+    call(home, "add", file="bread.mp4", posts=[{"network": "local", "text": long_text}])
+    said = text(call(home, "agenda"))
+    assert "tool it" not in said and "tool with all" not in said  # the tool names fit the sentences
+    assert '"Fresh bread from the oven on a cold morning, with…"' in said  # cut at a word
+    a_time = call(home, "agenda", since="2026-12-12T16:00:00+00:00")
+    assert a_time.is_error and "since must be the number" in text(a_time)
+    future = call(home, "agenda", since="999999")
+    assert future.is_error and "past the latest event" in text(future)

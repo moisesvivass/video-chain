@@ -18,5 +18,33 @@ Only you can press Post now.
 
 The full steps are in [HTTP mode](http-mode.md).
 
+## Let the agent work on its own
+
+Proactive agents (Claude Duet, Meta Muse, Grok Bot, OpenAI Dots, and any other that can run a routine) check
+your apps on a schedule, with nobody watching. Give yours a routine like this one, in its own words:
+
+> Every morning at 9, look at video-chain's `agenda`. For each new video, ask me what it is about and where it
+> goes. Write the posts, `add` them, and tell me what is ready to approve. Tell me what went out since last
+> time, with the links.
+
+`agenda` is one read-only call that says, each with its next step:
+
+- the new videos in your videos folder (a renamed copy of a video already added is not new),
+- the posts that wait only for your yes,
+- the ones approved and going out by themselves, and the ones on their way,
+- what only you can settle (an interrupted upload, a post that came out different, a sign-in that ran out),
+- and what ended since the agent last looked. The agent passes back the number the last agenda gave (`since`), so
+  it reports each post once.
+
+What stays the same when the agent runs alone:
+
+- **Only you approve.** The agent is told never to open an approval page when nobody is there to answer it.
+  It tells you, in its own chat, that a post is ready, and asks for your approval when you are with it.
+- **Nothing public without your yes.** Approved posts go out by themselves at their time; nothing else does.
+- **Your keys stay on your computer.** The agent sees file names, texts and links, never a key or a token.
+
+Your computer has to be on, with video-chain and the tunnel running, when the routine runs. If it is off, the
+agent cannot reach video-chain and tries again at its next check.
+
 ChatGPT and the Gemini app (web and phone) only accept connectors that sign in with OAuth. video-chain offers
 it, but it has not been tried with them yet.

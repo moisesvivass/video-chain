@@ -35,10 +35,14 @@ KNOWN = (
 
 
 def safe_output() -> None:
-    """httpx logs every request URL at INFO, so never let it below WARNING; and a console without
-    UTF-8 (cp1252 on Windows) must not crash on a caption's emoji."""
+    """httpx logs every request URL at INFO, so never let it below WARNING; a console without UTF-8
+    (cp1252 on Windows) must not crash on a caption's emoji; and output read by another program (an agent
+    running the command) is UTF-8, so its accents and emoji arrive whole instead of in the local code page."""
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="replace")
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="replace")

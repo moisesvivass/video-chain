@@ -33,6 +33,12 @@ What changed in each version, for the people who use video-chain. The format fol
   blurred colour. The post's text sits in its own box, and what it declares is a clear list under its own label. The
   page names the video by its file name only, never the folders around it.
 
+- **An agenda for agents that work on their own.** The `agenda` tool (and `videochain agenda`) says in one read
+  which videos in your videos folder are new, which posts wait for your yes, which are on their way, what only you
+  can settle and what went out, each with its next step. With `since`, a routine hears each ending once. Agents are
+  told never to open an approval page when nobody is there to answer it.
+- **Output read by another program is UTF-8.** On Windows, an agent running a `videochain` command used to get
+  accents and emoji in the local code page ("subi? Claude ??"); it now gets them whole. A console is unchanged.
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode
