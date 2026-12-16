@@ -181,10 +181,11 @@ class PhonePages:
         return said
 
     def video(self, post_id: int) -> Path | None:
-        """The video of a post that waits for the person, and only such a one."""
-        for waiting in self.waiting():
-            if waiting.post_id == post_id:
-                return waiting.video
+        """The video of a post that waits for the person, and only such a one. Looked up without the review
+        screens: a player asks for many byte ranges, and each screen asks the networks about the account."""
+        with self.chain() as (_, ctx, _devices):
+            if any(t.post_id == post_id for t in agenda(ctx, (), _unused).to_approve):
+                return ctx.posts.get(post_id).source_path
         return None
 
 

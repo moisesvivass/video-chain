@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from collections import deque
@@ -153,6 +154,15 @@ def _start(command: Sequence[str]) -> Process:
     if windows:
         _tie_to_this_process(process)
     return process
+
+
+def close_on_hangup() -> None:
+    """macOS and Linux: a closed terminal window (SIGHUP) stops video-chain the way Ctrl+C does, so the tunnel
+    closes with it. The tunnel runs in its own session and never hears the hangup itself; Windows ties it with a
+    job instead. Only the main thread can set this, and only it needs to."""
+    hangup = getattr(signal, "SIGHUP", None)
+    if hangup is not None and sys.platform != "win32":
+        signal.signal(hangup, lambda *_: signal.raise_signal(signal.SIGINT))
 
 
 _JOBS: list[int] = []  # job handles held open for as long as this process lives

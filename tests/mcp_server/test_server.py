@@ -343,6 +343,20 @@ def test_setup_opens_the_setup_page_while_nothing_is_connected(tmp_path: Path, m
     assert "youtube: the setup page walks the person through it" in shown
 
 
+def test_asking_setup_again_keeps_the_page_the_person_is_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The agent calls setup again to see how a sign-in went: the page they are using stays open, no new tab."""
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda url: opened.append(url) or True)
+
+    async def twice(client: Client) -> None:
+        await client.call_tool("setup", {})
+        await client.call_tool("setup", {})
+
+    session(build(tmp_path / "new-home"), twice)
+    (url,) = opened
+    assert "This page has closed" not in httpx.get(url).text
+
+
 def test_a_sign_in_started_on_the_setup_page_runs_in_the_background(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -68,7 +68,7 @@ from ..services.verify import accept as accept_service
 from ..store.records import TargetRecord
 from .background import Jobs
 from .caller import AGENT
-from .tunnel import Tunnel, TunnelError, pick
+from .tunnel import Tunnel, TunnelError, close_on_hangup, pick
 
 INSTRUCTIONS = """\
 video-chain posts one finished video to the person's own YouTube, Instagram and TikTok. The person says what they
@@ -401,9 +401,10 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
 
     async def only_looking(ctx: ServerRequestContext, call_next: CallNext) -> HandlerResult:
         """An agent whose key only reads calls only the tools that change nothing. Checked here, on every call,
-        from the tools' own annotations, so a new tool is covered by how it is marked, not by a list."""
+        from the tools' own annotations, so a new tool is covered by how it is marked, not by a list. A remote call
+        with no agent named behind it fails closed: it may only look too."""
         agent = AGENT.get()
-        if remote and ctx.method == "tools/call" and agent is not None and trusted.reads_only(agent):
+        if remote and ctx.method == "tools/call" and (agent is None or trusted.reads_only(agent)):
             name = (ctx.params or {}).get("name")
             looks = {
                 tool.name for tool in await server.list_tools() if tool.annotations and tool.annotations.read_only_hint
@@ -430,7 +431,9 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             fresh = not (home / CONFIG_NAME).exists()  # `setup_text` says so: it starts the folder itself
             nothing_yet = fresh or all(n.state != "connected" for n in network_setup(home))
             shown = False
-            if not remote and (nothing_yet if open_page is None else open_page):
+            # By default a page opens once: calling again while the person is on it (to see how a sign-in went)
+            # must not close it under them.
+            if not remote and (nothing_yet and not setup_pages.is_open() if open_page is None else open_page):
                 shown = bool(webbrowser.open(setup_pages.open()))
             said = setup_text(home, page=shown)
         except KNOWN as err:
@@ -905,6 +908,7 @@ def serve_online(
             say(f"{provider.title} stopped, so your agents cannot reach video-chain. Closing; start it again.")
             _thread.interrupt_main()
 
+        close_on_hangup()
         with tunnel(
             provider, program, port, name, on_step=lambda line: say(f"{provider.title} asks: {line}"), on_end=ended
         ) as on:

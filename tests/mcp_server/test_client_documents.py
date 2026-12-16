@@ -137,6 +137,15 @@ def test_a_document_marked_no_store_is_fetched_each_time() -> None:
     assert len(network.fetched) == 2
 
 
+def test_a_no_store_document_still_counts_against_the_fetches_a_minute() -> None:
+    """Fetched again on every sign-in step, but never past the cap: the last good one answers meanwhile."""
+    network = Network(document(), headers={"cache-control": "no-store"})
+    documents = ClientDocuments(_safe_return, network.resolve, network.fetch, clock=lambda: 0.0)
+    for _ in range(client_documents.PER_MINUTE + 5):
+        asyncio.run(documents.client(ADDRESS))
+    assert len(network.fetched) == client_documents.PER_MINUTE
+
+
 def test_an_agent_signs_in_by_its_address_with_the_librarys_own_client(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

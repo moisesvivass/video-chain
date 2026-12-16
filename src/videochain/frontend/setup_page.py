@@ -158,6 +158,11 @@ class SetupPages:
             self._asked.clear()
         return f"{self.origin}/setup/{self._code}"
 
+    def is_open(self) -> bool:
+        """Whether a page opened earlier still works: then the person may still be on it, mid sign-in."""
+        with self._lock:
+            return self._code is not None and self._clock() < self._expires
+
     def close(self) -> None:
         if self._server is not None:
             self._server.shutdown()

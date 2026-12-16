@@ -35,7 +35,7 @@ from pydantic import ValidationError
 MAX_SIZE = 5 * 1024  # bytes: the draft says documents should stay small
 TIMEOUT = 5.0  # seconds, for the whole lookup and fetch together
 FAILED_FOR = 60  # seconds a failed address is not tried again
-PER_MINUTE = 20  # fetches of new documents, for everyone together: each one goes out from this computer
+PER_MINUTE = 20  # fetches of documents, new or again, for everyone together: each one goes out from this computer
 FRESH_DEFAULT = 10 * 60  # seconds a document is kept when its server says nothing
 FRESH_MAX = 24 * 60 * 60
 MAX_CACHED = 50
@@ -151,13 +151,14 @@ class ClientDocuments:
         cached = self.cache.get(client_id)
         if cached is not None and cached.until > now:
             return cached.client
-        if cached is None:
-            if self.failed.get(client_id, 0) > now:
-                raise ClientDocumentError("this address failed a moment ago: try again in a minute")
-            self.recent = [t for t in self.recent if t > now - 60]
-            if len(self.recent) >= PER_MINUTE:
-                raise ClientDocumentError("too many new agents are signing in: try again in a minute")
-            self.recent.append(now)
+        if cached is None and self.failed.get(client_id, 0) > now:
+            raise ClientDocumentError("this address failed a moment ago: try again in a minute")
+        self.recent = [t for t in self.recent if t > now - 60]
+        if len(self.recent) >= PER_MINUTE:  # a document its site says never to keep counts each time too
+            if cached is not None:
+                return cached.client
+            raise ClientDocumentError("too many new agents are signing in: try again in a minute")
+        self.recent.append(now)
         try:
             async with asyncio.timeout(TIMEOUT):
                 client, fresh = await self._fetched(client_id)

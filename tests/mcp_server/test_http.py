@@ -313,6 +313,18 @@ def test_the_local_chat_app_is_never_limited(home: Path) -> None:
     assert not asyncio.run(edit_as_muse(remote=False))
 
 
+def test_a_remote_call_with_no_agent_behind_it_may_only_look(home: Path) -> None:
+    """Over HTTP every call comes with its agent's name; a call that somehow has none fails closed."""
+
+    async def cancel(remote: bool) -> bool:
+        async with Client(build(home, remote=remote)) as client:
+            answer = await client.call_tool("cancel", {"target": 99})
+        return any("can only look" in getattr(part, "text", "") for part in answer.content)
+
+    assert asyncio.run(cancel(remote=True))
+    assert not asyncio.run(cancel(remote=False))
+
+
 def test_the_way_back_keeps_every_parameter_and_names_only_this_issuer() -> None:
     from videochain.mcp.http import NamesIssuer
 

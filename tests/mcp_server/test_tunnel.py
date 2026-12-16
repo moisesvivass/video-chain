@@ -327,3 +327,29 @@ def test_on_windows_the_tunnel_cannot_outlive_video_chain() -> None:
     finally:
         process.kill()
         process.wait()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no hangup signal; the job above covers it")
+def test_a_closed_terminal_stops_video_chain_like_ctrl_c_so_the_tunnel_closes() -> None:
+    """The tunnel's own session never hears the terminal close: video-chain must, and leave through its `with`."""
+    import os
+    import signal
+
+    script = (
+        "import time\n"
+        "from videochain.mcp.tunnel import close_on_hangup\n"
+        "close_on_hangup()\n"
+        "try:\n"
+        "    print('ready', flush=True)\n"
+        "    time.sleep(30)\n"
+        "except KeyboardInterrupt:\n"
+        "    print('closed', flush=True)\n"
+    )
+    child = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)  # noqa: S603
+    try:
+        assert child.stdout is not None and child.stdout.readline().strip() == "ready"
+        os.kill(child.pid, signal.SIGHUP)
+        out, _ = child.communicate(timeout=10)
+        assert out.strip() == "closed"
+    finally:
+        child.kill()
