@@ -77,10 +77,18 @@ def checked_address(client_id: str) -> tuple[str, str]:
     return host, target
 
 
+# IPv6 ranges that carry or translate an IPv4 address, or are deprecated site-local, which Python may still
+# call global: refused outright rather than reasoned about
+_TUNNELS = tuple(ipaddress.ip_network(n) for n in ("::/96", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "fec0::/10"))
+
+
 def public(address: str) -> bool:
     ip = ipaddress.ip_address(address)
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in net for net in _TUNNELS):
+            return False
     return ip.is_global and not ip.is_multicast
 
 
@@ -170,12 +178,12 @@ class ClientDocuments:
             raise ClientDocumentError("the agent's document gives no name")
         if not isinstance(returns, list) or not 1 <= len(returns) <= MAX_RETURNS:
             raise ClientDocumentError(f"the agent's document must give 1 to {MAX_RETURNS} return addresses")
-        if not all(isinstance(uri, str) and self.safe_return(uri) for uri in returns):
+        if not all(isinstance(uri, str) for uri in returns):
             raise ClientDocumentError("the agent's return addresses must be https")
         if data.get("token_endpoint_auth_method", "none") != "none" or "client_secret" in data:
             raise ClientDocumentError("video-chain signs these agents in without a client secret")
         try:
-            return OAuthClientInformationFull(
+            client = OAuthClientInformationFull(
                 client_id=client_id,
                 client_name=name.strip()[:100],
                 redirect_uris=returns,
@@ -185,6 +193,10 @@ class ClientDocuments:
             )
         except ValidationError:
             raise ClientDocumentError("the agent's document is not one video-chain can read") from None
+        # checked as the library will use them, normalized, the way a registration is checked
+        if not all(self.safe_return(str(uri)) for uri in client.redirect_uris or []):
+            raise ClientDocumentError("the agent's return addresses must be https")
+        return client
 
 
 def _fresh_for(headers: dict[str, str]) -> float:

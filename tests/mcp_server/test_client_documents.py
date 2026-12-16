@@ -104,6 +104,7 @@ def test_the_fetch_goes_to_the_address_that_was_checked() -> None:
         (document(client_name=""), "no name"),
         (document(redirect_uris=[]), "return addresses"),
         (document(redirect_uris=["http://evil.example/cb"]), "must be https"),
+        (document(redirect_uris=["http://evil.example\\@localhost/cb"]), "must be https"),  # localhost only to urlparse
         (document(token_endpoint_auth_method="client_secret_basic"), "without a client secret"),
         (document(client_secret="SENTINEL-not-a-secret"), "without a client secret"),
         (b"not json", "not valid JSON"),
