@@ -43,6 +43,10 @@ What changed in each version, for the people who use video-chain. The format fol
   It is the key for an agent that reads comments or emails from strangers.
 - **Running with nobody watching.** The Claude Code guide lists the tools to allow for an unattended
   `claude -p` run, job by job.
+- **Connect agents in the cloud in one step.** `videochain-mcp --tunnel` starts HTTP mode and your tunnel
+  (ngrok or Tailscale Funnel; Cloudflare's quick tunnel for a try), sets its public address by itself and prints
+  the connector address to paste into Claude, Duet or Muse. Closing it closes the tunnel. Your tunnel's own login
+  stays in that program.
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
 - **Instagram paid partnership.** Set `is_paid_partnership` and Instagram shows "Paid partnership" on the Reel.

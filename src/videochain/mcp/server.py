@@ -10,11 +10,12 @@ a card is answered by the app, so it is only as good as that app, and never offe
 # No `from __future__ import annotations`: the `approve` tool's resolvers are local to `build`, and the MCP
 # library reads tool annotations at registration, where string annotations could not find them.
 
+import _thread
 import argparse
 import os
 import sys
 import webbrowser
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
@@ -64,6 +65,7 @@ from ..services.verify import accept as accept_service
 from ..store.records import TargetRecord
 from .background import Jobs
 from .caller import AGENT
+from .tunnel import Tunnel, TunnelError, pick
 
 INSTRUCTIONS = """\
 video-chain posts one finished video to the person's own YouTube, Instagram and TikTok. The person says what they
@@ -768,18 +770,75 @@ def main(argv: Sequence[str] | None = None) -> int:
         "an app you trust to wait for you (never used with --http)",
     )
     parser.add_argument("--public-host", help="the tunnel's public name, like videochain.example.com")
+    parser.add_argument(
+        "--tunnel",
+        nargs="?",
+        const="auto",
+        metavar="PROVIDER",
+        help="serve over HTTP and open a tunnel too, with its public address set by itself: ngrok, tailscale or "
+        "cloudflare (a quick try only); alone, the first of ngrok and tailscale that is installed",
+    )
+    parser.add_argument(
+        "--tunnel-name",
+        default=os.environ.get("VIDEOCHAIN_TUNNEL_NAME") or None,
+        help="ngrok only: your fixed domain, like your-name.ngrok-free.app (default: $VIDEOCHAIN_TUNNEL_NAME, "
+        "or the account's own)",
+    )
     args = parser.parse_args(argv)
+    if args.tunnel is not None and args.public_host:
+        parser.error("--tunnel sets the public name by itself; leave out --public-host")
     safe_output()
     home = form_home(args.home) if args.home is not None else default_home()
     Thread(target=keep_sending, args=(home, Event()), name="scheduled-posts", daemon=True).start()
-    if not args.http:
+    if not args.http and args.tunnel is None:
         build(home, cards=args.approval_cards).run("stdio")
         return 0
     if not AgentKeys(home).list():
         print("No agent keys yet: make one with `videochain agents add NAME` first.", file=sys.stderr)
         return 1
+    if args.tunnel is not None:
+        return serve_online(home, args.port, args.tunnel, args.tunnel_name, serve)
     print(f"video-chain MCP over HTTP at http://127.0.0.1:{args.port}/mcp (agent keys required)", file=sys.stderr)
     serve(home, args.port, args.public_host)
+    return 0
+
+
+def serve_online(
+    home: Path,
+    port: int,
+    choice: str,
+    name: str | None,
+    serve: Callable[[Path, int, str | None], None],
+    tunnel: Callable[..., Tunnel] = Tunnel,
+) -> int:
+    """HTTP mode and its tunnel in one step: the tunnel starts, its address becomes the public name the server
+    accepts, and closing video-chain closes the tunnel."""
+    try:
+        provider, program = pick(choice)
+        say = partial(print, file=sys.stderr)
+        say(f"Opening {provider.title}...")
+
+        def ended() -> None:  # the server must not say it is on when nobody can reach it
+            say(f"{provider.title} stopped, so your agents cannot reach video-chain. Closing; start it again.")
+            _thread.interrupt_main()
+
+        with tunnel(
+            provider, program, port, name, on_step=lambda line: say(f"{provider.title} asks: {line}"), on_end=ended
+        ) as on:
+            say("")
+            say(f"video-chain is ON for your agents, through {provider.title}.")
+            say(f"Connector address: {on.address}")
+            say("Paste it into Claude, Duet or Muse (Settings > Connectors > Add custom connector), then type that")
+            say("agent's key on the page that opens. No key can approve a post: that stays on this computer.")
+            if not provider.fixed:
+                say("This address changes every time, so the agent's connector stops working when you close this.")
+                say("For everyday use, choose --tunnel ngrok or --tunnel tailscale.")
+            say("Close this window (Ctrl+C) to turn it off; the tunnel closes with it.")
+            with suppress(KeyboardInterrupt):
+                serve(home, port, on.host)
+    except TunnelError as err:
+        print(str(err), file=sys.stderr)
+        return 1
     return 0
 
 

@@ -43,6 +43,31 @@ reads text written by strangers, like comments or emails: such text can try to g
 this key there is nothing it can make the agent do here. To let the agent do more later, revoke the key and
 make a new one without `--read-only`.
 
+## 2 and 3 in one step
+
+Install one tunnel program and sign in to it once: [ngrok](https://ngrok.com/download) (free plan, a fixed
+address) or [Tailscale](https://tailscale.com/download) with Funnel turned on. Then:
+
+```
+videochain-mcp --tunnel
+```
+
+It starts video-chain in HTTP mode, opens the tunnel, sets the public address by itself and prints the line to
+paste into your agent:
+
+```
+video-chain is ON for your agents, through ngrok.
+Connector address: https://your-name.ngrok-free.app/mcp
+```
+
+Close the window (Ctrl+C) and the tunnel closes with it. Pick the tunnel by name with `--tunnel ngrok`,
+`--tunnel tailscale` or `--tunnel cloudflare` (a quick try: its address changes every time, so the agent must add the
+connector again). With a fixed ngrok domain, add `--tunnel-name your-name.ngrok-free.app`, or set it once in
+`VIDEOCHAIN_TUNNEL_NAME`. video-chain only starts the tunnel program and reads the address it prints; your ngrok or
+Tailscale login stays in that program and never passes through video-chain.
+
+Then go to step 4. The steps below do the same by hand.
+
 ## 2. Start video-chain in HTTP mode
 
 ```
