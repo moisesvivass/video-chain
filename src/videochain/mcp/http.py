@@ -11,6 +11,8 @@ What guards it:
 - Host checking against DNS rebinding: only 127.0.0.1, localhost and the public name the person gives.
 - A rate limit per key, so a looping agent cannot hammer the networks' APIs or the person's quota; and per
   address for the sign-in pages and for requests without a key, so a stranger cannot crowd out the agents.
+- Every answer to a sign-in names video-chain as its issuer (`iss`, RFC 9207, which MCP asks for since
+  2026-07-28), so an agent signed in to several places is never handed a code from the wrong one.
 - An audit line per request (time, agent, method, path, status, MCP protocol version), with no bodies, keys or
   content.
 - Approval stays with the person: the agent's `approve` call opens the approval page on this computer. Only
@@ -29,6 +31,7 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..auth.agent_keys import AgentKeys
 from .caller import AGENT
@@ -41,6 +44,7 @@ ALL_SENDERS = 10  # a cap on everyone together: the sender's address comes from 
 SIGN_IN = "(sign-in)"  # the name these requests are counted and logged under
 OPEN_PATHS = ("/.well-known/", "/authorize", "/token", "/register", "/revoke", ALLOW_PATH)
 AUDIT_FILE = "agent-audit.log"
+METADATA_PATH = "/.well-known/oauth-authorization-server"
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -199,7 +203,13 @@ def http_app(home: Path, port: int, public_host: str | None) -> Gate:
 def _sign_in_app(sign_in: AgentSignIn, issuer: str, hosts: list[str]) -> App:
     """The OAuth routes MCP clients expect (metadata, registration, authorize, token, revoke) and the allow
     page, answering only on the same host names as the MCP app."""
-    from mcp.server.auth.routes import create_auth_routes, create_protected_resource_routes
+    from mcp.server.auth.handlers.metadata import MetadataHandler
+    from mcp.server.auth.routes import (
+        build_metadata,
+        cors_middleware,
+        create_auth_routes,
+        create_protected_resource_routes,
+    )
     from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
     from pydantic import AnyHttpUrl
     from starlette.applications import Starlette
@@ -208,17 +218,62 @@ def _sign_in_app(sign_in: AgentSignIn, issuer: str, hosts: list[str]) -> App:
     from starlette.routing import Route
 
     url = AnyHttpUrl(issuer)
-    routes = create_auth_routes(
-        sign_in,
-        url,
-        client_registration_options=ClientRegistrationOptions(enabled=True),
-        revocation_options=RevocationOptions(enabled=True),
-    )
+    registration, revocation = ClientRegistrationOptions(enabled=True), RevocationOptions(enabled=True)
+    routes = create_auth_routes(sign_in, url, client_registration_options=registration, revocation_options=revocation)
+    # The library's metadata, plus what it leaves out: every answer to a sign-in names its issuer, and an agent
+    # may name itself by the address of its own document, with no secret, instead of registering
+    metadata = build_metadata(url, None, registration, revocation)
+    metadata.authorization_response_iss_parameter_supported = True
+    metadata.client_id_metadata_document_supported = True
+    metadata.token_endpoint_auth_methods_supported = ["none", "client_secret_post", "client_secret_basic"]
+    told = cors_middleware(MetadataHandler(metadata).handle, ["GET", "OPTIONS"])
+    routes = [
+        Route(METADATA_PATH, told, methods=["GET", "OPTIONS"]) if getattr(r, "path", "") == METADATA_PATH else r
+        for r in routes
+    ]
     for resource in (f"{issuer}/mcp", issuer):  # some agents ask without the /mcp path
         routes += create_protected_resource_routes(AnyHttpUrl(resource), [url], resource_name="video-chain")
     routes.append(Route(ALLOW_PATH, sign_in.allow, methods=["GET", "POST"]))
     names = [h.rsplit(":", 1)[0] if h.startswith(("127.", "localhost")) else h for h in hosts]
-    return Starlette(routes=routes, middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=names)])
+    return NamesIssuer(
+        Starlette(routes=routes, middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=names)]),
+        issuer,
+        str(url),  # the issuer exactly as the metadata states it, trailing slash and all: agents compare the text
+    )
+
+
+class NamesIssuer:
+    """Every answer to a sign-in that goes back to the agent names the issuer (`iss`, RFC 9207), errors from
+    the library included, since the metadata says so. An agent that signs in to several places then knows a
+    code or an error is really from here. Redirects within video-chain (to the allow page) are left alone."""
+
+    def __init__(self, app: App, issuer: str, named: str) -> None:
+        self.app, self.issuer, self.named = app, issuer, named
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def naming(message: Message) -> None:
+            if message["type"] == "http.response.start" and 300 <= int(message["status"]) < 400:
+                message["headers"] = [
+                    (name, self._named(value) if name.lower() == b"location" else value)
+                    for name, value in message.get("headers", [])
+                ]
+            await send(message)
+
+        await self.app(scope, receive, naming)
+
+    def _named(self, location: bytes) -> bytes:
+        """The way back with `iss` set to this issuer: one already there (from the agent's own address) is
+        replaced, and every other parameter is kept as it was, empty ones included."""
+        where = location.decode("latin-1")
+        if where.startswith(f"{self.issuer}/"):
+            return location
+        parts = urlsplit(where)
+        query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "iss"]
+        return urlunsplit(parts._replace(query=urlencode([*query, ("iss", self.named)]))).encode("latin-1")
 
 
 def serve(home: Path, port: int, public_host: str | None) -> None:

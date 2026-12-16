@@ -11,8 +11,10 @@ from pathlib import Path
 import httpx
 import pytest
 
+from videochain.domain.models import Label, Problem
 from videochain.frontend.approval_page import EXPIRES_AFTER, ApprovalPages, Post, Progress, Question
 from videochain.frontend.screen import Screen
+from videochain.services.context import HasProblems
 
 
 def screen(digest: str = "abc") -> Screen:
@@ -173,6 +175,22 @@ def test_a_refusal_from_the_chain_is_shown_and_nothing_is_approved(tmp_path: Pat
         pages.close()
 
 
+def test_a_rule_broken_since_the_page_opened_is_said_plainly(tmp_path: Path) -> None:
+    """The rule's own words are for whoever helps: they stay under Details."""
+
+    def broken(target: int, digest: str) -> str:
+        raise HasProblems([Problem("visibility", "brand_content_toggle cannot be SELF_ONLY")])
+
+    pages = ApprovalPages(broken)
+    try:
+        url = pages.open([Post(3, screen())], tmp_path / "none.mp4")
+        shown, folded = post(pages, url, decision="approve", digest="abc").text.split("<details>", 1)
+        assert "Not posted. It cannot go out as it is now" in shown and "SELF_ONLY" not in shown
+        assert "Visibility: brand_content_toggle cannot be SELF_ONLY." in folded
+    finally:
+        pages.close()
+
+
 def test_the_video_plays_and_seeks(pages: ApprovalPages, tmp_path: Path) -> None:
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"0123456789")
@@ -227,7 +245,7 @@ def test_one_page_asks_about_every_network_and_each_can_be_left_out(
     page = httpx.get(url).text
     assert "Ready to post on YouTube, Instagram and TikTok?" in page and "Post and schedule" in page
     assert "Everyone will be able to see it on YouTube, Instagram and TikTok" in page  # before any scrolling
-    assert page.count('type="checkbox"') == 3 and page.count(" checked>") == 3
+    assert page.count('type="checkbox" name="digest"') == 3 and page.count(" checked></label>") == 3
     headers = {"Origin": pages.origin}
     done = httpx.post(url, data={"decision": "approve", "digest": ["aaa", "ccc"]}, headers=headers).text
     assert decided == [(3, "aaa"), (5, "ccc")]
@@ -367,3 +385,27 @@ def test_a_click_that_lands_as_the_page_opens_posts_nothing(
     assert "Ready to post on YouTube?" in early.text and decided == []
     clock.now += 0.2
     assert "All set" in post(pages, url, decision="approve", digest="aaa").text and decided == [(3, "aaa")]
+
+
+def test_a_web_address_in_a_declaration_becomes_a_link_and_nothing_else_does(
+    pages: ApprovalPages, tmp_path: Path
+) -> None:
+    """TikTok's consent line names its terms: the person can open them. Only a network's terms page in brackets
+    turns into a link; anything else stays text."""
+    said = (
+        "By posting, you agree to TikTok's Music Usage Confirmation (https://www.tiktok.com/legal/x/en)",
+        'Odd (http://plain.example) and <a href="https://evil.example">x</a> (javascript:alert(1))',
+        "It goes on the board x (https://phish.example/login)",  # an option an agent set: never a link
+    )
+    page = httpx.get(pages.open([Post(3, replace(screen(), declares=said))], tmp_path / "none.mp4")).text
+    assert '(<a href="https://www.tiktok.com/legal/x/en" target="_blank" rel="noopener noreferrer">read it</a>)' in page
+    assert page.count("<a href=") == 1 and "(http://plain.example)" in page and "&lt;a href=" in page
+    assert "(https://phish.example/login)" in page
+
+
+def test_a_label_printed_on_the_post_stands_out(pages: ApprovalPages, tmp_path: Path) -> None:
+    said = (Label("Promotes your own business: TikTok labels it 'Promotional content'"), "Comments are on")
+    page = httpx.get(pages.open([Post(3, replace(screen(), declares=said))], tmp_path / "none.mp4")).text
+    assert (
+        "<li><span class=shown>Promotes your own business" in page and "<li><span>Comments are on</span></li>" in page
+    )

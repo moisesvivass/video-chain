@@ -17,7 +17,8 @@ Sources: https://developers.tiktok.com/docs/en/getting-started-create-an-app , h
 8. App review: describe each product and scope, and upload 1 to 5 demo videos (max 50 MB each). Statuses are Draft, In review, Live and Not approved. Review time is not stated.
 9. Content Posting **audit** (separate from app review): apply at https://developers.tiktok.com/application/content-posting-api. Until the client is audited:
    - All posts are `SELF_ONLY` (private).
-   - The posting account must be set to private at the time of posting. Otherwise you get `unaudited_client_can_only_post_to_private_accounts`.
+   - The posting account must be set to private at the time of posting. Otherwise you get `unaudited_client_can_only_post_to_private_accounts`, also for a `SELF_ONLY` post (seen live on Dec 12 2026).
+   - creator_info tells the two apart before posting: only a public account is offered `PUBLIC_TO_EVERYONE`, and only a private one `FOLLOWER_OF_CREATOR` (see the table below; on Dec 12 2026 a public account got `PUBLIC_TO_EVERYONE`, `MUTUAL_FOLLOW_FRIENDS`, `SELF_ONLY`). The chain asks it when it shows the post for approval, and refuses a direct post from a public account unless `audited_app` is set. A draft (`inbox`) goes through whatever the account.
    - At most 5 users can post in a 24-hour window.
    - Audited clients get a 24-hour active-creator cap based on the estimates in the audit form.
 
@@ -107,6 +108,16 @@ The response has `data.publish_id` (max 64 chars) and, for `FILE_UPLOAD` only, `
 | 5xx | Retry the chunk |
 
 **Upload to inbox (draft):** `POST /v2/post/publish/inbox/video/init/` (scope `video.upload`, 6 req/min). It takes only `source_info` (no `post_info`) and uses the same upload flow. The creator finishes the post in the app. Limit: at most 5 pending shares per 24 h, otherwise `spam_risk_too_many_pending_share`.
+
+## Commercial content and the consent line
+Sources: https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post (updated Aug 24 2026) , https://developers.tiktok.com/docs/en/content-sharing-guidelines (updated Aug 4 2026)
+
+- The direct post reference marks `brand_content_toggle` as **required**. A private sandbox post on Dec 9 2026 went out without it, so TikTok does not enforce it there (inferred from that run). The chain now sends both `brand_organic_toggle` and `brand_content_toggle` on every direct post, `false` unless the person turns one on.
+- `brand_organic_toggle`: the video promotes the creator's own business. TikTok labels it "Promotional content".
+- `brand_content_toggle`: a paid partnership with a third party. TikTok labels it "Paid partnership", also when both are on.
+- **Branded content can't be private** ("only me"). An app TikTok has not audited posts only `SELF_ONLY`, so a paid partnership from such an app goes as a draft, marked in the TikTok app. The chain refuses a private direct post with `brand_content_toggle` before approval.
+- **Consent line** before the button, in TikTok's words: "By posting, you agree to TikTok's Music Usage Confirmation" (https://www.tiktok.com/legal/page/global/music-usage-confirmation/en), or with branded content "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation" (https://www.tiktok.com/legal/page/global/bc-policy/en). The chain shows it on the approval page and in the approval card. A draft has none: the creator agrees in the app.
+- Still different from the guidelines, on purpose: privacy is not a dropdown with no default. The chain picks the most private level the app may use (`SELF_ONLY` until audited) unless the person chooses, and shows it on the approval page before consent. Comment, duet and stitch follow TikTok's defaults (on) unless the person turns them off; the guidelines want them off by default. Both would matter only for the audit, which TikTok does not grant to personal apps ([going-public.md](going-public.md)).
 
 ## Status
 Source: https://developers.tiktok.com/doc/content-posting-api-reference-get-video-status

@@ -66,6 +66,7 @@ class TargetRecord:
     remote_url: str | None
     paused_until: datetime | None
     last_error: str | None
+    last_advice: str | None = None  # the next step for the person, in plain words, when one is known
 
     @classmethod
     def of(cls, row: sqlite3.Row) -> TargetRecord:
@@ -85,6 +86,7 @@ class TargetRecord:
             remote_url=row["remote_url"],
             paused_until=parse_time(row["paused_until"]),
             last_error=row["last_error"],
+            last_advice=row["last_advice"],
         )
 
 

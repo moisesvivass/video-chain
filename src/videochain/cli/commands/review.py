@@ -39,6 +39,6 @@ def approve_cmd(args: argparse.Namespace) -> int:
     if typed.strip().upper() != code:
         print("Not approved.")
         return 1
-    approve(ctx, target.id, shown_digest=screen.digest)
+    approve(ctx, target.id, shown_digest=screen.digest, via="terminal")
     print(f"Approved. Publish with `videochain publish {target.id}`, or let `videochain tick` do it.")
     return 0

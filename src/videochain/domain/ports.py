@@ -45,7 +45,8 @@ class Platform(Protocol):
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         """What the post states about itself besides its text, in plain words, defaults included: the person
-        answers for these declarations, so the review shows every one."""
+        answers for these declarations, so the review shows every one. A `Label` is one the network prints on the
+        post for everyone to see."""
         ...
 
     def publish(
@@ -73,6 +74,14 @@ class Platform(Protocol):
 class SupportsCatalog(Protocol):
     def list_own(self, account_id: str) -> Iterator[RemotePost]:
         """The person's own posts on this platform, newest first."""
+        ...
+
+
+@runtime_checkable
+class SupportsAccountCheck(Protocol):
+    def account_problems(self, request: PublishRequest) -> list[Problem]:
+        """What about the connected account stops this post, asked of the network before approval: a post the
+        network is sure to refuse is not put in front of the person. Empty when it cannot tell."""
         ...
 
 

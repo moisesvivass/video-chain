@@ -6,7 +6,7 @@ import pytest
 from tests.factories import NOW, media
 from videochain.domain.models import Sound, Visibility
 from videochain.domain.states import Event, IllegalTransition, State
-from videochain.store.db import Database
+from videochain.store.db import MIGRATIONS, Database
 from videochain.store.events import EventLog
 from videochain.store.posts import PostRepo
 from videochain.store.targets import NotEditable, Outcome, TargetRepo
@@ -35,7 +35,36 @@ def approved(targets: TargetRepo, target_id: int, digest: str = "d1") -> None:
 
 def test_migrates_once_and_reopens(tmp_path: Path) -> None:
     Database(tmp_path / "a.db").close()
-    assert Database(tmp_path / "a.db").version == 1
+    assert Database(tmp_path / "a.db").version == len(MIGRATIONS)
+
+
+def test_a_database_from_before_advice_keeps_its_errors(tmp_path: Path) -> None:
+    """A chain.db made by the first schema opens with its rows as they were and no advice on them."""
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(MIGRATIONS[0])
+    old.execute(
+        "INSERT INTO posts VALUES (1, 'v.mp4', ?, 1, 1080, 1920, 1, 1, 30, '', '2026-01-01T00:00:00+00:00')",
+        ("f" * 64,),
+    )
+    old.execute(
+        "INSERT INTO targets (id, post_id, platform, account_id, state, visibility, sound, options_json, "
+        "updated_at, last_error) VALUES (1, 1, 'local', 'a', 'failed', 'private', 'keep', '{}', "
+        "'2026-01-01T00:00:00+00:00', 'HTTP 400: nope')"
+    )
+    old.execute("PRAGMA user_version = 1")
+    old.commit()
+    old.close()
+    record = TargetRepo(Database(path)).get(1)
+    assert (record.last_error, record.last_advice) == ("HTTP 400: nope", None)
+
+
+def test_the_advice_is_written_with_its_error_and_cleared_with_it(targets: TargetRepo, target_id: int) -> None:
+    approved(targets, target_id)
+    targets.apply(target_id, Event.START, NOW, digest="d1")
+    paused = targets.apply(target_id, Event.PAUSE, NOW, outcome=Outcome(error="HTTP 401", advice="Connect it again."))
+    assert (paused.last_error, paused.last_advice) == ("HTTP 401", "Connect it again.")
+    assert targets.apply(target_id, Event.RESUME, NOW).last_advice is None
 
 
 def test_events_are_append_only(db: Database, target_id: int) -> None:
@@ -158,3 +187,51 @@ def test_the_column_allow_list_names_only_real_columns(db: Database) -> None:
 
     real = {row["name"] for row in db.conn.execute("PRAGMA table_info(targets)")}
     assert real >= _COLUMNS
+
+
+def test_a_first_version_database_gains_phones_and_keeps_its_approvals(tmp_path: Path) -> None:
+    import sqlite3
+
+    from videochain.store.db import _statements
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    for statement in _statements(MIGRATIONS[0]):
+        conn.execute(statement)
+    conn.execute("PRAGMA user_version = 1")
+    conn.execute("INSERT INTO posts VALUES (1, 'a.mp4', 'h', 1, 1, 1, 1, 1, 1, '', '2026-12-01T00:00:00+00:00')")
+    conn.execute(
+        "INSERT INTO targets (id, post_id, platform, account_id, state, visibility, sound, updated_at)"
+        " VALUES (1, 1, 'local', 'me', 'approved', 'private', 'keep', '2026-12-01T00:00:00+00:00')"
+    )
+    conn.execute("INSERT INTO approvals (target_id, digest, approved_at) VALUES (1, 'd', '2026-12-01T00:00:00+00:00')")
+    conn.commit()
+    conn.close()
+    db = Database(path)
+    assert db.version == len(MIGRATIONS)
+    assert [tuple(r) for r in db.conn.execute("SELECT digest, via FROM approvals")] == [("d", "")]
+    assert db.conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
+
+
+def test_two_connections_opening_a_new_file_at_once_both_get_the_whole_schema(tmp_path: Path) -> None:
+    """The scheduled sender and the first tool call open a new chain.db together (seen on macOS CI): neither
+    finds it locked and no migration runs twice."""
+    import threading
+
+    path = tmp_path / "new.db"
+    start = threading.Barrier(4)
+    errors: list[BaseException] = []
+
+    def open_it() -> None:
+        try:
+            start.wait()
+            Database(path).close()
+        except BaseException as err:
+            errors.append(err)
+
+    threads = [threading.Thread(target=open_it) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors and Database(path).version == len(MIGRATIONS)

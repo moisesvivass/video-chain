@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 
+from ...domain.paths import shown_path
 from ...frontend.show import InputError, table
 from ...media.probe import probe
 from ...services.catalog import catalog, fetch
@@ -43,8 +44,8 @@ def fetch_cmd(args: argparse.Namespace) -> int:
     settings, ctx = chain_of(args)
     platform = settings.platforms.get(args.platform)
     if platform is None:
-        raise InputError(f"{args.platform} is not enabled in {settings.file}")
+        raise InputError(f"{args.platform} is not enabled in {shown_path(settings.file)}")
     path = fetch(ctx, args.platform, platform.account, args.post_id, settings.work_dir / "downloads")
-    print(f"Downloaded to {path}")
+    print(f"Downloaded to {shown_path(path)}")
     print("This copy is the platform's re-encoded file, often lower quality than your master.")
     return 0

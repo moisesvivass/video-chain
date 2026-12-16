@@ -40,6 +40,7 @@ Use the Page token for all calls.
    - `description` (hashtags allowed), `title`
    - `scheduled_publish_time` (only with `SCHEDULED`)
    - optional: `is_ai_generated` (bool, default false), `place` (Page id)
+   - No branded content or paid partnership parameter (checked Dec 12 2026, https://developers.facebook.com/documentation/video-api/guides/reels-publishing): the label is set in the Facebook app.
    - Returns `{"success": true}`. The reference lists the return fields as `video_id`, `upload_url`, `success`, `message`, `post_id`.
 - **Alternative (plain video, not a Reel):** use the Resumable Upload API. `POST /v27.0/{app-id}/uploads` (`file_name`, `file_length`, `file_type=video/mp4`) returns `upload:{session}`. Then `POST /v27.0/upload:{session}` with headers `file_offset: 0` and `Authorization: OAuth {user-token}` returns handle `h`. Then `POST https://graph-video.facebook.com/v27.0/{page-id}/videos` with `title`, `description`, `fbuploader_video_file_chunk={h}`; this endpoint also accepts `published=false` + `scheduled_publish_time` + `unpublished_content_type=SCHEDULED`. Sources: https://developers.facebook.com/docs/video-api/guides/publishing , https://developers.facebook.com/docs/graph-api/reference/page/videos/ . Prefer `video_reels` for 9:16 shorts.
 

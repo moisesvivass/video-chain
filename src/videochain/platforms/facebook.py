@@ -58,6 +58,10 @@ def _post(item: dict[str, Any]) -> RemotePost:
     )
 
 
+# The Reels API has no branded content field (docs/platforms/facebook.md): a paid post is marked in the app.
+NO_PAID_LABEL = "No 'Paid partnership' label: Facebook's API cannot add one, so if a brand pays, add it in Facebook"
+
+
 class FacebookPlatform(GraphPlatform):
     """Reels on one Facebook Page. `account_id` is the Page id.
 
@@ -98,7 +102,7 @@ class FacebookPlatform(GraphPlatform):
         return out
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
-        return (ai_label(request.options, "is_ai_generated"),)
+        return (ai_label(request.options, "is_ai_generated"), NO_PAID_LABEL)
 
     def publish(
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]

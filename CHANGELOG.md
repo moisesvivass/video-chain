@@ -5,15 +5,86 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+### Changed
+
+- **Your name stays out of what video-chain shows.** Every path it shows you or an agent (the review, the chat card,
+  the videos list, errors, `doctor`, the links to exported posts) writes your home folder as `~`, so
+  `C:\Users\you\Videos\clip.mp4` reads `~\Videos\clip.mp4`. Your files and settings are not changed.
+- **Plainer first steps.** Approving a post that has no text yet says to write its text first, an edited post no
+  longer says "approve it again" when it was never approved, and the agent knows it can try the whole flow on
+  `local`, a folder on your computer, before any account is connected. The desktop guide starts with the videos
+  folder, so you say a video's name instead of copying its path.
+
 ### Added
+
+- **TikTok paid promotion.** Say a video promotes your own business (`brand_organic_toggle`) or is a paid
+  partnership (`brand_content_toggle`), and TikTok labels it. Every TikTok post now says which, and the approval
+  page shows TikTok's consent line, with its Music Usage Confirmation. A paid partnership cannot be private on
+  TikTok, so you are told before you approve.
+- **A public TikTok account is caught before you approve.** Until TikTok audits your app it posts only from a
+  private account. video-chain now asks TikTok which kind yours is when it shows the post, and offers the draft
+  or the private account instead of failing after you press Post now.
+- **See the post as each app shows it.** The approval page now shows your video inside a phone, the way it will
+  look on TikTok, Instagram Reels and YouTube Shorts: your account name, the text cut where the app cuts it, the
+  sound line, and who can see it and when, right under the phone. Switch between the networks with the buttons
+  above it. Point at the phone, or press Hide the app's buttons, to see the bare video and its controls. A TikTok
+  draft shows as a draft. Still no script on the page.
+- **A calmer approval page.** The page is centred, with the video in a dark panel instead of half the screen of
+  blurred colour. The post's text sits in its own box, and what it declares is a clear list under its own label. The
+  page names the video by its file name only, never the folders around it.
+
+- **Approve from your phone.** With `videochain-mcp --phone-host NAME`, a phone you pair once (a QR code on this
+  computer) shows what waits for your yes and approves it, through your own Tailscale network. A leaked link opens
+  nothing, and each approval records where it was given. See `docs/agents/phone.md`.
+- **An agenda for agents that work on their own.** The `agenda` tool (and `videochain agenda`) says in one read
+  which videos in your videos folder are new, which posts wait for your yes, which are on their way, what only you
+  can settle and what went out, each with its next step. With `since`, a routine hears each ending once. Agents are
+  told never to open an approval page when nobody is there to answer it.
+- **Output read by another program is UTF-8.** On Windows, an agent running a `videochain` command used to get
+  accents and emoji in the local code page ("subi? Claude ??"); it now gets them whole. A console is unchanged.
+- **A setup page.** Ask "Set up video-chain" and a page opens in your browser. For each network it shows where you
+  stand, walks you through getting its two keys, and connects it when you paste them and press Connect. The keys go
+  straight to your computer's password store, never into the chat, and you no longer quit and reopen Claude or
+  clear the secret by hand. YouTube now uses Google's Personal mode: no consent screen to fill in, no "unverified
+  app" warning, and no sign-in that runs out after 7 days.
 
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode
   with OAuth. A video-chain page opens, you type the key you made for that agent, and you press Allow. The key is
   tied to the agent's site. Revoking it ends the sign-in at once.
+- **Keys that only look.** `videochain agents add NAME --read-only` makes a key for an agent that only answers
+  questions: it sees what is planned and how each post ended, and cannot add, change, approve or send anything.
+  It is the key for an agent that reads comments or emails from strangers.
+- **Running with nobody watching.** The Claude Code guide lists the tools to allow for an unattended
+  `claude -p` run, job by job.
+- **Connect agents in the cloud in one step.** `videochain-mcp --tunnel` starts HTTP mode and your tunnel
+  (ngrok or Tailscale Funnel; Cloudflare's quick tunnel for a try), sets its public address by itself and prints
+  the connector address to paste into Claude, Duet or Muse. Closing it closes the tunnel. Your tunnel's own login
+  stays in that program.
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
+- **Instagram paid partnership.** Set `is_paid_partnership` and Instagram shows "Paid partnership" on the Reel.
+  Every Instagram post now says on the approval page whether it is a paid promotion.
+
+### Fixed
+
+- **An Instagram Reel that went out without its text says so at once.** Instagram can publish a Reel and drop its
+  text or tags. video-chain now tells you right away what is missing and how to add it in the app, instead of
+  finding it half an hour later.
+- **See your posts inside the chat (prototype).** In a chat app that shows MCP Apps (Claude on the web and the
+  desktop app, ChatGPT, VS Code, Goose), `show` draws a card with the video's post on each network, and `status`
+  draws a dashboard of every post. Other apps get the same text as before. The card does not approve: its button
+  only tells the agent you are ready, and you still approve on the approval page or card.
+
+### Security
+
+- **Agents can sign in by their own address** (Client ID Metadata Documents, the way MCP asks agents to register
+  since 2026-07-28; open registration stays for older agents). video-chain fetches the agent's document only
+  from a public https site, at the address it checked, with no redirects and a 5 KB cap.
+- Every answer to an agent's sign-in now names video-chain as its issuer (RFC 9207, asked for by MCP since
+  2026-07-28), and the sign-in metadata says so. Agents that check it can no longer be handed a code from
+  another server.
 
 ## [0.3.0] - 2026-12-11
 
@@ -34,6 +105,9 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Changed
 
+- **Errors in plain words.** When a post does not go out, the approval page says why in one plain sentence with
+  the one thing to do next. The network's own words, codes and addresses are folded under Details, and agents
+  get both.
 - **One page for all networks.** A video for YouTube, Instagram and TikTok is approved once. Switch a network
   off to leave it out.
 - **The pages speak plainly.** They show your post, where it goes, who sees it and one button, with no technical

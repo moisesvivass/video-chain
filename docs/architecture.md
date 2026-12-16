@@ -33,9 +33,9 @@ Each layer imports only from the layers above it in this list. A test checks thi
 | `videochain.auth` | Secret storage (OS keyring) and the OAuth loopback flow; implements `TokenProvider` | Keyring, network |
 | `videochain.platforms` | One adapter per platform implementing `Platform`; shared HTTP helpers in `_http.py`. Adapters get tokens, the clock and the HTTP client injected; they never import `auth` or `store` | Network |
 | `videochain.recipe` | Draft writers: Claude (one call per video) or manual | Network |
-| `videochain.services` | One module per use case: add, draft, edit, approve, publish, verify, tick, catalog, connect, plus the shared `context`. `resolve` is a function in `services.publish`, and `doctor` lives in `frontend`. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
+| `videochain.services` | One module per use case: add, draft, edit, approve, publish, verify, tick, catalog, connect, agenda (what needs doing, for an agent working on its own), plus the shared `context`. `resolve` is a function in `services.publish`, and `doctor` lives in `frontend`. `services.publish` is the only code allowed to call `Platform.publish` (a test checks this) | Via the layers above |
 | `videochain.config` | The settings file: parsing, validation, the template. Refuses a settings file that holds a secret, and a settings folder git would track | Disk |
-| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on, the review screen (`screen`: one description of a post that the page, the card and the terminal all show), the `doctor` checks, and setting up from a chat (`onboard`) | Via the layers above |
+| `videochain.frontend` | What both front ends share: wiring the chain from the settings, what each command does and the words it answers with, the refusals a person can act on, the review screen (`screen`: one description of a post that the page, the card and the terminal all show), the `doctor` checks, setting up from a chat (`onboard`), and the setup page in the browser where a person pastes their keys and connects each network (`setup_page`) | Via the layers above |
 | `videochain.cli` | Argument parsing and printing only; each command calls one function of `frontend` | Terminal |
 | `videochain.mcp` | The MCP server (`videochain-mcp`): tools for an agent over the same `frontend` calls. It never imports `cli`. `approve`, `resolve` and `accept` are tools that put a page in front of the person and take only the person's answer | stdio, or HTTP on `127.0.0.1` with `--http` |
 
@@ -89,9 +89,13 @@ class Platform(Protocol):
 - `publish` is one resumable call. The adapter calls `save` after every durable step (a session URI, a
   container id, an upload offset), and the service stores the checkpoint on the intent row in the same
   transaction. Calling `publish` again with a checkpoint resumes, or polls a `Processing` result.
-- Errors are raised as `PlatformError(kind, reason, retry_after)`.
-- Optional protocols: `SupportsCatalog` (list one's own posts) and `SupportsDownload` (download one's own
-  video file). Only the platforms that allow it implement them.
+- Errors are raised as `PlatformError(kind, reason, retry_after, advice=...)`. `reason` is the platform's own
+  words, kept for agents and the history. `advice` is optional: one plain sentence for the person, with the one
+  thing to do next and no codes or web addresses. It is stored beside the error (`last_advice`). The approval
+  page shows the advice, or a plain line for the error kind, and folds the reason away under Details.
+- Optional protocols: `SupportsCatalog` (list one's own posts), `SupportsDownload` (download one's own
+  video file) and `SupportsAccountCheck` (what about the connected account stops a post, asked before
+  approval). Only the platforms that allow it implement them.
 
 ## The rules the code enforces
 
@@ -148,7 +152,8 @@ These live in code and are tested. They are not instructions to a model.
 9. **Time is injected.** The clock is a parameter everywhere; schedules are stored in UTC and shown in the
    person's timezone.
 10. **Verify allows for delay.** Platforms show changes with a delay, so verify retries for a window
-    before it calls a target `mismatch`.
+    before it calls a target `mismatch`. When the platform itself says a live post lost part of what was
+    approved (`Published.dropped`), the target is `mismatch` at once.
 
 ## Platforms
 

@@ -32,8 +32,8 @@ with Apple silicon (M1 or newer) and macOS 14 or newer.
 2. **Install it.** In Claude Desktop, open **Settings > Extensions**. If your Settings has no Extensions row,
    open **Settings > Desktop app** and press **Manage** next to Extensions. Drag the file onto that page and
    press **Install**.
-3. **Ask in a new chat:** "Set up video-chain". It lists what is ready and what is still missing, with the
-   next step for each network.
+3. **Ask in a new chat:** "Set up video-chain". A setup page opens in your browser: for each network it walks
+   you through getting its keys, takes them, and connects your account. The keys never go into the chat.
 
 You need no Python and no other install for these three steps. The first start downloads what the extension
 needs, so keep the internet on and give it a few minutes.
@@ -260,7 +260,7 @@ Each guide in [docs/agents/](docs/agents/README.md) shows where that line goes f
 run in the cloud, `videochain-mcp --http` serves the same tools on this computer (`127.0.0.1`), protected by
 a key for each agent that you make with `videochain agents add NAME`: see [docs/agents/http-mode.md](docs/agents/http-mode.md).
 
-The agent gets these tools: `setup`, `connect`, `status`, `show`, `videos`, `add`, `edit`, `approve`,
+The agent gets these tools: `agenda`, `setup`, `connect`, `status`, `show`, `videos`, `add`, `edit`, `approve`,
 `publish`, `tick`, `resolve`, `accept`, `retry` and `cancel`. The decisions stay with you:
 
 - **Approving.** The `approve` tool opens one approval page in your browser, with the exact post for each

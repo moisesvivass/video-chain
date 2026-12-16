@@ -16,13 +16,13 @@ What the page guards against:
   approval of one is refused if it changed since.
 - Replays: each page decides once. After a yes it only shows how the posts are doing; an unanswered page expires.
 - A click meant for something else: the page opens by itself, so it takes no yes in its first second.
-- Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
+- Framing, scripts and referrers: no JavaScript (the phone's switch between networks is radio buttons and
+  style, outside the form), a strict Content-Security-Policy, no framing, and no
   referrer to any other site.
 """
 
 from __future__ import annotations
 
-import html
 import mimetypes
 import re
 import secrets
@@ -36,7 +36,11 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs
 
+from ..domain.models import Label
+from ..services.context import HasProblems
 from .page_look import document, icon, network_mark
+from .page_look import esc as _e
+from .phone import phone_stage
 from .screen import Screen
 
 EXPIRES_AFTER = 60 * 60  # seconds an unanswered page stays valid: people come back to it later
@@ -60,10 +64,12 @@ class Progress:
     said: str
     link: str = ""
     paste: str = ""  # text the person pastes into the network's app themselves, for a draft sent there
+    details: str = ""  # the network's own words about a trouble, folded away under the plain sentence
 
 
 DECIDING = "deciding"  # the outcome while a yes is being given: a second press waits for it
 AGAIN = "Go back to the chat and ask to see it again."
+CHANGED = "It cannot go out as it is now. Ask in the chat to fix it and show it again."
 DECLINE = "decline"  # the choice every question has: change nothing
 
 
@@ -135,7 +141,7 @@ class ApprovalPages:
         later = [post.screen.scheduled for post in posts]
         button = "Schedule" if all(later) else "Post and schedule" if any(later) else "Post now"
         question = Question(
-            title=f"Ready to post on {_names([post.screen.network for post in posts])}?",
+            title=f"Ready to post on {names([post.screen.network for post in posts])}?",
             lead="This is how your post will look. Nothing goes out until you press the button."
             + (" Switch off any place you want to skip." if len(posts) > 1 else ""),
             choices=(("approve", button), (DECLINE, "Not now")),
@@ -270,10 +276,10 @@ class ApprovalPages:
             if pending.question.field:  # a link typed wrong: the same page takes another one
                 with self._lock:
                     self._pending[code] = pending
-                return no, [f"{_sentence(err)} Go back to try again."]
+                return no, [f"{sentence(err)} Go back to try again."]
             pending.outcome = f"refused: {err}"
             pending.done.set()
-            return no, [_sentence(err)]
+            return no, [sentence(err)]
         pending.outcome = choice
         pending.done.set()
         return pending.question.done_title, [said]
@@ -289,9 +295,12 @@ class ApprovalPages:
                 said = self._decide(post.target, post.screen.digest)
                 ended[post.target] = Progress("working" if self._progress else "done", f"{said[:1].upper()}{said[1:]}")
                 approved += 1
+            except HasProblems as err:  # it broke a rule since the page opened (its time passed, say): the rule's
+                # own words are for the chat
+                ended[post.target] = Progress("trouble", f"Not posted. {CHANGED}", details=sentence(err))
             except Exception as err:  # a refusal from the chain, shown to the person in plain words
-                ended[post.target] = Progress("trouble", f"Not posted. {_sentence(err)}")
-        refused = "; ".join(f"{p.screen.network}: {ended[p.target].said}" for p in pending.posts)
+                ended[post.target] = Progress("trouble", f"Not posted. {sentence(err)}")
+        refused = "; ".join(f"{p.screen.network}: {_told(ended[p.target])}" for p in pending.posts)
         pending.ended = ended
         pending.outcome = "approve" if approved else f"refused: {refused}"
         pending.expires = self._clock() + EXPIRES_AFTER
@@ -341,7 +350,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._review(parts[1], pending)
                 return
             if len(parts) == 3 and parts[2] == "video":
-                self._video(pending.video)
+                send_video(self, pending.video, self._gone)
                 return
         self._page(HTTPStatus.NOT_FOUND, "Nothing here.", [])
 
@@ -425,18 +434,22 @@ class _Handler(BaseHTTPRequestHandler):
         body = f"<main><h1>{_e(title)}</h1><p class=lead>{_e(lead)}</p><ul class=ends>{rows}</ul></main>"
         self._html(HTTPStatus.OK, title, body, refresh=f"/approve/{code}" if working else "")
 
+    def _gone(self) -> None:
+        self._page(HTTPStatus.NOT_FOUND, "The video file is not there any more.", [])
+
     def _review(self, code: str, pending: Pending) -> None:
         question, posts = pending.question, pending.posts
         if pending.shown_at is None:
             pending.shown_at = self.owner._clock()
         stage = ""
-        if pending.video.is_file():
-            source = f"/approve/{_e(code)}/video"
+        source = f"/approve/{_e(code)}/video" if pending.video.is_file() else None
+        if question.approval:  # the post as it will look on each network, in a phone
+            stage = phone_stage([post.screen for post in posts], source)
+        elif source is not None:
             stage = (
                 f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
                 f'tabindex="-1" aria-hidden="true"></video>'
-                f'<video class=film src="{source}" controls playsinline preload="metadata"></video>'
-                f"<p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file)}</p></div>"
+                f'<video class=film src="{source}" controls playsinline preload="metadata"></video></div>'
             )
         box = ""
         if question.field:
@@ -452,11 +465,11 @@ class _Handler(BaseHTTPRequestHandler):
         # Enter on a switch presses the form's first button. This one closes a dialog, and there is none, so
         # Enter does nothing (a disabled button is skipped, and the next one approves).
         places = '<button formmethod="dialog" hidden></button>' if len(posts) > 1 else ""
-        places += "".join(_place(post.screen, question.approval, choose=len(posts) > 1) for post in posts)
+        places += "".join(place(post.screen, question.approval, choose=len(posts) > 1) for post in posts)
         public = [post.screen.network for post in posts if post.screen.public] if question.approval else []
         seen = ""  # next to the button, so nobody presses it without having read this
         if public:
-            seen = f"<p class=seen>{icon('everyone')}Everyone will be able to see it on {_e(_names(public))}</p>"
+            seen = f"<p class=seen>{icon('everyone')}Everyone will be able to see it on {_e(names(public))}</p>"
         body = (
             f"<main{' class=review' if stage else ''}>{stage}<div class=side>"
             f'<form method="post" action="/approve/{_e(code)}">'
@@ -465,67 +478,94 @@ class _Handler(BaseHTTPRequestHandler):
         )
         self._html(HTTPStatus.OK, question.title, body)
 
-    def _video(self, path: Path) -> None:
-        nonce = secrets.token_urlsafe(16)
-        if not path.is_file():
-            self._page(HTTPStatus.NOT_FOUND, "The video file is not there any more.", [])
+
+def send_video(handler: BaseHTTPRequestHandler, path: Path, not_there: Callable[[], None]) -> None:
+    """Stream a video file, with byte ranges, so a browser can seek. `not_there` answers when it is gone."""
+    nonce = secrets.token_urlsafe(16)
+    if not path.is_file():
+        not_there()
+        return
+    size = path.stat().st_size
+    start, end = 0, size - 1
+    status = HTTPStatus.OK
+    extra = {"Accept-Ranges": "bytes"}
+    if match := _RANGE.match(handler.headers.get("Range", "")):
+        first, last = match.groups()
+        if first:
+            start, end = int(first), min(int(last), size - 1) if last else size - 1
+        elif last:
+            start = max(size - int(last), 0)
+        if start > end or start >= size:
+            handler.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+            handler.send_header("Content-Range", f"bytes */{size}")
+            handler.end_headers()
             return
-        size = path.stat().st_size
-        start, end = 0, size - 1
-        status = HTTPStatus.OK
-        extra = {"Accept-Ranges": "bytes"}
-        if match := _RANGE.match(self.headers.get("Range", "")):
-            first, last = match.groups()
-            if first:
-                start, end = int(first), min(int(last), size - 1) if last else size - 1
-            elif last:
-                start = max(size - int(last), 0)
-            if start > end or start >= size:
-                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.end_headers()
-                return
-            status = HTTPStatus.PARTIAL_CONTENT
-            extra["Content-Range"] = f"bytes {start}-{end}/{size}"
-        length = end - start + 1
-        self.send_response(status)
-        for name, value in {**security_headers(nonce), **extra}.items():
-            self.send_header(name, value)
-        self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
-        self.send_header("Content-Length", str(length))
-        self.end_headers()
-        with path.open("rb") as file:
-            file.seek(start)
-            left = length
-            try:
-                while left > 0 and (chunk := file.read(min(_CHUNK, left))):
-                    self.wfile.write(chunk)
-                    left -= len(chunk)
-            except ConnectionError:
-                return  # the browser stopped reading, as it does when seeking
+        status = HTTPStatus.PARTIAL_CONTENT
+        extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+    length = end - start + 1
+    handler.send_response(status)
+    for name, value in {**security_headers(nonce), **extra}.items():
+        handler.send_header(name, value)
+    handler.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+    handler.send_header("Content-Length", str(length))
+    handler.end_headers()
+    with path.open("rb") as file:
+        file.seek(start)
+        left = length
+        try:
+            while left > 0 and (chunk := file.read(min(_CHUNK, left))):
+                handler.wfile.write(chunk)
+                left -= len(chunk)
+        except ConnectionError:
+            return  # the browser stopped reading, as it does when seeking
 
 
-def _e(value: object) -> str:
-    return html.escape(str(value))
+_LINK = re.compile(r" \((https://[^\s()]+)\)")
+# Only the networks' own terms pages become links: a declaration can repeat an option an agent set (a board id,
+# say), and a link on this page must never lead anywhere an agent chose.
+TERMS_PAGES = ("https://www.tiktok.com/legal/",)
 
 
-def _sentence(err: Exception) -> str:
+def _linked(said: str) -> str:
+    """A declaration, escaped, with each of a network's terms pages it names in brackets made a link, so the person
+    can read what they agree to. Any other address stays text."""
+    out, at = [], 0
+    for found in _LINK.finditer(said):
+        if not found[1].startswith(TERMS_PAGES):
+            continue
+        out.append(_e(said[at : found.start()]))
+        out.append(f' (<a href="{_e(found[1])}" target="_blank" rel="noopener noreferrer">read it</a>)')
+        at = found.end()
+    return "".join(out) + _e(said[at:])
+
+
+def _declared(said: str) -> str:
+    """One declaration; a label the network prints on the post stands out, like a post everyone can see. One span
+    holds the line, so a list laid out in rows keeps its words and links together."""
+    return f"<li><span{' class=shown' if isinstance(said, Label) else ''}>{_linked(said)}</span></li>"
+
+
+def _told(end: Progress) -> str:
+    """One network's ending, for the agent that waits on the page: the plain sentence and the words behind it."""
+    return f"{end.said} ({end.details})" if end.details else end.said
+
+
+def sentence(err: Exception) -> str:
     """A refusal, written for the terminal in lower case with no full stop, as a sentence."""
     said = str(err).rstrip(".")
     return f"{said[:1].upper()}{said[1:]}."
 
 
-def _names(networks: list[str]) -> str:
+def names(networks: list[str]) -> str:
     return " and ".join(filter(None, [", ".join(networks[:-1]), networks[-1]]))
 
 
-def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
+def place(screen: Screen, approval: bool, *, choose: bool) -> str:
     """One network: where the post goes and who sees it, then the post as it will read, then its other settings.
     Only what differs from a plain post is named. A question about a post already approved needs only enough to
     recognise it. `choose` gives it a switch, to leave it out."""
-    seen = "everyone" if screen.public else "link" if "link" in screen.who else "lock"
     keep = ""  # what a scheduled post needs from the person until then
-    facts = [f"<li{' class=open' if screen.public else ''}>{icon(seen)}{_e(_seen(screen))}</li>"]
+    facts = [f"<li{' class=open' if screen.public else ''}>{icon(screen.seen_icon)}{_e(screen.seen_words)}</li>"]
     if approval:
         at, _, keep = screen.when.partition(". ")
         facts.append(f"<li>{icon('time')}{_e(at)}</li>")
@@ -533,7 +573,7 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     title = f"<p class=title>{_e(screen.title)}</p>" if screen.title else ""
     text = f"<p class=text>{_e(screen.text)}</p>" if screen.text else "<p class=text>(no text)</p>"
     tags = f"<p class=small>Tags: {_e(', '.join(screen.tags))}</p>" if screen.tags else ""
-    also = "".join(f"<li>{_e(said)}</li>" for said in screen.declares) if approval else ""
+    also = "".join(_declared(said) for said in screen.declares) if approval else ""
     digest = f'name="digest" value="{_e(screen.digest)}"'
     name = f"{network_mark(screen.network)}<span class=name>"
     network = f"<strong class=network>{_e(screen.network)}</strong>"
@@ -548,12 +588,9 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     return (
         f'<section class=place aria-label="{_e(screen.network)}">{head}'
         f"<div class=rest><ul class=facts>{''.join(facts)}</ul>{f'<p class=keep>{_e(keep)}.</p>' if keep else ''}"
-        f"<div class=post>{title}{text}{tags}</div>{f'<ul class=also>{also}</ul>' if also else ''}</div></section>"
+        f"<div class=post>{title}{text}{tags}</div>"
+        f"{f'<p class=label>Declared with the post</p><ul class=also>{also}</ul>' if also else ''}</div></section>"
     )
-
-
-def _seen(screen: Screen) -> str:
-    return screen.who if "(" in screen.who else f"{screen.who} can see it"
 
 
 def _end(screen: Screen, end: Progress) -> str:
@@ -564,8 +601,11 @@ def _end(screen: Screen, end: Progress) -> str:
         link = f'<a class=go href="{_e(end.link)}" target="_blank" rel="noopener noreferrer">See it</a>'
     # No script copies it (the page runs none): one tap selects the whole text, ready to copy.
     paste = f"<p class=paste>{_e(end.paste)}</p>" if end.paste else ""
+    # The plain sentence says what to do; the network's own words, codes and addresses included, stay folded
+    # away as text for whoever helps (a <details> opens with no script).
+    details = f"<details><summary>Details</summary><p>{_e(end.details)}</p></details>" if end.details else ""
     return (
         f"<li>{network_mark(screen.network)}<div class=name><strong class=network>{_e(screen.network)}</strong>"
-        f"<p>{_e(end.said)}</p>{paste}</div>"
+        f"<p>{_e(end.said)}</p>{paste}{details}</div>"
         f"{link}<span class='sign {end.state}'>{sign}</span></li>"
     )

@@ -12,10 +12,11 @@ from ..domain.digest import approval_digest
 from ..domain.errors import ErrorKind, PlatformError
 from ..domain.gate import Allow, Expired, Refuse, Wait, approval_expires, decide
 from ..domain.models import Checkpoint, Found, Processing, Published, PublishRequest
+from ..domain.paths import shown_path
 from ..domain.states import Event, State
 from ..media.probe import file_changed
 from ..store.records import TargetRecord
-from ..store.targets import Outcome
+from ..store.targets import Outcome, Step
 from .context import Context, HasProblems, Refused
 
 TRANSIENT_PAUSE = timedelta(minutes=15)
@@ -57,8 +58,8 @@ def publish(ctx: Context, target_id: int) -> TargetRecord:
         raise HasProblems(problems)
     if file_changed(request.file, request.file_sha256):
         raise Refused(
-            f"{request.file} is not there any more, or changed since it was approved: add the video again from "
-            "where it is now"
+            f"{shown_path(request.file)} is not there any more, or changed since it was approved: add the video "
+            "again from where it is now"
         )
 
     ctx.targets.apply(target_id, Event.START, now, digest=digest)
@@ -98,7 +99,9 @@ def resume(ctx: Context, target_id: int) -> TargetRecord:
         return _uncertain(ctx, target_id, "the target changed while an upload was open")
     sending = target.state is not State.PROCESSING  # while processing, every byte was already sent
     if sending and file_changed(request.file, request.file_sha256):
-        return _uncertain(ctx, target_id, f"{request.file} changed or cannot be read while its upload was open")
+        return _uncertain(
+            ctx, target_id, f"{shown_path(request.file)} changed or cannot be read while its upload was open"
+        )
     after = _run(ctx, ctx.outgoing(request), checkpoint=intent.checkpoint or None)
     if after.state is State.PROCESSING and now - _sent_at(ctx, target_id) > PROCESSING_LIMIT:
         hours = PROCESSING_LIMIT // timedelta(hours=1)
@@ -161,9 +164,12 @@ def _run(ctx: Context, request: PublishRequest, checkpoint: Checkpoint | None) -
     if isinstance(result, Processing):
         return ctx.targets.apply(target_id, Event.PROCESSING, now, detail={"detail": result.detail})
     assert isinstance(result, Published)
-    return ctx.targets.apply(
-        target_id, Event.PUBLISHED, now, outcome=Outcome(remote_id=result.remote_id, remote_url=result.url)
-    )
+    live = Outcome(remote_id=result.remote_id, remote_url=result.url)
+    if not result.dropped:
+        return ctx.targets.apply(target_id, Event.PUBLISHED, now, outcome=live)
+    # Live, but not as approved, by the platform's own word; the read-back may not see what was dropped (tags).
+    cut = Step(Event.MISMATCH, Outcome(error=result.dropped), {"by": "platform"})
+    return ctx.targets.apply_both(target_id, now, Step(Event.PUBLISHED, live), cut)
 
 
 def _on_error(ctx: Context, target_id: int, err: PlatformError) -> TargetRecord:
@@ -176,14 +182,16 @@ def _on_error(ctx: Context, target_id: int, err: PlatformError) -> TargetRecord:
         case ErrorKind.AUTH:
             return _pause(ctx, target_id, err, now, None)  # retried on every run until the person reconnects
         case ErrorKind.INVALID:
-            outcome = Outcome(error=err.reason, release_reason="the platform rejected the request")
+            outcome = Outcome(
+                error=err.reason, advice=err.advice or None, release_reason="the platform rejected the request"
+            )
             return ctx.targets.apply(target_id, Event.FAIL, now, outcome=outcome)
         case ErrorKind.UNCERTAIN:
             return _uncertain(ctx, target_id, err.reason)
 
 
 def _pause(ctx: Context, target_id: int, err: PlatformError, now: datetime, until: datetime | None) -> TargetRecord:
-    outcome = Outcome(paused_until=until, error=err.reason)
+    outcome = Outcome(paused_until=until, error=err.reason, advice=err.advice or None)
     return ctx.targets.apply(target_id, Event.PAUSE, now, outcome=outcome, detail={"kind": err.kind})
 
 

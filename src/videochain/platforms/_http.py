@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from ..domain.errors import ErrorKind, PlatformError, unmapped
+from ..domain.models import Label
 
 type Classifier = Callable[[httpx.Response, datetime], PlatformError | None]
 """A platform's error table, run on every response: a classified error, or None. On an error status, None
@@ -106,7 +107,7 @@ def named(name: object, handle: object) -> str:
 
 def ai_label(options: Mapping[str, str], key: str) -> str:
     """What the review says about the platform's AI label, which is off unless the option turns it on."""
-    return "Has the AI-made label" if options.get(key) == "true" else "No AI-made label"
+    return Label("Has the AI-made label") if options.get(key) == "true" else "No AI-made label"
 
 
 def cover(options: Mapping[str, str], key: str) -> tuple[str, ...]:

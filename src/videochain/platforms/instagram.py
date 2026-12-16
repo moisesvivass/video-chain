@@ -32,11 +32,41 @@ from ..domain.rules import not_yes_no
 from ._http import REASON_MAX, ai_label, bearer, by_status, cover, numeric_id
 from .meta import GRAPH, GRAPH_VERSION, RUPLOAD, GraphPlatform, graph_time, kind_of, pages, rupload
 
-BOOL_OPTIONS = ("share_to_feed", "is_ai_generated")
+PAID_OPTION = "is_paid_partnership"  # Instagram's "Paid partnership" label, with Facebook Login only
+BOOL_OPTIONS = ("share_to_feed", "is_ai_generated", PAID_OPTION)
 THUMB_OPTION = "thumb_offset"
 MEDIA_FIELDS = "id,caption,permalink,timestamp,media_type"
 HASHTAGS_MAX, MENTIONS_MAX = 30, 20
 RECENT = "10"  # how many recent posts reconcile looks through
+# media_publish may answer with a live Reel and what it left out (`config_issue`, Oct 5 2026). Said to the person;
+# any other value is named by its code, which is kept only if it looks like one.
+DROPPED = {
+    "CAPTION_NOT_ATTACHED": "Instagram published the Reel without its text: add the text in the Instagram app",
+    "USER_TAGGING_FAILURE": "Instagram published the Reel without its tagged people: tag them in the Instagram app",
+}
+ISSUE_CODE = re.compile(r"[A-Z][A-Z_]{0,63}")
+
+
+def dropped(issue: str) -> str:
+    """What the person is told about a `config_issue` (one code, or several joined by commas); empty when none."""
+    said = []
+    for code in filter(None, (part.strip().upper() for part in issue.split(","))):
+        if code in DROPPED:
+            said.append(DROPPED[code])
+        else:
+            named = code if ISSUE_CODE.fullmatch(code) else "an issue it did not name"
+            said.append(
+                f"Instagram published the Reel but left part of it out ({named}): check it in the Instagram app"
+            )
+    return "; ".join(dict.fromkeys(said))
+
+
+def issue_of(answer: dict[str, Any]) -> str:
+    """media_publish's `config_issue` as text for the checkpoint: the reference shows one string; a list is
+    joined in case it ever comes as one."""
+    issue = answer.get("config_issue") or ""
+    codes = issue if isinstance(issue, list) else [issue]
+    return ",".join(str(code) for code in codes)[:200]
 
 
 def _post(item: dict[str, Any]) -> RemotePost:
@@ -61,9 +91,9 @@ class InstagramPlatform(GraphPlatform):
     Instagram cannot schedule through the API: the chain queues the target and publishes when it is due.
 
     Options: `share_to_feed` ("true" or "false"), `thumb_offset` (milliseconds into the video for the cover),
-    `is_ai_generated` ("true" or "false").
+    `is_ai_generated` and `is_paid_partnership` ("true" or "false").
     Checkpoint: `container_id` (saved right after the container is created) and `phase`: "created", then
-    "uploaded", then "published" together with `media_id` (saved right after media_publish)."""
+    "uploaded", then "published" together with `media_id` and any `config_issue` (saved right after media_publish)."""
 
     name = "instagram"
     capabilities = Capabilities(
@@ -103,6 +133,10 @@ class InstagramPlatform(GraphPlatform):
             if options.get("share_to_feed") == "false"
             else "Can show in the feed as well as in Reels",
             ai_label(options, "is_ai_generated"),
+            # UNVERIFIED live (docs/platforms/instagram.md): said as asked, not as done
+            "Asks Instagram for its 'Paid partnership' label"
+            if options.get(PAID_OPTION) == "true"
+            else "No 'Paid partnership' label",
             *cover(options, THUMB_OPTION),
         )
 
@@ -110,7 +144,7 @@ class InstagramPlatform(GraphPlatform):
         self, request: PublishRequest, checkpoint: Checkpoint | None, save: Callable[[Checkpoint], None]
     ) -> PublishResult:
         if checkpoint is not None and "media_id" in checkpoint:
-            return self._published(str(checkpoint["media_id"]))
+            return self._published(str(checkpoint["media_id"]), str(checkpoint.get("config_issue", "")))
 
         if checkpoint is None:
             self._check_quota()
@@ -159,9 +193,10 @@ class InstagramPlatform(GraphPlatform):
             if err.kind is ErrorKind.INVALID and self._is_published(container):
                 raise PlatformError(ErrorKind.UNCERTAIN, f"published, though Instagram said: {err.reason}") from None
             raise
-        media_id = str(published["id"])
-        save({"container_id": container, "phase": "published", "media_id": media_id})
-        return self._published(media_id)
+        media_id, issue = str(published["id"]), issue_of(published)
+        done: Checkpoint = {"container_id": container, "phase": "published", "media_id": media_id}
+        save({**done, "config_issue": issue} if issue else done)
+        return self._published(media_id, issue)
 
     def _is_published(self, container: str) -> bool:
         """Whether the container went out; True when Instagram will not say, so nothing is posted again."""
@@ -175,8 +210,9 @@ class InstagramPlatform(GraphPlatform):
         for key in ("share_to_feed", THUMB_OPTION):
             if key in request.options:
                 data[key] = request.options[key]
-        if request.options.get("is_ai_generated") == "true":
-            data["is_ai_generated"] = "true"
+        for label in ("is_ai_generated", PAID_OPTION):  # sent only when on: off is Instagram's default
+            if request.options.get(label) == "true":
+                data[label] = "true"
         return data
 
     def _check_quota(self) -> None:
@@ -199,13 +235,13 @@ class InstagramPlatform(GraphPlatform):
         reason = f"Instagram could not process the video: {status}"[:REASON_MAX]
         return PlatformError(kind or ErrorKind.UNCERTAIN, reason)
 
-    def _published(self, media_id: str) -> Published:
-        """The post is live: a failed link lookup must not turn it into a failure."""
+    def _published(self, media_id: str, issue: str = "") -> Published:
+        """The post is live: a failed link lookup must not turn it into a failure, nor what Instagram left out."""
         try:
             link = self._get(f"{GRAPH}/{media_id}", "permalink").get("permalink")
         except PlatformError:
             link = None
-        return Published(media_id, link)
+        return Published(media_id, link, dropped(issue))
 
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:
         if checkpoint is None:  # no container was saved, so nothing could be published

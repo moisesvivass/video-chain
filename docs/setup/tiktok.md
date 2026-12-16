@@ -18,7 +18,8 @@ These are TikTok's rules for an app it has not audited:
 - Every post arrives private (TikTok calls it `SELF_ONLY`). Only you see it, under the lock tab on your
   profile.
 - The account must be a private account at the moment of posting. If it is public, TikTok refuses with
-  `unaudited_client_can_only_post_to_private_accounts`, and video-chain says how to fix it.
+  `unaudited_client_can_only_post_to_private_accounts`. video-chain checks this before you approve: with a public
+  account it asks you to make the account private or to send the video as a draft.
 - At most 5 accounts can post through the app per day.
 
 **Setting a real account to private has consequences.** New followers must be approved by you, and people
@@ -79,11 +80,11 @@ For the Sandbox the pages only need to exist. TikTok checks that you own them on
    only at the moment you paste it: into the extension's settings, or into the command line when it asks.
    Do not save it in a document or send it to anyone.
 
-> **Using the desktop extension? Stop here.** In Claude Desktop, open **Settings > Extensions >
-> video-chain**, paste the two values into **TikTok: client key** and **TikTok: client secret**, and save.
-> Then ask in the chat: "connect my TikTok". In the browser tab, log in with the account you added as a
+> **Using the desktop extension? Stop here.** Paste the two values into the TikTok boxes of the setup page
+> (ask in the chat: "Set up video-chain") and press **Connect TikTok**. Or paste them into **Settings >
+> Extensions > video-chain**, save, quit and reopen Claude, then ask: "connect my TikTok". In the browser tab, log in with the account you added as a
 > target user and allow access. Then go back to
-> [the extension guide](desktop-extension.md#4-check-the-setup-and-connect-your-accounts). Step 2 on this
+> [the extension guide](desktop-extension.md#2-connect-your-networks-on-the-setup-page). Step 2 on this
 > page is for the command line.
 
 ## 2. Tell the chain (command line)
@@ -119,7 +120,9 @@ Paste the client secret when asked, log in to TikTok in the browser, allow acces
 
 Set them in your settings file under `[platforms.tiktok.options]`, or for one video with
 `--option tiktok.NAME=VALUE` on `add`. In the chat, tell the agent. The settings are `is_aigc` (true when
-the video is made with AI), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false),
+the video is made with AI), `brand_organic_toggle` (true when it promotes your own business),
+`brand_content_toggle` (true for a paid partnership; TikTok never lets that be private, so without an audit send
+it as a draft), `disable_comment`, `disable_duet`, `disable_stitch` (each true or false),
 `video_cover_timestamp_ms` (which millisecond of the video is the cover), `audited_app` (true only if
 TikTok audited your app) and `inbox` (true sends a draft to your TikTok app instead of posting; the other
 settings then do not apply, because you choose them in the app).

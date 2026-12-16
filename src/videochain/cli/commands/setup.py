@@ -7,6 +7,7 @@ import json
 from dataclasses import asdict
 
 from ...config.settings import local_zone, write_template
+from ...domain.paths import shown_path
 from ...frontend.doctor import checks
 from ._common import home_of
 
@@ -24,7 +25,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 def init(args: argparse.Namespace) -> int:
     path = write_template(home_of(args), args.timezone)
-    print(f"Wrote {path}\nOpen it, enable your platforms, then run `videochain doctor`.")
+    print(f"Wrote {shown_path(path)}\nOpen it, enable your platforms, then run `videochain doctor`.")
     return 0
 
 

@@ -48,6 +48,7 @@ class FakePlatform:
         self.sent: list[PublishRequest] = []
         self.faults: dict[str, BaseException] = {}
         self.processing_polls = 0
+        self.dropped = ""  # what the next Published says the platform left out
 
     def _at(self, step: str) -> None:
         if (exc := self.faults.pop(step, None)) is not None:
@@ -83,7 +84,7 @@ class FakePlatform:
         if self.processing_polls:
             self.processing_polls -= 1
             return Processing("encoding")
-        return Published(remote_id, f"https://fake.example/{remote_id}")
+        return Published(remote_id, f"https://fake.example/{remote_id}", self.dropped)
 
     def reconcile(self, request: PublishRequest, checkpoint: Checkpoint | None) -> ReconcileResult:
         for remote_id in self.posts:

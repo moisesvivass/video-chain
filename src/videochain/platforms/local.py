@@ -27,6 +27,7 @@ from ..domain.models import (
     ScheduleWindow,
     Visibility,
 )
+from ..domain.paths import shown_path
 
 SIDECAR = "post.json"
 
@@ -54,7 +55,7 @@ class LocalPlatform:
         return []
 
     def account_name(self) -> str:
-        return f"the folder {self.export_dir}"
+        return f"the folder {shown_path(self.export_dir)}"
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         return ()
@@ -97,7 +98,7 @@ class LocalPlatform:
     def readback(self, remote_id: str) -> RemotePost:
         folder = self._folder(remote_id)
         if not (folder / SIDECAR).is_file():
-            raise PlatformError(ErrorKind.INVALID, f"no exported post {remote_id} in {self.export_dir}")
+            raise PlatformError(ErrorKind.INVALID, f"no exported post {remote_id} in {shown_path(self.export_dir)}")
         data = json.loads((folder / SIDECAR).read_text(encoding="utf-8"))
         return RemotePost(
             remote_id=remote_id,

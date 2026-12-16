@@ -103,8 +103,12 @@
   },
   "tools": [
     {
+      "name": "agenda",
+      "description": "What needs doing, in one look: new videos, posts waiting for your yes, and what went out."
+    },
+    {
       "name": "setup",
-      "description": "What is set up and what is missing."
+      "description": "What is set up and what is missing. Opens the setup page, where you connect each network."
     },
     {
       "name": "connect",

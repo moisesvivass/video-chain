@@ -1,7 +1,17 @@
 # 0007: Approving from a phone
 
-**Status: proposed on Dec 11 2026. Nothing here is built.** The owner decides before any code. It would extend
-[0006](0006-approval-in-chat-or-browser.md), whose approval page opens only on the person's own computer.
+**Status: proposed on Dec 11 2026; a first version built on Dec 12 2026** (`videochain-mcp --phone-host`, guide in
+[docs/agents/phone.md](../agents/phone.md)). It extends [0006](0006-approval-in-chat-or-browser.md), whose approval
+page opens only on the person's own computer.
+
+**How the first version does it.** One server on its own port (8791) has two sides, told apart by the `Host` a
+request names. The computer's side (`127.0.0.1:8791`, refused when a request came through any proxy) pairs and
+removes phones. The phone's side (the computer's Tailscale name, served with `tailscale serve`) needs a paired
+phone's key and the `Tailscale-User-Login` header that Serve adds and strips from what devices send, so a request
+through Funnel or from the open internet is refused. Keys and pairing codes are stored only as their sha256. Five
+wrong codes end the open pairing. Each approval records its way (`page`, `card`, `terminal`, or the phone's number,
+name and Tailscale login). Still to check on a real phone over mobile data: which `Host` Serve forwards, and how
+the video plays.
 
 **Context.** Agents are moving off the computer: a person asks from a phone, or an agent prepares a post while
 they are out. The approval page is served on `127.0.0.1`, so the post waits until they are back at the desk. A

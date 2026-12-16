@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,7 @@ _COLUMNS = frozenset(
         "remote_url",
         "paused_until",
         "last_error",
+        "last_advice",
         "visibility",
         "sound",
         "publish_at",
@@ -52,7 +53,17 @@ class Outcome:
     remote_url: str | None = None
     paused_until: datetime | None = None
     error: str | None = None
+    advice: str | None = None  # what the person can do about `error`, in plain words
     release_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Step:
+    """One event for `TargetRepo.apply_both`, with what it writes."""
+
+    event: Event
+    outcome: Outcome = field(default_factory=Outcome)
+    detail: Mapping[str, Any] = field(default_factory=dict)
 
 
 class TargetRepo:
@@ -220,13 +231,15 @@ class TargetRepo:
             else:
                 append(conn, target_id, now, "prepared", {"sha256": sha256})
 
-    def approve(self, target_id: int, digest: str, now: datetime) -> None:
+    def approve(self, target_id: int, digest: str, now: datetime, via: str = "") -> None:
+        """`via` says where the person gave their yes (the page, a card, the terminal, a paired phone)."""
         with self.db.tx() as conn:
             target = self._row(conn, target_id)
             conn.execute(
-                "INSERT INTO approvals (target_id, digest, approved_at) VALUES (?, ?, ?)", (target_id, digest, iso(now))
+                "INSERT INTO approvals (target_id, digest, approved_at, via) VALUES (?, ?, ?, ?)",
+                (target_id, digest, iso(now), via),
             )
-            self._apply(conn, target, Event.APPROVE, now, {"digest": digest})
+            self._apply(conn, target, Event.APPROVE, now, {"digest": digest, **({"via": via} if via else {})})
 
     def save_checkpoint(self, target_id: int, checkpoint: Checkpoint, now: datetime) -> None:
         """Store an adapter's progress on the open intent, at once."""
@@ -259,6 +272,16 @@ class TargetRepo:
                     "INSERT INTO intents (target_id, digest, opened_at) VALUES (?, ?, ?)", (target_id, digest, iso(now))
                 )
             self._apply(conn, target, event, now, dict(detail or {}), outcome or Outcome())
+        return self.get(target_id)
+
+    def apply_both(self, target_id: int, now: datetime, first: Step, then: Step) -> TargetRecord:
+        """Two events that must land together or not at all, such as a post the platform published and, by its
+        own word, cut: a crash between them must not leave it looking whole. Neither may open an intent."""
+        if {first.event, then.event} & OPENS_INTENT:
+            raise ValueError("apply_both cannot open an upload intent")
+        with self.db.tx() as conn:
+            for step in (first, then):
+                self._apply(conn, self._row(conn, target_id), step.event, now, dict(step.detail), step.outcome)
         return self.get(target_id)
 
     # --- internals
@@ -307,6 +330,7 @@ class TargetRepo:
             changes["remote_url"] = outcome.remote_url
         changes["paused_until"] = iso(outcome.paused_until) if event is Event.PAUSE else None
         changes["last_error"] = outcome.error
+        changes["last_advice"] = outcome.advice
         self._set(conn, target.id, changes)
 
         if event in RELEASES_INTENT:

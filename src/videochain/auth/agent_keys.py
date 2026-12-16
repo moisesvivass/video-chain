@@ -2,6 +2,9 @@
 
 A key is shown once, when it is made, and only its SHA-256 hash is kept, in `agent-keys.json` in the
 settings folder. Keys are 256-bit random strings, so a plain hash is enough to make a stolen file useless.
+
+A key can be made to only read (`read_only`): such an agent sees what is planned and how each post ended, and
+changes nothing. It is for an agent that only answers questions, or that passes on what strangers wrote.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from typing import Any
 
 KEYS_FILE = "agent-keys.json"
 PREFIX = "vck_"  # so a leaked key is recognisable, and secret scanners can find it
+READ_ONLY = "read"  # the stored access of an agent that may only read; a key without it may do everything
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$")
 
 
@@ -30,6 +34,11 @@ class AgentKey:
     name: str
     created: str
     cards: bool = False  # the person trusts this agent's app to show them the approval card
+    read_only: bool = False  # the agent may only read: no adding, changing, approving or sending
+
+
+def _reads_only(entry: dict[str, Any]) -> bool:
+    return entry.get("access") == READ_ONLY
 
 
 def _hash(key: str) -> str:
@@ -54,8 +63,9 @@ class AgentKeys:
             temp.chmod(0o600)
         temp.replace(self.file)
 
-    def add(self, name: str) -> str:
-        """Make a key for one agent and return it. It is never shown again."""
+    def add(self, name: str, *, read_only: bool = False) -> str:
+        """Make a key for one agent and return it. It is never shown again. A `read_only` agent changes
+        nothing."""
         name = name.strip()
         if not _NAME.match(name):
             raise AgentKeyError("an agent's name is 1 to 40 letters, digits, spaces, dots, dashes or underscores")
@@ -64,6 +74,8 @@ class AgentKeys:
             raise AgentKeyError(f"there is already a key named {name!r}: revoke it first, or pick another name")
         key = PREFIX + secrets.token_urlsafe(32)
         data[name] = {"sha256": _hash(key), "created": datetime.now(UTC).isoformat(timespec="seconds")}
+        if read_only:
+            data[name]["access"] = READ_ONLY
         self._write(data)
         return key
 
@@ -76,7 +88,7 @@ class AgentKeys:
 
     def list(self) -> list[AgentKey]:
         return [
-            AgentKey(name, str(entry.get("created", "")), entry.get("cards") is True)
+            AgentKey(name, str(entry.get("created", "")), entry.get("cards") is True, _reads_only(entry))
             for name, entry in sorted(self._read().items())
         ]
 
@@ -86,11 +98,19 @@ class AgentKeys:
         data = self._read()
         if name not in data:
             raise AgentKeyError(f"no key named {name!r}")
+        if cards and _reads_only(data[name]):
+            raise AgentKeyError(f"{name} only reads, so it asks for no approvals: there is no card to trust it with")
         data[name]["cards"] = cards
         self._write(data)
 
     def trusts_cards(self, name: str) -> bool:
         return self._read().get(name, {}).get("cards") is True
+
+    def reads_only(self, name: str) -> bool:
+        """Whether this agent may only read. Read on every call, so it holds the moment the key is remade. An
+        agent with no key at all reads only too: it has nothing to change things with."""
+        entry = self._read().get(name)
+        return entry is None or _reads_only(entry)
 
     def fingerprint(self, name: str) -> str | None:
         """The stored hash of the agent's current key: a sign-in made with an older key no longer matches it."""

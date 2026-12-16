@@ -154,8 +154,13 @@ def test_doctor_json_reports_each_check(home: Path, capsys: pytest.CaptureFixtur
     assert {"python", "settings", "database", "local"} <= names
 
 
+class _Console(io.BytesIO):
+    def isatty(self) -> bool:
+        return True
+
+
 def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
-    raw = io.BytesIO()
+    raw = _Console()
     console = io.TextIOWrapper(raw, encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", console)
     safe_output()
@@ -163,6 +168,16 @@ def test_output_is_safe_on_a_console_without_utf8(monkeypatch: pytest.MonkeyPatc
     console.flush()
     assert raw.getvalue() == b"caption ?\r\n" or raw.getvalue() == b"caption ?\n"
     assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_output_read_by_another_program_is_utf8_whatever_the_code_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = io.BytesIO()
+    piped = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", piped)
+    safe_output()
+    print("subió 🎬", end="")
+    piped.flush()
+    assert raw.getvalue() == "subió 🎬".encode()
 
 
 def test_every_state_publish_can_stop_in_has_a_next_step() -> None:
@@ -275,3 +290,16 @@ def test_a_pasted_path_may_come_wrapped_in_quotes(home: Path, clip: Path, wrap: 
 def test_a_path_that_is_wrong_is_still_refused(home: Path, tmp_path: Path) -> None:
     with chain_for(load(home)) as ctx, pytest.raises(MediaError, match="no such file"):
         add_video(load(home), ctx, Path(f'"{tmp_path / "missing.mp4"}"'), ["local"])
+
+
+def test_agenda_names_the_next_step_as_a_command(
+    home: Path, clip: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "Videos"
+    monkeypatch.setenv("VIDEOCHAIN_VIDEOS", str(folder))
+    folder.mkdir()
+    (folder / "soup.mp4").write_bytes(clip.read_bytes())
+    assert run(home, "agenda") == 0
+    out = capsys.readouterr().out
+    assert "- soup.mp4" in out and "`videochain add`" in out
+    assert run(home, "agenda", "--since", "not a time") != 0

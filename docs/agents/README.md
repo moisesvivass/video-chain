@@ -13,6 +13,8 @@ settings to paste, how to check it works, and what to do when it does not.
 | [Cursor](cursor.md) | `~/.cursor/mcp.json` | Approval page in your browser | Settings checked against its docs. Not run by us yet. |
 | [Cloud agents](remote-agents.md) (Claude Duet, Meta Muse, Grok and others) | HTTP mode with an agent key | Approval page on your computer | See [HTTP mode](http-mode.md). |
 
+To approve from your phone when an agent works on its own, see [Approve from your phone](phone.md).
+
 ## What is the same everywhere
 
 - **video-chain runs on your computer.** Your sign-ins and keys stay there.

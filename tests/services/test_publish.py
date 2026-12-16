@@ -2,20 +2,26 @@ from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from tests.fake_platform import STEPS, Crash, FakePlatform
 from tests.fakes import FixedClock
 from tests.services.conftest import approved_target
+from videochain.config.settings import Settings
 from videochain.domain.digest import approval_digest
 from videochain.domain.errors import ErrorKind, PlatformError
 from videochain.domain.gate import APPROVAL_LIFETIME
-from videochain.domain.states import State
+from videochain.domain.states import Event, State
+from videochain.frontend.calls import where_and_why
+from videochain.mcp.server import post_progress
 from videochain.services.approve import approve
 from videochain.services.context import Context, Refused
 from videochain.services.publish import publish, reconcile, resolve, resume
 from videochain.services.tick import tick
+from videochain.store.targets import Outcome
 
 
 def state(ctx: Context, target_id: int) -> State:
@@ -219,3 +225,64 @@ def test_tick_shows_where_an_expired_approval_went(
     clock.advance(APPROVAL_LIFETIME)
     (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
     assert (line.before, line.after) == (State.APPROVED, State.DRAFTED) and "approve it again" in line.note
+
+
+def test_a_post_the_platform_cut_is_a_mismatch_at_once(ctx: Context, fake: FakePlatform, video: Path) -> None:
+    """Instagram may publish a Reel without its text and say so (config_issue, Oct 5 2026): the person hears it
+    when it happens, not half an hour later from the read-back, and the post is never posted again."""
+    target_id = approved_target(ctx, video)
+    fake.dropped = "Instagram published the Reel without its text"
+    after = publish(ctx, target_id)
+    assert after.state is State.MISMATCH and after.remote_id == f"{target_id}-s1"
+    assert after.last_error == "Instagram published the Reel without its text"
+    with pytest.raises(Refused):
+        publish(ctx, target_id)
+    assert fake.sessions == 1
+    said = post_progress(ctx, after, cast(Settings, SimpleNamespace(timezone=None))).said
+    assert said == "It is posted, but not exactly as you approved it. Instagram published the Reel without its text."
+    assert where_and_why(after) == (after.remote_url, "Instagram published the Reel without its text")
+
+
+def test_a_cut_post_is_never_left_looking_whole(
+    ctx: Context, fake: FakePlatform, video: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Published and its mismatch land together: if the second cannot be written, neither is, the intent stays
+    open with its checkpoint, and the next run says it again without posting again."""
+    target_id = approved_target(ctx, video)
+    fake.dropped = "Instagram published the Reel without its tagged people"
+    real = ctx.targets._apply
+
+    def broken(conn: Any, target: Any, event: Event, *rest: Any) -> None:
+        if event is Event.MISMATCH:
+            raise RuntimeError("disk full")
+        real(conn, target, event, *rest)
+
+    monkeypatch.setattr(ctx.targets, "_apply", broken)
+    with pytest.raises(RuntimeError):
+        publish(ctx, target_id)
+    assert state(ctx, target_id) is State.PUBLISHING
+    monkeypatch.undo()
+    after = resume(ctx, target_id)
+    assert after.state is State.MISMATCH and "tagged people" in (after.last_error or "") and fake.sessions == 1
+
+
+def test_a_mismatch_the_read_back_found_points_to_the_chat(ctx: Context, video: Path) -> None:
+    target_id = approved_target(ctx, video)
+    publish(ctx, target_id)
+    after = ctx.targets.apply(target_id, Event.MISMATCH, ctx.clock.now(), outcome=Outcome(error="text differs"))
+    said = post_progress(ctx, after, cast(Settings, SimpleNamespace(timezone=None))).said
+    assert said.endswith("Ask about it in the chat.") and "text differs" not in said
+
+
+def test_the_advice_is_kept_beside_the_reason_and_tick_passes_it_on(
+    ctx: Context, fake: FakePlatform, video: Path, tmp_path: Path
+) -> None:
+    target_id = approved_target(ctx, video, publish_at=ctx.clock.now() + timedelta(hours=1))
+    publish(ctx, target_id)  # queued for its time
+    fake.faults["mid_upload"] = PlatformError(ErrorKind.INVALID, "HTTP 403: code", advice="Make it private.")
+    assert isinstance(ctx.clock, FixedClock)
+    ctx.clock.advance(timedelta(hours=1))
+    (line,) = [ln for ln in tick(ctx, tmp_path / "run.lock") if ln.target_id == target_id]
+    after = ctx.targets.get(target_id)
+    assert (after.state, after.last_error, after.last_advice) == (State.FAILED, "HTTP 403: code", "Make it private.")
+    assert line.note == "HTTP 403: code For the person: Make it private."

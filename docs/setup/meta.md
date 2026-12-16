@@ -70,12 +70,12 @@ Then tell Meta that your own computer may receive the login answer:
    at the moment you paste it: into the extension's settings, or into the command line when it asks.
    Do not save it in a document or send it to anyone.
 
-> **Using the desktop extension? Stop here.** In Claude Desktop, open **Settings > Extensions >
-> video-chain**, paste the two values into **Instagram: Meta app ID** and **Instagram: Meta app secret**, and
-> save. Then ask in the chat: "connect my Instagram". In the browser tab, log in to Facebook, choose your
+> **Using the desktop extension? Stop here.** Paste the two values into the Instagram boxes of the setup page
+> (ask in the chat: "Set up video-chain") and press **Connect Instagram**. Or paste them into **Settings >
+> Extensions > video-chain**, save, quit and reopen Claude, then ask: "connect my Instagram". In the browser tab, log in to Facebook, choose your
 > Page and its Instagram account, and allow everything it asks for. Read [Good to know](#good-to-know)
 > below, then go back to
-> [the extension guide](desktop-extension.md#4-check-the-setup-and-connect-your-accounts). Step 2 on this
+> [the extension guide](desktop-extension.md#2-connect-your-networks-on-the-setup-page). Step 2 on this
 > page is for the command line.
 
 Your own app in development mode works with your own Page and Instagram account; no App Review is needed
@@ -142,6 +142,7 @@ earlier try is answered "This answer belongs to an earlier attempt", and the ter
 Set them in your settings file under `[platforms.instagram.options]` or `[platforms.facebook.options]`, or
 for one video with `--option instagram.NAME=VALUE` on `add`. In the chat, tell the agent.
 
-- Instagram: `share_to_feed` (true or false), `is_ai_generated` (true when the video is made with AI) and
-  `thumb_offset` (which millisecond of the video is the cover).
-- Facebook: `is_ai_generated`.
+- Instagram: `share_to_feed` (true or false), `is_ai_generated` (true when the video is made with AI),
+  `is_paid_partnership` (true when a brand pays for it: Instagram shows "Paid partnership") and `thumb_offset`
+  (which millisecond of the video is the cover).
+- Facebook: `is_ai_generated`. Facebook's Reels API has no paid partnership label: mark it in the Facebook app.

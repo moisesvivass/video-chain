@@ -23,6 +23,7 @@ from ..domain.models import (
     Capabilities,
     Checkpoint,
     Found,
+    Label,
     Limits,
     NotFound,
     Problem,
@@ -78,6 +79,11 @@ LIST_PAGE = 20
 PRIVACY = {Visibility.PUBLIC: "PUBLIC_TO_EVERYONE", Visibility.PRIVATE: "SELF_ONLY"}
 VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 BOOL_OPTIONS = ("disable_comment", "disable_duet", "disable_stitch", "is_aigc")
+OWN_BRAND = "brand_organic_toggle"  # promotes the creator's own business: labelled "Promotional content"
+BRANDED = "brand_content_toggle"  # a paid partnership with a third party: labelled "Paid partnership"
+COMMERCIAL = (OWN_BRAND, BRANDED)  # always sent, false unless the person says otherwise (the reference requires one)
+MUSIC_USAGE = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+BRANDED_POLICY = "https://www.tiktok.com/legal/page/global/bc-policy/en"
 COVER_OPTION = "video_cover_timestamp_ms"
 AUDITED_OPTION = "audited_app"  # read here only, never sent
 INBOX_OPTION = "inbox"  # read here only: send a draft to the TikTok app instead of posting
@@ -87,6 +93,8 @@ DRAFT_UNSENT = (  # settings the inbox takes none of, by what the person sets in
     ("disable_duet", "duets off"),
     ("disable_stitch", "stitches off"),
     (COVER_OPTION, "the cover frame"),
+    (OWN_BRAND, "the promotional content label"),
+    (BRANDED, "the paid partnership label"),
 )
 INTERACTIONS = (("comments", "disable_comment"), ("duets", "disable_duet"), ("stitches", "disable_stitch"))
 CREATOR_SETTINGS = (
@@ -99,6 +107,7 @@ COMPLETE = "PUBLISH_COMPLETE"
 IN_INBOX = "SEND_TO_USER_INBOX"  # the end for a draft: the creator posts it from the app
 
 RATE_LIMIT_WAIT = timedelta(seconds=60)
+REVIEW_FRESH = timedelta(seconds=30)  # one creator_info serves a review's name and account check; never a post
 DAILY_WAIT = timedelta(hours=24)
 DAILY_LIMITS = frozenset({"spam_risk_too_many_posts", "spam_risk_too_many_pending_share", "reached_active_user_cap"})
 AUTH_CODES = frozenset({"access_token_invalid", "scope_not_authorized", "scope_permission_missed"})
@@ -118,14 +127,24 @@ INVALID_CODES = frozenset(
     }
 )
 
-# What the person can do about a refusal, added to TikTok's own words
-HINTS = {
-    "unaudited_client_can_only_post_to_private_accounts": "Until TikTok audits the app, the TikTok account must be "
-    "private: in the TikTok app, Settings and privacy > Privacy > Private account. Then try it again. Or send it as "
-    f"a draft ({INBOX_OPTION}=true): the account can stay public, and you post it from the TikTok app.",
-    "spam_risk_too_many_pending_share": "TikTok holds at most 5 drafts that wait in its app at a time: post or delete "
-    "some there.",
-    "scope_not_authorized": "Drafts need the video.upload permission: add it to your TikTok app if it is missing, "
+MAKE_PRIVATE = "in the TikTok app, Settings and privacy > Privacy > Private account"
+PUBLIC_ONLY = "PUBLIC_TO_EVERYONE"  # offered only to a public account
+FOLLOWERS = "FOLLOWER_OF_CREATOR"  # offered only to a private account
+
+# What the person can do about a refusal, in plain words: TikTok's own stay in the reason, for an agent
+ADVICE = {
+    "unaudited_client_can_only_post_to_private_accounts": "Your TikTok account is public, and this app can post "
+    f"only to a private one. Make it private ({MAKE_PRIVATE}), then ask in the chat to try again.",
+    "spam_risk_too_many_pending_share": "Your TikTok app already holds 5 drafts waiting to be posted, the most TikTok "
+    "allows. Post or delete some there.",
+    "scope_not_authorized": "Your TikTok connection is missing the permission for drafts. Ask in the chat to set it "
+    "up again.",
+}
+# What an agent can do besides, added to TikTok's own words in the reason (the person sees it only under Details)
+FOR_AGENTS = {
+    "unaudited_client_can_only_post_to_private_accounts": f"Or send it as a draft ({INBOX_OPTION}=true): the account "
+    "can stay public, and the person posts it from the TikTok app.",
+    "scope_not_authorized": "Drafts need the video.upload scope: add it to the TikTok developer app if it is missing, "
     "then connect TikTok again.",
 }
 
@@ -140,24 +159,25 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
     """TikTok's error table, by `error.code`. "ok" (or no code) is a success; on an error status, any other code
     falls back to the HTTP status (internal_error included); on HTTP 200 it is a refusal no row maps."""
     code, reason = _error_code(response), reason_of(response)
-    hint = HINTS.get(code or "")
-    reason = f"{reason}. {hint}" if hint else reason
+    advice, extra = ADVICE.get(code or "", ""), FOR_AGENTS.get(code or "")
+    reason = f"{reason}. {extra}" if extra else reason
     if code == "rate_limit_exceeded":
         return PlatformError(ErrorKind.LIMIT, reason, retry_after(response, now) or now + RATE_LIMIT_WAIT)
     if code in DAILY_LIMITS:
-        return PlatformError(ErrorKind.LIMIT, reason, now + DAILY_WAIT)
+        return PlatformError(ErrorKind.LIMIT, reason, now + DAILY_WAIT, advice=advice)
     if code in AUTH_CODES:
-        return PlatformError(ErrorKind.AUTH, reason)
+        return PlatformError(ErrorKind.AUTH, reason, advice=advice)
     if code in INVALID_CODES:
-        return PlatformError(ErrorKind.INVALID, reason)
+        return PlatformError(ErrorKind.INVALID, reason, advice=advice)
     if response.status_code < 400 and (code or "ok") != "ok":
         return Unmapped(reason)
     return None
 
 
 def _chunks(size: int) -> tuple[int, int]:
-    """(chunk_size, chunk_count): one chunk up to CHUNK, otherwise CHUNK-sized chunks with a larger last one."""
-    if size <= CHUNK:
+    """(chunk_size, chunk_count): CHUNK-sized chunks with a larger last one. Under two of them the file goes whole:
+    TikTok refuses a single chunk whose size is not the file's (seen live on Dec 16 2026 with 14 MB)."""
+    if size < 2 * CHUNK:
         return size, 1
     return CHUNK, size // CHUNK
 
@@ -196,6 +216,22 @@ class _Status:
         return cls(status, fail_reason, publish_id, False)
 
 
+def _commercial(options: Mapping[str, str]) -> tuple[str, str]:
+    """The commercial content disclosure and the consent line TikTok's content sharing guidelines put before the
+    button, in their words: approving the post is posting it."""
+    branded, own = options.get(BRANDED) == "true", options.get(OWN_BRAND) == "true"
+    music = f"Music Usage Confirmation ({MUSIC_USAGE})"
+    if branded:  # with both on, TikTok shows the paid partnership label alone
+        return (
+            Label("A paid partnership: TikTok labels it 'Paid partnership'"),
+            f"By posting, you agree to TikTok's Branded Content Policy ({BRANDED_POLICY}) and {music}",
+        )
+    agree = f"By posting, you agree to TikTok's {music}"
+    if own:
+        return Label("Promotes your own business: TikTok labels it 'Promotional content'"), agree
+    return "No commercial content label ('Promotional content' or 'Paid partnership')", agree
+
+
 def inbox(request: PublishRequest) -> bool:
     """Whether this post goes to the creator's TikTok inbox as a draft instead of out."""
     return request.options.get(INBOX_OPTION) == "true"
@@ -205,17 +241,18 @@ class TikTokPlatform:
     """Direct Post to TikTok, or a draft in the creator's TikTok inbox.
 
     Option keys read from `request.options`: `disable_comment`, `disable_duet`, `disable_stitch`, `is_aigc`,
-    `audited_app` and `inbox` ("true" or "false"), and `video_cover_timestamp_ms` (an integer). The caption is the
-    draft text; TikTok has no separate title. A draft carries the video only: TikTok's inbox takes no caption and
-    no settings, so the creator adds them in the app. Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`,
-    `username`; the chunks are recomputed from the file's size."""
+    `brand_organic_toggle`, `brand_content_toggle`, `audited_app` and `inbox` ("true" or "false"), and
+    `video_cover_timestamp_ms` (an integer). The caption is the draft text; TikTok has no separate title. A draft
+    carries the video only: TikTok's inbox takes no caption and no settings, so the creator adds them in the app.
+    Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`, `username`; the chunks are recomputed from the
+    file's size."""
 
     name = "tiktok"
     capabilities = Capabilities(
         visibilities=frozenset(PRIVACY),
         native_schedule=None,
         readback_fields=frozenset({"text", "duration_s"}),
-        options=frozenset({*BOOL_OPTIONS, COVER_OPTION, AUDITED_OPTION, INBOX_OPTION}),
+        options=frozenset({*BOOL_OPTIONS, *COMMERCIAL, COVER_OPTION, AUDITED_OPTION, INBOX_OPTION}),
         limits=Limits(max_duration_s=600, max_bytes=4 * 1024 * MIB, text_max=CAPTION_MAX),
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
@@ -238,6 +275,7 @@ class TikTokPlatform:
     ) -> None:
         self.tokens, self.account_id, self.now = tokens, account_id, now
         self.api = Api(http, classify, now, sleep)
+        self._reviewed: tuple[datetime, dict[str, Any]] | None = None
 
     def _post(self, url: str, *, idempotent: bool, account_id: str | None = None, **kwargs: Any) -> dict[str, Any]:
         """A JSON call with the bearer token; returns `data`."""
@@ -270,14 +308,54 @@ class TikTokPlatform:
                     f"choose private, or send it as a draft you post from the TikTok app ({INBOX_OPTION}=true)",
                 )
             )
-        out.extend(not_yes_no(options, (*BOOL_OPTIONS, AUDITED_OPTION, INBOX_OPTION)))
+        if options.get(BRANDED) == "true" and request.visibility is Visibility.PRIVATE and not inbox(request):
+            out.append(
+                Problem(
+                    "visibility",
+                    "TikTok does not let a paid partnership (brand_content_toggle) be private: make it public if "
+                    f"TikTok audited your app, or send it as a draft ({INBOX_OPTION}=true) and mark the paid "
+                    "partnership in the TikTok app",
+                )
+            )
+        out.extend(not_yes_no(options, (*BOOL_OPTIONS, *COMMERCIAL, AUDITED_OPTION, INBOX_OPTION)))
         if COVER_OPTION in options and not options[COVER_OPTION].isdigit():
             out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out
 
+    def _creator_for_review(self) -> dict[str, Any]:
+        """creator_info for what the person is shown, asked once for the name and the account check together
+        (TikTok rate-limits it). A post always asks afresh, as TikTok requires."""
+        now = self.now()
+        if self._reviewed is None or now - self._reviewed[0] > REVIEW_FRESH:
+            self._reviewed = (now, self._post(CREATOR_INFO, idempotent=True, retry=False))
+        return self._reviewed[1]
+
     def account_name(self) -> str:
-        creator = self._post(CREATOR_INFO, idempotent=True, retry=False)
+        creator = self._creator_for_review()
         return named(creator.get("creator_nickname"), creator.get("creator_username"))
+
+    def account_problems(self, request: PublishRequest) -> list[Problem]:
+        """Until TikTok audits the app, a direct post works only from a private account, and TikTok says which
+        the account is only through the levels it offers: a public one gets PUBLIC_TO_EVERYONE, a private one
+        FOLLOWER_OF_CREATOR. Asked before approval, so the person is not told after pressing Post now. A draft
+        goes to the app whatever the account, and a creator_info that fails says nothing here: the account name
+        reports a sign-in that is over."""
+        if inbox(request) or request.options.get(AUDITED_OPTION) == "true":
+            return []
+        try:
+            offered = self._creator_for_review().get("privacy_level_options") or []
+        except PlatformError:
+            return []
+        if PUBLIC_ONLY not in offered or FOLLOWERS in offered:
+            return []
+        return [
+            Problem(
+                "account",
+                "the TikTok account is public, and TikTok lets this app post only to a private account. Send it to "
+                f"the TikTok app as a draft ({INBOX_OPTION}=true), or the person makes the account private "
+                f"({MAKE_PRIVATE}) and asks again",
+            )
+        ]
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         if inbox(request):
@@ -295,6 +373,7 @@ class TikTokPlatform:
             *([f"{_and(off).capitalize()} are off"] if off else []),
             ai_label(options, "is_aigc"),
             *cover(options, COVER_OPTION),
+            *_commercial(options),
         )
 
     def publish(
@@ -359,6 +438,8 @@ class TikTokPlatform:
     def _post_info(request: PublishRequest, privacy: str, creator: Mapping[str, Any]) -> dict[str, str | int | bool]:
         options = request.options
         info: dict[str, str | int | bool] = {"privacy_level": privacy, "title": request.draft.text}
+        for key in COMMERCIAL:
+            info[key] = options.get(key) == "true"
         for key in BOOL_OPTIONS:
             if key in options:
                 info[key] = options[key] == "true"

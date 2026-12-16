@@ -91,6 +91,13 @@ security problem.
    settings file.
    Dec 10 2026: the approval no longer needs the terminal. It is an approval page in the browser with the
    video preview; a card in the chat (MCP elicitation) is opt-in, because the app answers it. A preview inside the chat (MCP Apps) is still open.
+   Dec 12 2026: a first version of the preview inside the chat. Checked that day: Claude (web and desktop,
+   public preview), ChatGPT, VS Code and Goose show MCP Apps; no source says whether Claude Duet or Meta Muse
+   do (Duet uses the connectors of the person's Claude account; Muse takes remote MCP servers over HTTP). `show`
+   names a post card (`ui://video-chain/post-card`): one still of the video and each network's post as it goes
+   out. `status` names a dashboard (`ui://video-chain/dashboard`). Both answers keep their full text for apps
+   without screens. The card never approves; its button sends one sentence to the chat, and the approval stays on
+   the page or the elicitation card. Still to try live in Claude, and on a phone.
 7. **The end-to-end test and the demo.** One video, three networks, from the agent, everything verified and
    nothing uploaded twice. It is recorded as a short demo video. Done when: the run passes and the demo
    exists.
