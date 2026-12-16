@@ -311,3 +311,15 @@ def test_the_local_chat_app_is_never_limited(home: Path) -> None:
 
     assert asyncio.run(edit_as_muse(remote=True))
     assert not asyncio.run(edit_as_muse(remote=False))
+
+
+def test_the_way_back_keeps_every_parameter_and_names_only_this_issuer() -> None:
+    from videochain.mcp.http import NamesIssuer
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    names = NamesIssuer(nothing, "https://me.example", "https://me.example/")
+    back = names._named(b"https://agent.example/cb?iss=https%3A%2F%2Fother&code=X&state=").decode()
+    assert back == "https://agent.example/cb?code=X&state=&iss=https%3A%2F%2Fme.example%2F"
+    assert names._named(b"https://me.example/allow?request=1") == b"https://me.example/allow?request=1"

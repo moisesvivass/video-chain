@@ -31,7 +31,7 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..auth.agent_keys import AgentKeys
 from .caller import AGENT
@@ -263,12 +263,14 @@ class NamesIssuer:
         await self.app(scope, receive, naming)
 
     def _named(self, location: bytes) -> bytes:
-        from mcp.server.auth.provider import construct_redirect_uri
-
+        """The way back with `iss` set to this issuer: one already there (from the agent's own address) is
+        replaced, and every other parameter is kept as it was, empty ones included."""
         where = location.decode("latin-1")
-        if where.startswith(f"{self.issuer}/") or "iss" in parse_qs(urlparse(where).query):
+        if where.startswith(f"{self.issuer}/"):
             return location
-        return construct_redirect_uri(where, iss=self.named).encode("latin-1")
+        parts = urlsplit(where)
+        query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "iss"]
+        return urlunsplit(parts._replace(query=urlencode([*query, ("iss", self.named)]))).encode("latin-1")
 
 
 def serve(home: Path, port: int, public_host: str | None) -> None:

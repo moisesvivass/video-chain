@@ -387,8 +387,9 @@ def _page(pending: _Request, ask: str, *, wrong: bool = False) -> HTMLResponse:
         f'<form method="post" action="{ALLOW_PATH}"><input type=hidden name=request value="{_e(ask)}">'
         f"<h1>Let {_e(name)} use video-chain?</h1>"
         f"<p class=lead>It signs in from <strong>{_e(back)}</strong>. Allow it only if that is your agent's site.</p>"
-        "<p class=lead>It could add videos from your videos folder, write their posts and ask you to approve "
-        "them. Nothing goes out until you press Post now on the approval page, on this computer.</p>"
+        "<p class=lead>With a full key it could add videos from your videos folder, write their posts and ask you "
+        "to approve them; with a key made <code>--read-only</code> it can only look. Nothing goes out until you "
+        "press Post now on the approval page, on this computer.</p>"
         "<label class=field>The agent key you made for it, starting with vck_"
         "<input type=password name=key autocomplete=off autocapitalize=off spellcheck=false required></label>"
         f"{error}<div class=answer>"
