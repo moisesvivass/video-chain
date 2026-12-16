@@ -5,6 +5,12 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ## [Unreleased]
 
+### Changed
+
+- **Your name stays out of what video-chain shows.** Every path it shows you or an agent (the review, the chat card,
+  the videos list, errors, `doctor`, the links to exported posts) writes your home folder as `~`, so
+  `C:\Users\you\Videos\clip.mp4` reads `~\Videos\clip.mp4`. Your files and settings are not changed.
+
 ### Added
 
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if

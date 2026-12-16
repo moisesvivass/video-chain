@@ -10,6 +10,7 @@ from typing import Any
 
 from ..config.settings import Settings
 from ..domain.models import Sound, Visibility
+from ..domain.paths import shown_link, shown_path
 from ..domain.states import EDITABLE, State
 from ..services.add import add
 from ..services.context import Context, refuse_oversized
@@ -163,7 +164,7 @@ def _add(
         raise InputError("name at least one platform")
     unknown = [n for n in names if n not in settings.platforms]
     if unknown:
-        raise InputError(f"connect {' and '.join(unknown)} first: not set up in {settings.file}")
+        raise InputError(f"connect {' and '.join(unknown)} first: not set up in {shown_path(settings.file)}")
     return add(
         ctx,
         file,
@@ -267,7 +268,7 @@ def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = 
     is uploaded again."""
     before = ctx.targets.get(target_id)
     if before.state in (State.VERIFIED, State.MISMATCH):  # a published one still has its read-back to do
-        where = before.remote_url or "see it in the platform's app"
+        where = shown_link(before.remote_url) if before.remote_url else "see it in the platform's app"
         return _text(
             f"Target {before.id} is already published ({state_label(ctx, before)}): {where}",
             "Nothing was uploaded again: each target goes out once.",
@@ -275,7 +276,8 @@ def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = 
         )
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
-    head = f"Target {after.id} is {state_label(ctx, after)}. {after.remote_url or after.last_error or ''}".rstrip()
+    where = shown_link(after.remote_url or "") or after.last_error or ""
+    head = f"Target {after.id} is {state_label(ctx, after)}. {where}".rstrip()
     nxt = NEXT.get(after.state)
     return _text(head, note, nxt(say, str(after.id)) if nxt else "", _paste(ctx, after))
 
@@ -293,7 +295,7 @@ def status_text(settings: Settings, ctx: Context, say: Say = as_command) -> str:
     for post in ctx.posts.all():
         for t in ctx.targets.for_post(post.id):
             draft_ = ctx.targets.draft(t.id)
-            note = t.last_error or t.remote_url or ""
+            note = t.last_error or shown_link(t.remote_url or "")
             title = (draft_.title or draft_.text)[:30] if draft_ else ""
             rows.append(
                 (t.id, post.id, t.platform, state_label(ctx, t), when(t.publish_at, settings.timezone), title, note)
@@ -310,7 +312,7 @@ def target_text(settings: Settings, ctx: Context, target_id: int) -> str:
         f"Target {t.id}: post {t.post_id} on {t.platform} ({t.account_id}), {state_label(ctx, t)}",
         f"  visibility {t.visibility.value}, sound {t.sound.value}, publish {when(t.publish_at, settings.timezone)}",
         f"  options {options_line(t.options)}",
-        *([f"  {t.remote_url}"] if t.remote_url else []),
+        *([f"  {shown_link(t.remote_url)}"] if t.remote_url else []),
         *([f"  last error: {t.last_error}"] if t.last_error else []),
     ]
     if draft_:

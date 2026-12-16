@@ -7,6 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from ..domain.paths import shown_path
 from ..media.files import VIDEO_SUFFIXES
 from .show import InputError
 
@@ -29,8 +30,11 @@ def list_videos(folder: Path) -> str:
         reverse=True,
     )
     if not found:
-        return f"The videos folder is empty: {folder}\nAsk the person to put the finished video there, then look again."
-    lines = [f"Videos in {folder} (newest first); pass the name to `add`:"]
+        return (
+            f"The videos folder is empty: {shown_path(folder)}\n"
+            "Ask the person to put the finished video there, then look again."
+        )
+    lines = [f"Videos in {shown_path(folder)} (newest first); pass the name to `add`:"]
     for path in found[:SHOWN]:
         stat = path.stat()
         when = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
