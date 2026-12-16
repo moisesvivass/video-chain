@@ -13,8 +13,9 @@ def make_clip(path: Path, seconds: float = 8.0, audio: bool = True, size: str = 
     """ffmpeg's own moving test picture, with a tone."""
     with av.open(path, "w") as out:
         video = out.add_stream("libx264", rate=30)
-        video.width, video.height = map(int, size.split("x"))
-        video.pix_fmt = "yuv420p"
+        codec = video.codec_context
+        codec.width, codec.height = map(int, size.split("x"))
+        codec.pix_fmt = "yuv420p"
         sources = [(f"testsrc=size={size}:rate=30:d={seconds}", video)]
         if audio:
             sources.append((f"sine=frequency=440:duration={seconds}", out.add_stream("aac", rate=44100)))

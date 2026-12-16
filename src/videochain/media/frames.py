@@ -6,6 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import av
+from av.filter import Graph
 from av.video.frame import VideoFrame
 
 from .files import MediaError, opened
@@ -38,7 +39,7 @@ def _upright(frame: VideoFrame) -> VideoFrame:
     turn = _TURN.get(frame.rotation % 360)
     if turn is None:
         return frame
-    graph = av.filter.Graph()
+    graph = Graph()
     graph.link_nodes(
         graph.add_buffer(
             template=None, width=frame.width, height=frame.height, format=frame.format, time_base=frame.time_base
@@ -59,6 +60,7 @@ def _save(frame: VideoFrame, out: Path) -> None:
     picture.pts = None
     with av.open(out, "w", format="mjpeg") as image:
         stream = image.add_stream("mjpeg", rate=Fraction(1))
-        stream.width, stream.height, stream.pix_fmt = FRAME_WIDTH, height, "yuvj420p"
+        codec = stream.codec_context
+        codec.width, codec.height, codec.pix_fmt = FRAME_WIDTH, height, "yuvj420p"
         image.mux(stream.encode(picture))
         image.mux(stream.encode())
