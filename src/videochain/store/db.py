@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+
+BUSY_SECONDS = 5  # how long a connection waits for another one's write lock
 
 MIGRATIONS: tuple[str, ...] = (
     # 1: the first schema
@@ -129,10 +132,24 @@ class Database:
         self.conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self.conn.execute("PRAGMA busy_timeout = 5000")
+        self.conn.execute(f"PRAGMA busy_timeout = {BUSY_SECONDS * 1000:d}")
         if path != ":memory:":
-            self.conn.execute("PRAGMA journal_mode = WAL")
+            self._write_ahead()
         self._migrate()
+
+    def _write_ahead(self) -> None:
+        """Turn on WAL. Two connections opening a new file at once (the scheduled sender and the first tool
+        call) can find it locked: changing the journal mode does not always wait on the busy timeout, so it is
+        tried again for as long as that timeout."""
+        deadline = time.monotonic() + BUSY_SECONDS
+        while True:
+            try:
+                self.conn.execute("PRAGMA journal_mode = WAL")
+                return
+            except sqlite3.OperationalError as err:
+                if "locked" not in str(err) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
@@ -151,11 +168,16 @@ class Database:
         return int(row[0])
 
     def _migrate(self) -> None:
-        for number, script in enumerate(MIGRATIONS[self.version :], start=self.version + 1):
+        """One migration per transaction, the version read again under the write lock, so a second connection
+        that opened the file at the same time never applies a migration twice."""
+        while True:
             with self.tx() as conn:
-                for statement in _statements(script):
+                done = int(conn.execute("PRAGMA user_version").fetchone()[0])
+                if done >= len(MIGRATIONS):
+                    return
+                for statement in _statements(MIGRATIONS[done]):
                     conn.execute(statement)
-                conn.execute(f"PRAGMA user_version = {number:d}")
+                conn.execute(f"PRAGMA user_version = {done + 1:d}")
 
     def close(self) -> None:
         self.conn.close()

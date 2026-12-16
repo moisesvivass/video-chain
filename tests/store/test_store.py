@@ -211,3 +211,27 @@ def test_a_first_version_database_gains_phones_and_keeps_its_approvals(tmp_path:
     assert db.version == len(MIGRATIONS)
     assert [tuple(r) for r in db.conn.execute("SELECT digest, via FROM approvals")] == [("d", "")]
     assert db.conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
+
+
+def test_two_connections_opening_a_new_file_at_once_both_get_the_whole_schema(tmp_path: Path) -> None:
+    """The scheduled sender and the first tool call open a new chain.db together (seen on macOS CI): neither
+    finds it locked and no migration runs twice."""
+    import threading
+
+    path = tmp_path / "new.db"
+    start = threading.Barrier(4)
+    errors: list[BaseException] = []
+
+    def open_it() -> None:
+        try:
+            start.wait()
+            Database(path).close()
+        except BaseException as err:
+            errors.append(err)
+
+    threads = [threading.Thread(target=open_it) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors and Database(path).version == len(MIGRATIONS)
