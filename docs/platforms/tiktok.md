@@ -108,6 +108,16 @@ The response has `data.publish_id` (max 64 chars) and, for `FILE_UPLOAD` only, `
 
 **Upload to inbox (draft):** `POST /v2/post/publish/inbox/video/init/` (scope `video.upload`, 6 req/min). It takes only `source_info` (no `post_info`) and uses the same upload flow. The creator finishes the post in the app. Limit: at most 5 pending shares per 24 h, otherwise `spam_risk_too_many_pending_share`.
 
+## Commercial content and the consent line
+Sources: https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post (updated Aug 24 2026) , https://developers.tiktok.com/docs/en/content-sharing-guidelines (updated Aug 4 2026)
+
+- The direct post reference marks `brand_content_toggle` as **required**. A private sandbox post on Dec 9 2026 went out without it, so TikTok does not enforce it there (inferred from that run). The chain now sends both `brand_organic_toggle` and `brand_content_toggle` on every direct post, `false` unless the person turns one on.
+- `brand_organic_toggle`: the video promotes the creator's own business. TikTok labels it "Promotional content".
+- `brand_content_toggle`: a paid partnership with a third party. TikTok labels it "Paid partnership", also when both are on.
+- **Branded content can't be private** ("only me"). An app TikTok has not audited posts only `SELF_ONLY`, so a paid partnership from such an app goes as a draft, marked in the TikTok app. The chain refuses a private direct post with `brand_content_toggle` before approval.
+- **Consent line** before the button, in TikTok's words: "By posting, you agree to TikTok's Music Usage Confirmation" (https://www.tiktok.com/legal/page/global/music-usage-confirmation/en), or with branded content "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation" (https://www.tiktok.com/legal/page/global/bc-policy/en). The chain shows it on the approval page and in the approval card. A draft has none: the creator agrees in the app.
+- Still different from the guidelines, on purpose: privacy is not a dropdown with no default. The chain picks the most private level the app may use (`SELF_ONLY` until audited) unless the person chooses, and shows it on the approval page before consent. Comment, duet and stitch follow TikTok's defaults (on) unless the person turns them off; the guidelines want them off by default. Both would matter only for the audit, which TikTok does not grant to personal apps ([going-public.md](going-public.md)).
+
 ## Status
 Source: https://developers.tiktok.com/doc/content-posting-api-reference-get-video-status
 

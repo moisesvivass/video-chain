@@ -15,6 +15,7 @@ from videochain.domain.models import (
     Checkpoint,
     Draft,
     Found,
+    Label,
     NotFound,
     Processing,
     Published,
@@ -23,7 +24,7 @@ from videochain.domain.models import (
 )
 from videochain.domain.ports import Platform, SupportsCatalog, SupportsDownload
 from videochain.platforms import tiktok
-from videochain.platforms.tiktok import CHUNK, TikTokPlatform
+from videochain.platforms.tiktok import BRANDED_POLICY, CHUNK, MUSIC_USAGE, TikTokPlatform
 
 TOKEN = "SENTINEL-TOKEN"
 UPLOAD_URL = "https://open-upload.tiktokapis.com/video/?upload_id=1&upload_token=signed"
@@ -134,7 +135,13 @@ def test_happy_path_queries_creator_inits_uploads_and_polls(
         "chunk_size": 1000,
         "total_chunk_count": 1,
     }
-    assert init["post_info"] == {"privacy_level": "PUBLIC_TO_EVERYONE", "title": "A caption", "disable_comment": True}
+    assert init["post_info"] == {
+        "privacy_level": "PUBLIC_TO_EVERYONE",
+        "title": "A caption",
+        "disable_comment": True,
+        "brand_organic_toggle": False,
+        "brand_content_toggle": False,
+    }
     upload = fake.requests[2]
     assert str(upload.url) == UPLOAD_URL and upload.method == "PUT"
     assert upload.headers["Content-Range"] == "bytes 0-999/1000"
@@ -459,3 +466,64 @@ def test_a_refusal_carries_its_hint_whatever_its_kind(
 def test_a_public_post_names_the_draft_as_the_way_out(platform: TikTokPlatform, tmp_path: Path) -> None:
     (problem,) = platform.validate(tt_request(tmp_path, visibility=Visibility.PUBLIC))
     assert "inbox=true" in problem.message
+
+
+def test_the_commercial_disclosure_is_always_sent(platform: TikTokPlatform, fake: FakeTikTok, tmp_path: Path) -> None:
+    """The direct post reference marks brand_content_toggle as required: it goes out false unless the person
+    says the video is commercial."""
+    options = {"brand_organic_toggle": "true", "audited_app": "true"}
+    platform.publish(tt_request(tmp_path, visibility=Visibility.PUBLIC, options=options), None, lambda _: None)
+    info = body(fake.requests[1])["post_info"]
+    assert (info["brand_organic_toggle"], info["brand_content_toggle"]) == (True, False)
+
+
+def test_a_paid_partnership_cannot_be_private(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """TikTok's guidelines: branded content is never "only me". An app it has not audited posts only privately,
+    so the draft is the way out, marked in the app."""
+    branded = {"brand_content_toggle": "true"}
+    (problem,) = platform.validate(tt_request(tmp_path, visibility=Visibility.PRIVATE, options=branded))
+    assert problem.field == "visibility" and "inbox=true" in problem.message
+    public = {**branded, "audited_app": "true"}
+    assert platform.validate(tt_request(tmp_path, visibility=Visibility.PUBLIC, options=public)) == []
+    draft = {**branded, "inbox": "true"}
+    assert platform.validate(tt_request(tmp_path, visibility=Visibility.PRIVATE, options=draft)) == []
+    own = {"brand_organic_toggle": "true"}  # promoting your own business may stay private
+    assert platform.validate(tt_request(tmp_path, visibility=Visibility.PRIVATE, options=own)) == []
+    bad = tt_request(tmp_path, options={"brand_content_toggle": "y"})
+    assert [p.field for p in platform.validate(bad)] == ["brand_content_toggle"]
+
+
+@pytest.mark.parametrize(
+    ("options", "label", "policy"),
+    [
+        ({}, "No commercial content label", False),
+        ({"brand_organic_toggle": "true"}, "TikTok labels it 'Promotional content'", False),
+        ({"brand_content_toggle": "true"}, "TikTok labels it 'Paid partnership'", True),
+        ({"brand_organic_toggle": "true", "brand_content_toggle": "true"}, "'Paid partnership'", True),
+    ],
+)
+def test_the_review_shows_the_label_and_the_consent_line(
+    platform: TikTokPlatform, tmp_path: Path, options: dict[str, str], label: str, policy: bool
+) -> None:
+    """What TikTok's content sharing guidelines put before the button, in their words, with their links."""
+    said = platform.declares(tt_request(tmp_path, options=options))
+    assert label in said[-2]
+    assert said[-1].startswith("By posting, you agree to TikTok's") and MUSIC_USAGE in said[-1]
+    assert (BRANDED_POLICY in said[-1]) is policy
+
+
+def test_a_draft_names_the_commercial_labels_the_app_must_be_given(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """The inbox takes no settings, and the creator agrees to TikTok's terms in the app: no consent line here."""
+    options = {"inbox": "true", "brand_content_toggle": "true", "brand_organic_toggle": "false"}
+    said = platform.declares(tt_request(tmp_path, options=options))
+    assert said[-1] == "Set these in the TikTok app yourself: the paid partnership label"
+    assert not any("By posting" in line for line in said)
+
+
+def test_a_label_tiktok_prints_on_the_post_is_marked_as_one(platform: TikTokPlatform, tmp_path: Path) -> None:
+    """The review makes it stand out: everyone who sees the post sees it."""
+    said = platform.declares(tt_request(tmp_path, options={"brand_organic_toggle": "true", "is_aigc": "true"}))
+    labels = [line for line in said if isinstance(line, Label)]
+    assert labels == ["Has the AI-made label", "Promotes your own business: TikTok labels it 'Promotional content'"]
+    plain = platform.declares(tt_request(tmp_path))
+    assert not any(isinstance(line, Label) for line in plain)  # "No ... label" is no label

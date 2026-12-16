@@ -117,7 +117,9 @@ def test_the_button_wakes_up_only_after_the_page_was_in_sight(
         assert decided == [] and tab.get_by_role("button", name="Post now").is_visible()
         tab.wait_for_timeout(1200)
         tab.mouse.click(x, y)
-        tab.wait_for_function("document.querySelector('h1').innerText === 'All set'")
+        # A locator wait, not wait_for_function: a string predicate is eval'd in the page, which its
+        # Content-Security-Policy refuses (seen on CI, Dec 12 2026, macOS and Windows).
+        tab.get_by_role("heading", name="All set").wait_for()
         assert decided == [3]
     finally:
         pages.close()

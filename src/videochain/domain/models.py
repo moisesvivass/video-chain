@@ -104,6 +104,14 @@ class PublishRequest:
     options: Mapping[str, str] = field(default_factory=dict)
 
 
+class Label(str):
+    """A declaration the network prints on the post itself, for everyone who sees it ("Promotional content",
+    the AI-made label): the review makes it stand out, since it changes how the post looks. Still a plain string
+    everywhere else."""
+
+    __slots__ = ()
+
+
 @dataclass(frozen=True)
 class Problem:
     """Why a request cannot go out as it is."""

@@ -17,6 +17,10 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Added
 
+- **TikTok paid promotion.** Say a video promotes your own business (`brand_organic_toggle`) or is a paid
+  partnership (`brand_content_toggle`), and TikTok labels it. Every TikTok post now says which, and the approval
+  page shows TikTok's consent line, with its Music Usage Confirmation. A paid partnership cannot be private on
+  TikTok, so you are told before you approve.
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode

@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs
 
+from ..domain.models import Label
 from .page_look import document, icon, network_mark
 from .screen import Screen
 
@@ -509,6 +510,31 @@ def _e(value: object) -> str:
     return html.escape(str(value))
 
 
+_LINK = re.compile(r" \((https://[^\s()]+)\)")
+# Only the networks' own terms pages become links: a declaration can repeat an option an agent set (a board id,
+# say), and a link on this page must never lead anywhere an agent chose.
+TERMS_PAGES = ("https://www.tiktok.com/legal/",)
+
+
+def _linked(said: str) -> str:
+    """A declaration, escaped, with each of a network's terms pages it names in brackets made a link, so the person
+    can read what they agree to. Any other address stays text."""
+    out, at = [], 0
+    for found in _LINK.finditer(said):
+        if not found[1].startswith(TERMS_PAGES):
+            continue
+        out.append(_e(said[at : found.start()]))
+        out.append(f' (<a href="{_e(found[1])}" target="_blank" rel="noopener noreferrer">read it</a>)')
+        at = found.end()
+    return "".join(out) + _e(said[at:])
+
+
+def _declared(said: str) -> str:
+    """One declaration; a label the network prints on the post stands out, like a post everyone can see. One span
+    holds the line, so a list laid out in rows keeps its words and links together."""
+    return f"<li><span{' class=shown' if isinstance(said, Label) else ''}>{_linked(said)}</span></li>"
+
+
 def _sentence(err: Exception) -> str:
     """A refusal, written for the terminal in lower case with no full stop, as a sentence."""
     said = str(err).rstrip(".")
@@ -533,7 +559,7 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     title = f"<p class=title>{_e(screen.title)}</p>" if screen.title else ""
     text = f"<p class=text>{_e(screen.text)}</p>" if screen.text else "<p class=text>(no text)</p>"
     tags = f"<p class=small>Tags: {_e(', '.join(screen.tags))}</p>" if screen.tags else ""
-    also = "".join(f"<li>{_e(said)}</li>" for said in screen.declares) if approval else ""
+    also = "".join(_declared(said) for said in screen.declares) if approval else ""
     digest = f'name="digest" value="{_e(screen.digest)}"'
     name = f"{network_mark(screen.network)}<span class=name>"
     network = f"<strong class=network>{_e(screen.network)}</strong>"

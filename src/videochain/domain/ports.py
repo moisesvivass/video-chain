@@ -45,7 +45,8 @@ class Platform(Protocol):
 
     def declares(self, request: PublishRequest) -> tuple[str, ...]:
         """What the post states about itself besides its text, in plain words, defaults included: the person
-        answers for these declarations, so the review shows every one."""
+        answers for these declarations, so the review shows every one. A `Label` is one the network prints on the
+        post for everyone to see."""
         ...
 
     def publish(

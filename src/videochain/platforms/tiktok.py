@@ -23,6 +23,7 @@ from ..domain.models import (
     Capabilities,
     Checkpoint,
     Found,
+    Label,
     Limits,
     NotFound,
     Problem,
@@ -78,6 +79,11 @@ LIST_PAGE = 20
 PRIVACY = {Visibility.PUBLIC: "PUBLIC_TO_EVERYONE", Visibility.PRIVATE: "SELF_ONLY"}
 VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 BOOL_OPTIONS = ("disable_comment", "disable_duet", "disable_stitch", "is_aigc")
+OWN_BRAND = "brand_organic_toggle"  # promotes the creator's own business: labelled "Promotional content"
+BRANDED = "brand_content_toggle"  # a paid partnership with a third party: labelled "Paid partnership"
+COMMERCIAL = (OWN_BRAND, BRANDED)  # always sent, false unless the person says otherwise (the reference requires one)
+MUSIC_USAGE = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+BRANDED_POLICY = "https://www.tiktok.com/legal/page/global/bc-policy/en"
 COVER_OPTION = "video_cover_timestamp_ms"
 AUDITED_OPTION = "audited_app"  # read here only, never sent
 INBOX_OPTION = "inbox"  # read here only: send a draft to the TikTok app instead of posting
@@ -87,6 +93,8 @@ DRAFT_UNSENT = (  # settings the inbox takes none of, by what the person sets in
     ("disable_duet", "duets off"),
     ("disable_stitch", "stitches off"),
     (COVER_OPTION, "the cover frame"),
+    (OWN_BRAND, "the promotional content label"),
+    (BRANDED, "the paid partnership label"),
 )
 INTERACTIONS = (("comments", "disable_comment"), ("duets", "disable_duet"), ("stitches", "disable_stitch"))
 CREATOR_SETTINGS = (
@@ -196,6 +204,22 @@ class _Status:
         return cls(status, fail_reason, publish_id, False)
 
 
+def _commercial(options: Mapping[str, str]) -> tuple[str, str]:
+    """The commercial content disclosure and the consent line TikTok's content sharing guidelines put before the
+    button, in their words: approving the post is posting it."""
+    branded, own = options.get(BRANDED) == "true", options.get(OWN_BRAND) == "true"
+    music = f"Music Usage Confirmation ({MUSIC_USAGE})"
+    if branded:  # with both on, TikTok shows the paid partnership label alone
+        return (
+            Label("A paid partnership: TikTok labels it 'Paid partnership'"),
+            f"By posting, you agree to TikTok's Branded Content Policy ({BRANDED_POLICY}) and {music}",
+        )
+    agree = f"By posting, you agree to TikTok's {music}"
+    if own:
+        return Label("Promotes your own business: TikTok labels it 'Promotional content'"), agree
+    return "No commercial content label ('Promotional content' or 'Paid partnership')", agree
+
+
 def inbox(request: PublishRequest) -> bool:
     """Whether this post goes to the creator's TikTok inbox as a draft instead of out."""
     return request.options.get(INBOX_OPTION) == "true"
@@ -205,17 +229,18 @@ class TikTokPlatform:
     """Direct Post to TikTok, or a draft in the creator's TikTok inbox.
 
     Option keys read from `request.options`: `disable_comment`, `disable_duet`, `disable_stitch`, `is_aigc`,
-    `audited_app` and `inbox` ("true" or "false"), and `video_cover_timestamp_ms` (an integer). The caption is the
-    draft text; TikTok has no separate title. A draft carries the video only: TikTok's inbox takes no caption and
-    no settings, so the creator adds them in the app. Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`,
-    `username`; the chunks are recomputed from the file's size."""
+    `brand_organic_toggle`, `brand_content_toggle`, `audited_app` and `inbox` ("true" or "false"), and
+    `video_cover_timestamp_ms` (an integer). The caption is the draft text; TikTok has no separate title. A draft
+    carries the video only: TikTok's inbox takes no caption and no settings, so the creator adds them in the app.
+    Checkpoint keys: `publish_id`, `upload_url`, `next_chunk`, `username`; the chunks are recomputed from the
+    file's size."""
 
     name = "tiktok"
     capabilities = Capabilities(
         visibilities=frozenset(PRIVACY),
         native_schedule=None,
         readback_fields=frozenset({"text", "duration_s"}),
-        options=frozenset({*BOOL_OPTIONS, COVER_OPTION, AUDITED_OPTION, INBOX_OPTION}),
+        options=frozenset({*BOOL_OPTIONS, *COMMERCIAL, COVER_OPTION, AUDITED_OPTION, INBOX_OPTION}),
         limits=Limits(max_duration_s=600, max_bytes=4 * 1024 * MIB, text_max=CAPTION_MAX),
         notes=(
             "Until TikTok audits your app, every post is private (SELF_ONLY) and the account must be set to "
@@ -270,7 +295,16 @@ class TikTokPlatform:
                     f"choose private, or send it as a draft you post from the TikTok app ({INBOX_OPTION}=true)",
                 )
             )
-        out.extend(not_yes_no(options, (*BOOL_OPTIONS, AUDITED_OPTION, INBOX_OPTION)))
+        if options.get(BRANDED) == "true" and request.visibility is Visibility.PRIVATE and not inbox(request):
+            out.append(
+                Problem(
+                    "visibility",
+                    "TikTok does not let a paid partnership (brand_content_toggle) be private: make it public if "
+                    f"TikTok audited your app, or send it as a draft ({INBOX_OPTION}=true) and mark the paid "
+                    "partnership in the TikTok app",
+                )
+            )
+        out.extend(not_yes_no(options, (*BOOL_OPTIONS, *COMMERCIAL, AUDITED_OPTION, INBOX_OPTION)))
         if COVER_OPTION in options and not options[COVER_OPTION].isdigit():
             out.append(Problem("options", f"{COVER_OPTION} must be a whole number of milliseconds"))
         return out
@@ -295,6 +329,7 @@ class TikTokPlatform:
             *([f"{_and(off).capitalize()} are off"] if off else []),
             ai_label(options, "is_aigc"),
             *cover(options, COVER_OPTION),
+            *_commercial(options),
         )
 
     def publish(
@@ -359,6 +394,8 @@ class TikTokPlatform:
     def _post_info(request: PublishRequest, privacy: str, creator: Mapping[str, Any]) -> dict[str, str | int | bool]:
         options = request.options
         info: dict[str, str | int | bool] = {"privacy_level": privacy, "title": request.draft.text}
+        for key in COMMERCIAL:
+            info[key] = options.get(key) == "true"
         for key in BOOL_OPTIONS:
             if key in options:
                 info[key] = options[key] == "true"
