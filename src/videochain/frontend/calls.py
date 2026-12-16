@@ -342,7 +342,7 @@ def state_label(ctx: Context, target: TargetRecord) -> str:
 
 
 def _approve_again(after: TargetRecord) -> str:
-    return f"Target {after.id} is {after.state.value}. Approve it again before publishing."
+    return f"Target {after.id} is {after.state.value}. It needs the person's approval before it is published."
 
 
 def _text(*lines: str) -> str:

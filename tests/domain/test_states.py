@@ -60,3 +60,8 @@ def test_no_event_sequence_starts_a_second_upload(events: list[Event]) -> None:
         ever_published = ever_published or state is State.PUBLISHED
         if state in HOLDS_INTENT:
             assert intent_open, f"{state} without an open intent"
+
+
+def test_approving_a_post_with_no_text_says_what_to_do() -> None:
+    with pytest.raises(IllegalTransition, match=r"^this post has no text yet.*write its text first$"):
+        transition(State.NEW, Event.APPROVE)
