@@ -74,7 +74,10 @@ class Person:
     async def code(self) -> AuthorizationCodeResult:
         if "code" not in self.back:
             raise RuntimeError(f"no code: {self.back}")
-        return AuthorizationCodeResult(code=self.back["code"][0], state=self.back.get("state", [None])[0])
+        # with the issuer it named: the client checks it against the metadata before it uses the code
+        return AuthorizationCodeResult(
+            code=self.back["code"][0], state=self.back.get("state", [None])[0], iss=self.back.get("iss", [None])[0]
+        )
 
 
 def signed_in(
@@ -192,3 +195,34 @@ def test_a_refresh_token_used_twice_ends_the_whole_sign_in(home: Path) -> None:
         copy = refresh(storage.tokens.refresh_token)  # a second holder of the same token
         after = refresh(first.json()["refresh_token"])
     assert first.status_code == 200 and copy.status_code == 400 and after.status_code == 400
+
+
+def test_every_answer_to_a_sign_in_names_its_issuer(home: Path) -> None:
+    """RFC 9207, which MCP asks for since 2026-07-28: the code, a refusal and the library's own errors all say
+    who sent them, written exactly as the metadata writes the issuer, and the metadata says they do."""
+    with serving(home) as (url, key):
+        base = url.removesuffix("/mcp")
+        metadata = httpx.get(f"{base}/.well-known/oauth-authorization-server").json()
+        allowed, refused = Person([key]), Person(["whatever"], decision="cancel")
+        signed_in(url, allowed, Memory(), ("setup", {}))
+        with pytest.raises(Exception):  # noqa: B017 - no code came back
+            signed_in(url, refused, Memory(), ("setup", {}))
+        client = httpx.post(f"{base}/register", json={"redirect_uris": [REDIRECT], "client_name": "Duet"}).json()
+        wrong = httpx.get(
+            f"{base}/authorize",
+            params={
+                "client_id": client["client_id"],
+                "redirect_uri": REDIRECT,
+                "response_type": "token",  # not offered: the library answers with an error, sent back to the agent
+                "code_challenge": "x" * 43,
+                "code_challenge_method": "S256",
+                "state": "s",
+            },
+        )
+    assert metadata["authorization_response_iss_parameter_supported"] is True
+    issuer = metadata["issuer"]
+    assert allowed.back["iss"] == [issuer] and "code" in allowed.back
+    assert refused.back["iss"] == [issuer] and refused.back["error"] == ["access_denied"]
+    assert wrong.status_code in (302, 303)
+    sent_back = parse_qs(urlparse(wrong.headers["location"]).query)
+    assert sent_back["iss"] == [issuer] and "error" in sent_back

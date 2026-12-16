@@ -38,6 +38,11 @@ What changed in each version, for the people who use video-chain. The format fol
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode
   with OAuth. A video-chain page opens, you type the key you made for that agent, and you press Allow. The key is
   tied to the agent's site. Revoking it ends the sign-in at once.
+- **Keys that only look.** `videochain agents add NAME --read-only` makes a key for an agent that only answers
+  questions: it sees what is planned and how each post ended, and cannot add, change, approve or send anything.
+  It is the key for an agent that reads comments or emails from strangers.
+- **Running with nobody watching.** The Claude Code guide lists the tools to allow for an unattended
+  `claude -p` run, job by job.
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
 - **Instagram paid partnership.** Set `is_paid_partnership` and Instagram shows "Paid partnership" on the Reel.
@@ -52,6 +57,15 @@ What changed in each version, for the people who use video-chain. The format fol
   desktop app, ChatGPT, VS Code, Goose), `show` draws a card with the video's post on each network, and `status`
   draws a dashboard of every post. Other apps get the same text as before. The card does not approve: its button
   only tells the agent you are ready, and you still approve on the approval page or card.
+
+### Security
+
+- **Agents can sign in by their own address** (Client ID Metadata Documents, the way MCP asks agents to register
+  since 2026-07-28; open registration stays for older agents). video-chain fetches the agent's document only
+  from a public https site, at the address it checked, with no redirects and a 5 KB cap.
+- Every answer to an agent's sign-in now names video-chain as its issuer (RFC 9207, asked for by MCP since
+  2026-07-28), and the sign-in metadata says so. Agents that check it can no longer be handed a code from
+  another server.
 
 ## [0.3.0] - 2026-12-11
 

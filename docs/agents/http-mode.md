@@ -30,6 +30,19 @@ videochain agents list            # who has a key
 videochain agents revoke Duet     # that key stops working at once
 ```
 
+An agent that only needs to look, such as an assistant that answers "what is going out this week?", gets a
+key that can only look:
+
+```
+videochain agents add Muse --read-only
+```
+
+With it, the agent sees what is planned and how each post ended (`status`, `show`, `videos`). Every tool that
+adds, changes, approves or sends refuses, and says so in plain words. Give this kind of key to any agent that
+reads text written by strangers, like comments or emails: such text can try to give the agent orders, and with
+this key there is nothing it can make the agent do here. To let the agent do more later, revoke the key and
+make a new one without `--read-only`.
+
 ## 2. Start video-chain in HTTP mode
 
 ```
@@ -137,6 +150,17 @@ out. The agent then gives you the link.
   else.
 - A sign-in needs the agent's key, typed on video-chain's own page. That page runs no script and cannot be
   shown inside another site. It takes no answer sent from another site and ends after five wrong keys.
+- A key made with `--read-only` can only look. The check runs on video-chain, on every call, whatever the
+  agent's app says about itself.
+- An agent may name itself by the address of a document on its own site, as MCP now asks, instead of
+  registering. video-chain fetches that document only from a public https site: never from this computer,
+  your home network or a cloud's internal addresses. It follows no redirects, reads at most 5 KB, and accepts
+  the document only if it names that exact address and returns only to https sites. The fetch goes out from
+  your computer, so that site sees your internet address, as any site you visit does. Anyone who knows your
+  tunnel's address can start one, which is why at most 20 new documents are fetched a minute and a failed
+  address waits a minute. Keep the tunnel's address to yourself and your agents.
+- Every answer to a sign-in names video-chain as its sender (`iss`, RFC 9207), so an agent signed in to
+  several places is never handed a code from the wrong one.
 - A key is tied to the site its agent first signed in from. If a page made by someone else would send it
   anywhere else, the sign-in is refused. To move an agent, revoke its key and make a new one.
 - Revoking a key, or making a new one, ends every sign-in made with it at once. Sign-ins last an hour and
