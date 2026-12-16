@@ -24,6 +24,8 @@ What changed in each version, for the people who use video-chain. The format fol
   tied to the agent's site. Revoking it ends the sign-in at once.
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
+- **Instagram paid partnership.** Set `is_paid_partnership` and Instagram shows "Paid partnership" on the Reel.
+  Every Instagram post now says on the approval page whether it is a paid promotion.
 
 ### Fixed
 

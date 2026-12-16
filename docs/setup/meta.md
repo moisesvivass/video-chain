@@ -142,6 +142,7 @@ earlier try is answered "This answer belongs to an earlier attempt", and the ter
 Set them in your settings file under `[platforms.instagram.options]` or `[platforms.facebook.options]`, or
 for one video with `--option instagram.NAME=VALUE` on `add`. In the chat, tell the agent.
 
-- Instagram: `share_to_feed` (true or false), `is_ai_generated` (true when the video is made with AI) and
-  `thumb_offset` (which millisecond of the video is the cover).
-- Facebook: `is_ai_generated`.
+- Instagram: `share_to_feed` (true or false), `is_ai_generated` (true when the video is made with AI),
+  `is_paid_partnership` (true when a brand pays for it: Instagram shows "Paid partnership") and `thumb_offset`
+  (which millisecond of the video is the cover).
+- Facebook: `is_ai_generated`. Facebook's Reels API has no paid partnership label: mark it in the Facebook app.

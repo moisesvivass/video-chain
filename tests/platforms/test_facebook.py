@@ -286,3 +286,10 @@ def test_the_token_goes_only_in_headers_and_never_in_a_reason(tmp_path: Path, re
             result = facebook.reconcile(req, {"video_id": VIDEO, "phase": "finished"})
             reasons.append(getattr(result, "reason", ""))
     assert reasons and all("SENTINEL" not in r for r in reasons)
+
+
+def test_the_review_says_facebook_cannot_add_a_paid_partnership_label(
+    facebook: FacebookPlatform, req: PublishRequest
+) -> None:
+    """A video sent to Instagram with the label and to Facebook too: the Facebook review must not stay silent."""
+    assert any("Facebook's API cannot add one" in said for said in facebook.declares(req))

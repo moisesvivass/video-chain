@@ -399,3 +399,25 @@ def test_a_whole_reel_drops_nothing(instagram: InstagramPlatform, req: PublishRe
     saved: list[Checkpoint] = []
     assert instagram.publish(req, None, saved.append).dropped == ""
     assert "config_issue" not in saved[-1]
+
+
+def test_a_paid_partnership_is_labelled_and_said_on_the_review(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest
+) -> None:
+    """Instagram's "Paid partnership" label (Apr 22 2026, Facebook Login only): sent when the person says so,
+    named on the review either way."""
+    assert "No 'Paid partnership' label" in instagram.declares(req)
+    paid = replace(req, options={"is_paid_partnership": "true"})
+    assert "Asks Instagram for its 'Paid partnership' label" in instagram.declares(paid)
+    instagram.publish(paid, None, lambda _: None)
+    assert form(graph.sent("create"))["is_paid_partnership"] == "true"
+    assert [p.field for p in instagram.validate(replace(req, options={"is_paid_partnership": "yes"}))] == [
+        "is_paid_partnership"
+    ]
+
+
+def test_no_paid_partnership_field_goes_out_unless_asked(
+    instagram: InstagramPlatform, graph: Graph, req: PublishRequest
+) -> None:
+    instagram.publish(req, None, lambda _: None)
+    assert "is_paid_partnership" not in form(graph.sent("create"))
