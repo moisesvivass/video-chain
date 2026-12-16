@@ -175,8 +175,9 @@ def classify(response: httpx.Response, now: datetime) -> PlatformError | None:
 
 
 def _chunks(size: int) -> tuple[int, int]:
-    """(chunk_size, chunk_count): one chunk up to CHUNK, otherwise CHUNK-sized chunks with a larger last one."""
-    if size <= CHUNK:
+    """(chunk_size, chunk_count): CHUNK-sized chunks with a larger last one. Under two of them the file goes whole:
+    TikTok refuses a single chunk whose size is not the file's (seen live on Dec 16 2026 with 14 MB)."""
+    if size < 2 * CHUNK:
         return size, 1
     return CHUNK, size // CHUNK
 

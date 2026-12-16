@@ -24,7 +24,7 @@ from videochain.domain.models import (
 )
 from videochain.domain.ports import Platform, SupportsCatalog, SupportsDownload
 from videochain.platforms import tiktok
-from videochain.platforms.tiktok import BRANDED_POLICY, CHUNK, MUSIC_USAGE, TikTokPlatform
+from videochain.platforms.tiktok import BRANDED_POLICY, CHUNK, MUSIC_USAGE, TikTokPlatform, _chunks
 
 TOKEN = "SENTINEL-TOKEN"
 UPLOAD_URL = "https://open-upload.tiktokapis.com/video/?upload_id=1&upload_token=signed"
@@ -157,6 +157,13 @@ def test_options_reach_post_info(platform: TikTokPlatform, fake: FakeTikTok, tmp
     info = body(fake.requests[1])["post_info"]
     assert info["privacy_level"] == "SELF_ONLY"
     assert (info["is_aigc"], info["disable_duet"], info["video_cover_timestamp_ms"]) == (True, False, 1500)
+
+
+def test_a_file_under_two_chunks_goes_whole() -> None:
+    """TikTok refuses one chunk whose size is not the file's."""
+    for size in (1, CHUNK, CHUNK + 1, 2 * CHUNK - 1):
+        assert _chunks(size) == (size, 1)
+    assert _chunks(2 * CHUNK) == (CHUNK, 2)
 
 
 def test_large_file_goes_in_chunks_with_a_larger_last_one(
