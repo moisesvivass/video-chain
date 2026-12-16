@@ -141,7 +141,7 @@ class ApprovalPages:
         later = [post.screen.scheduled for post in posts]
         button = "Schedule" if all(later) else "Post and schedule" if any(later) else "Post now"
         question = Question(
-            title=f"Ready to post on {_names([post.screen.network for post in posts])}?",
+            title=f"Ready to post on {names([post.screen.network for post in posts])}?",
             lead="This is how your post will look. Nothing goes out until you press the button."
             + (" Switch off any place you want to skip." if len(posts) > 1 else ""),
             choices=(("approve", button), (DECLINE, "Not now")),
@@ -276,10 +276,10 @@ class ApprovalPages:
             if pending.question.field:  # a link typed wrong: the same page takes another one
                 with self._lock:
                     self._pending[code] = pending
-                return no, [f"{_sentence(err)} Go back to try again."]
+                return no, [f"{sentence(err)} Go back to try again."]
             pending.outcome = f"refused: {err}"
             pending.done.set()
-            return no, [_sentence(err)]
+            return no, [sentence(err)]
         pending.outcome = choice
         pending.done.set()
         return pending.question.done_title, [said]
@@ -297,9 +297,9 @@ class ApprovalPages:
                 approved += 1
             except HasProblems as err:  # it broke a rule since the page opened (its time passed, say): the rule's
                 # own words are for the chat
-                ended[post.target] = Progress("trouble", f"Not posted. {CHANGED}", details=_sentence(err))
+                ended[post.target] = Progress("trouble", f"Not posted. {CHANGED}", details=sentence(err))
             except Exception as err:  # a refusal from the chain, shown to the person in plain words
-                ended[post.target] = Progress("trouble", f"Not posted. {_sentence(err)}")
+                ended[post.target] = Progress("trouble", f"Not posted. {sentence(err)}")
         refused = "; ".join(f"{p.screen.network}: {_told(ended[p.target])}" for p in pending.posts)
         pending.ended = ended
         pending.outcome = "approve" if approved else f"refused: {refused}"
@@ -350,7 +350,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._review(parts[1], pending)
                 return
             if len(parts) == 3 and parts[2] == "video":
-                self._video(pending.video)
+                send_video(self, pending.video, self._gone)
                 return
         self._page(HTTPStatus.NOT_FOUND, "Nothing here.", [])
 
@@ -434,6 +434,9 @@ class _Handler(BaseHTTPRequestHandler):
         body = f"<main><h1>{_e(title)}</h1><p class=lead>{_e(lead)}</p><ul class=ends>{rows}</ul></main>"
         self._html(HTTPStatus.OK, title, body, refresh=f"/approve/{code}" if working else "")
 
+    def _gone(self) -> None:
+        self._page(HTTPStatus.NOT_FOUND, "The video file is not there any more.", [])
+
     def _review(self, code: str, pending: Pending) -> None:
         question, posts = pending.question, pending.posts
         if pending.shown_at is None:
@@ -462,11 +465,11 @@ class _Handler(BaseHTTPRequestHandler):
         # Enter on a switch presses the form's first button. This one closes a dialog, and there is none, so
         # Enter does nothing (a disabled button is skipped, and the next one approves).
         places = '<button formmethod="dialog" hidden></button>' if len(posts) > 1 else ""
-        places += "".join(_place(post.screen, question.approval, choose=len(posts) > 1) for post in posts)
+        places += "".join(place(post.screen, question.approval, choose=len(posts) > 1) for post in posts)
         public = [post.screen.network for post in posts if post.screen.public] if question.approval else []
         seen = ""  # next to the button, so nobody presses it without having read this
         if public:
-            seen = f"<p class=seen>{icon('everyone')}Everyone will be able to see it on {_e(_names(public))}</p>"
+            seen = f"<p class=seen>{icon('everyone')}Everyone will be able to see it on {_e(names(public))}</p>"
         body = (
             f"<main{' class=review' if stage else ''}>{stage}<div class=side>"
             f'<form method="post" action="/approve/{_e(code)}">'
@@ -475,44 +478,46 @@ class _Handler(BaseHTTPRequestHandler):
         )
         self._html(HTTPStatus.OK, question.title, body)
 
-    def _video(self, path: Path) -> None:
-        nonce = secrets.token_urlsafe(16)
-        if not path.is_file():
-            self._page(HTTPStatus.NOT_FOUND, "The video file is not there any more.", [])
+
+def send_video(handler: BaseHTTPRequestHandler, path: Path, not_there: Callable[[], None]) -> None:
+    """Stream a video file, with byte ranges, so a browser can seek. `not_there` answers when it is gone."""
+    nonce = secrets.token_urlsafe(16)
+    if not path.is_file():
+        not_there()
+        return
+    size = path.stat().st_size
+    start, end = 0, size - 1
+    status = HTTPStatus.OK
+    extra = {"Accept-Ranges": "bytes"}
+    if match := _RANGE.match(handler.headers.get("Range", "")):
+        first, last = match.groups()
+        if first:
+            start, end = int(first), min(int(last), size - 1) if last else size - 1
+        elif last:
+            start = max(size - int(last), 0)
+        if start > end or start >= size:
+            handler.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+            handler.send_header("Content-Range", f"bytes */{size}")
+            handler.end_headers()
             return
-        size = path.stat().st_size
-        start, end = 0, size - 1
-        status = HTTPStatus.OK
-        extra = {"Accept-Ranges": "bytes"}
-        if match := _RANGE.match(self.headers.get("Range", "")):
-            first, last = match.groups()
-            if first:
-                start, end = int(first), min(int(last), size - 1) if last else size - 1
-            elif last:
-                start = max(size - int(last), 0)
-            if start > end or start >= size:
-                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.end_headers()
-                return
-            status = HTTPStatus.PARTIAL_CONTENT
-            extra["Content-Range"] = f"bytes {start}-{end}/{size}"
-        length = end - start + 1
-        self.send_response(status)
-        for name, value in {**security_headers(nonce), **extra}.items():
-            self.send_header(name, value)
-        self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
-        self.send_header("Content-Length", str(length))
-        self.end_headers()
-        with path.open("rb") as file:
-            file.seek(start)
-            left = length
-            try:
-                while left > 0 and (chunk := file.read(min(_CHUNK, left))):
-                    self.wfile.write(chunk)
-                    left -= len(chunk)
-            except ConnectionError:
-                return  # the browser stopped reading, as it does when seeking
+        status = HTTPStatus.PARTIAL_CONTENT
+        extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+    length = end - start + 1
+    handler.send_response(status)
+    for name, value in {**security_headers(nonce), **extra}.items():
+        handler.send_header(name, value)
+    handler.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+    handler.send_header("Content-Length", str(length))
+    handler.end_headers()
+    with path.open("rb") as file:
+        file.seek(start)
+        left = length
+        try:
+            while left > 0 and (chunk := file.read(min(_CHUNK, left))):
+                handler.wfile.write(chunk)
+                left -= len(chunk)
+        except ConnectionError:
+            return  # the browser stopped reading, as it does when seeking
 
 
 _LINK = re.compile(r" \((https://[^\s()]+)\)")
@@ -545,17 +550,17 @@ def _told(end: Progress) -> str:
     return f"{end.said} ({end.details})" if end.details else end.said
 
 
-def _sentence(err: Exception) -> str:
+def sentence(err: Exception) -> str:
     """A refusal, written for the terminal in lower case with no full stop, as a sentence."""
     said = str(err).rstrip(".")
     return f"{said[:1].upper()}{said[1:]}."
 
 
-def _names(networks: list[str]) -> str:
+def names(networks: list[str]) -> str:
     return " and ".join(filter(None, [", ".join(networks[:-1]), networks[-1]]))
 
 
-def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
+def place(screen: Screen, approval: bool, *, choose: bool) -> str:
     """One network: where the post goes and who sees it, then the post as it will read, then its other settings.
     Only what differs from a plain post is named. A question about a post already approved needs only enough to
     recognise it. `choose` gives it a switch, to leave it out."""

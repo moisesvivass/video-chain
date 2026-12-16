@@ -56,6 +56,7 @@ from ..frontend.in_chat import dashboard, post_card, still
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
+from ..frontend.phone_approval import PhonePages, phone_host
 from ..frontend.screen import NETWORKS, Screen, is_draft, review_screen, spoken_time
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
@@ -138,6 +139,7 @@ JOBS = Jobs(lambda: JOB_WAIT)  # one per process: a second server for the same h
 DUE_EVERY = 60.0  # seconds between looks for a scheduled post whose time came
 SENDING = Lock()  # posts approved one after another wait their turn, instead of finding the run lock taken
 FIX_FIRST = "Fix that first: `edit` changes the post, and `connect` signs the person in."
+PHONE_PORT = 8791  # the phone page's own port, apart from the agents' (decision 0007)
 CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
 
 
@@ -449,7 +451,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         """The page's Approve button: approve exactly the digest the page showed, from the page's own thread.
         That yes is the only one, so the post starts on its way here, with nobody having to go back and ask."""
         with opened(home) as (_, ctx):
-            approve_service(ctx, target, shown_digest=digest)
+            approve_service(ctx, target, shown_digest=digest, via="page")
         start_sending(home, target)
         return "Uploading"  # until `progress` knows better
 
@@ -534,7 +536,9 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
                 f"approval card, {as_tool('approve', str(target))} with in_browser=true opens the page instead."
             )
         with opened(home) as (_, ctx):
-            approve_service(ctx, target, shown_digest=post.screen.digest)  # refusals become ToolErrors in `opened`
+            approve_service(
+                ctx, target, shown_digest=post.screen.digest, via="card"
+            )  # refusals become ToolErrors in `opened`
         return f"Approved. Publish it with {as_tool('publish', str(target))}."
 
     def open_question(target: int, question: Question, needs: State) -> str:
@@ -804,12 +808,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="ngrok only: your fixed domain, like your-name.ngrok-free.app (default: $VIDEOCHAIN_TUNNEL_NAME, "
         "or the account's own)",
     )
+    parser.add_argument(
+        "--phone-host",
+        help="approve from your phone: this computer's name in your Tailscale network, like my-pc.tail1234.ts.net "
+        "(served with `tailscale serve`; `localhost` tries it on this computer only)",
+    )
+    parser.add_argument(
+        "--phone-port", type=int, default=PHONE_PORT, help=f"the phone page's port (default {PHONE_PORT})"
+    )
     args = parser.parse_args(argv)
     if args.tunnel is not None and args.public_host:
         parser.error("--tunnel sets the public name by itself; leave out --public-host")
     safe_output()
     home = form_home(args.home) if args.home is not None else default_home()
     Thread(target=keep_sending, args=(home, Event()), name="scheduled-posts", daemon=True).start()
+    if args.phone_host:
+        try:
+            phone = PhonePages(home, phone_host(args.phone_host), args.phone_port, partial(start_sending, home))
+            phone.start()
+            print(
+                f"Phone approvals: pair a phone at {phone.local_origin}; it approves at {phone.phone_origin}",
+                file=sys.stderr,
+            )
+        except ValueError as err:
+            parser.error(str(err))
+        except OSError as err:  # another video-chain already serves it: the agent's tools still work here
+            print(f"The phone page did not start on port {args.phone_port} ({err.strerror}).", file=sys.stderr)
     if not args.http and args.tunnel is None:
         build(home, cards=args.approval_cards).run("stdio")
         return 0

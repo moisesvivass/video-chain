@@ -15,6 +15,7 @@ dependencies = [
     "mcp>=2.3.0",
     "platformdirs>=4.14.9",
     "pydantic>=2.14.4",
+    "segno>=1.6",
     "tzdata>=2026.6",
     "tzlocal>=5.4.5",
 ]

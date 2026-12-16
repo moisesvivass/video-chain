@@ -191,6 +191,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
   background: var(--open); color: var(--open-ink); font-size: 15px; font-weight: 600; line-height: 1.35; }
 .side > .small { padding: 4px 0 40px; }
 label.field { display: flex; flex-direction: column; gap: 8px; width: 100%; font-weight: 650; }
+form.video { margin: 28px 0 40px; max-width: 580px; }
+form.video .film { display: block; width: 100%; max-height: 62vh; border-radius: 14px; background: #000; }
+.qr svg { display: block; width: 100%; max-width: 280px; height: auto; border-radius: 12px; }
 input[type=text], input[type=password] { font: inherit; min-height: 52px; padding: 10px 14px; border-radius: 12px;
   border: 1.5px solid var(--muted); background: transparent; color: var(--ink); }
 

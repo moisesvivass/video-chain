@@ -231,13 +231,15 @@ class TargetRepo:
             else:
                 append(conn, target_id, now, "prepared", {"sha256": sha256})
 
-    def approve(self, target_id: int, digest: str, now: datetime) -> None:
+    def approve(self, target_id: int, digest: str, now: datetime, via: str = "") -> None:
+        """`via` says where the person gave their yes (the page, a card, the terminal, a paired phone)."""
         with self.db.tx() as conn:
             target = self._row(conn, target_id)
             conn.execute(
-                "INSERT INTO approvals (target_id, digest, approved_at) VALUES (?, ?, ?)", (target_id, digest, iso(now))
+                "INSERT INTO approvals (target_id, digest, approved_at, via) VALUES (?, ?, ?, ?)",
+                (target_id, digest, iso(now), via),
             )
-            self._apply(conn, target, Event.APPROVE, now, {"digest": digest})
+            self._apply(conn, target, Event.APPROVE, now, {"digest": digest, **({"via": via} if via else {})})
 
     def save_checkpoint(self, target_id: int, checkpoint: Checkpoint, now: datetime) -> None:
         """Store an adapter's progress on the open intent, at once."""

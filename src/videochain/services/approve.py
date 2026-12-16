@@ -17,9 +17,10 @@ def already_approved(target: TargetRecord) -> bool:
     return False
 
 
-def approve(ctx: Context, target_id: int, shown_digest: str | None = None) -> str:
+def approve(ctx: Context, target_id: int, shown_digest: str | None = None, via: str = "") -> str:
     """Record the approval and return its digest. The CLI shows the request, asks for the typed code, and
-    passes the digest of what it showed: if the target changed meanwhile, nothing is approved."""
+    passes the digest of what it showed: if the target changed meanwhile, nothing is approved. `via` records
+    where the yes was given."""
     target = ctx.targets.get(target_id)
     if already_approved(target):
         raise Refused(f"target {target_id} is already approved")
@@ -29,5 +30,5 @@ def approve(ctx: Context, target_id: int, shown_digest: str | None = None) -> st
     digest = approval_digest(request)
     if shown_digest is not None and shown_digest != digest:
         raise Refused("the post changed while you were looking at it: ask to see it again")
-    ctx.targets.approve(target_id, digest, ctx.clock.now())
+    ctx.targets.approve(target_id, digest, ctx.clock.now(), via)
     return digest
