@@ -42,6 +42,12 @@ What changed in each version, for the people who use video-chain. The format fol
   told never to open an approval page when nobody is there to answer it.
 - **Output read by another program is UTF-8.** On Windows, an agent running a `videochain` command used to get
   accents and emoji in the local code page ("subi? Claude ??"); it now gets them whole. A console is unchanged.
+- **A setup page.** Ask "Set up video-chain" and a page opens in your browser. For each network it shows where you
+  stand, walks you through getting its two keys, and connects it when you paste them and press Connect. The keys go
+  straight to your computer's password store, never into the chat, and you no longer quit and reopen Claude or
+  clear the secret by hand. YouTube now uses Google's Personal mode: no consent screen to fill in, no "unverified
+  app" warning, and no sign-in that runs out after 7 days.
+
 - **TikTok drafts.** With `inbox` set, the video goes to your TikTok app as a draft and you post it there, public if
   you like, without setting your account to private. Connecting TikTok now also asks for the `video.upload` scope.
 - **Agents that ask only for an address can sign in.** Claude, Claude Duet and Meta Muse connect to HTTP mode

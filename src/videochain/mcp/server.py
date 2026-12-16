@@ -55,9 +55,10 @@ from ..frontend.found import find_post
 from ..frontend.in_chat import dashboard, post_card, still
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
-from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
+from ..frontend.onboard import Network, connect_network, ensure_settings, network_setup, setup_text
 from ..frontend.phone_approval import PhonePages, phone_host
 from ..frontend.screen import NETWORKS, Screen, is_draft, review_screen, spoken_time
+from ..frontend.setup_page import SetupPages, Signing
 from ..frontend.wiring import chain_for
 from ..services.approve import already_approved
 from ..services.approve import approve as approve_service
@@ -387,6 +388,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     agents trust NAME`), it can only add videos from the videos folder, and signing in to a network stays with
     the person."""
     trusted = AgentKeys(home)
+    jobs = JOBS
 
     def cards_on() -> bool:
         if not remote:
@@ -413,21 +415,59 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
     server.middleware.append(only_looking)
 
     @server.tool(annotations=LOCAL)
-    def setup() -> str:
+    def setup(
+        open_page: Annotated[
+            bool | None,
+            Field(
+                description="Open the setup page in the person's browser. By default only while nothing is connected"
+            ),
+        ] = None,
+    ) -> str:
         """What is set up and what is missing, with the next step for each network. Starts the settings folder
-        the first time. Safe to call any time."""
+        the first time. Safe to call any time. On this computer it also opens the setup page in the person's
+        browser, where they connect each network themselves, keys included."""
         try:
-            return setup_text(home)
+            fresh = not (home / CONFIG_NAME).exists()  # `setup_text` says so: it starts the folder itself
+            nothing_yet = fresh or all(n.state != "connected" for n in network_setup(home))
+            shown = False
+            if not remote and (nothing_yet if open_page is None else open_page):
+                shown = bool(webbrowser.open(setup_pages.open()))
+            said = setup_text(home, page=shown)
         except KNOWN as err:
             raise ToolError(str(err)) from None
+        if not shown:
+            return said
+        return (
+            f"{said}\n\nThe setup page opened in the person's browser. It walks them through each network and takes "
+            "the keys there, so they never go into the chat. Ask them to tell you when they are done, then call "
+            f"{as_tool('setup')} again to see what is connected. Do not open or read the page yourself."
+        )
+
+    def connect_key(network: str) -> str:
+        return f"{home}|connect:{network}"
+
+    def start_connect(network: str, client_id: str, secret: str) -> None:
+        """A sign-in started from the setup page, in the background: the `connect` tool collects the same one."""
+
+        def sign_in() -> str:
+            typed = (client_id, secret) if client_id or secret else None
+            return connect_network(home, network, typed=typed)
+
+        jobs.start(connect_key(network), sign_in)
+
+    def signing(network: str) -> Signing | None:
+        found = jobs.peek(connect_key(network))
+        return Signing(*found) if found is not None else None
+
+    setup_pages = SetupPages(partial(network_setup, home), start_connect, signing)
 
     @server.tool(annotations=WRITES)
     def connect(
         network: Annotated[Network, Field(description="The network to sign in to")],
     ) -> str:
         """Open the network's sign-in page in the person's browser. Their client ID and secret come from the
-        extension's settings, never from the chat. Tell the person a browser tab will open. If they are still
-        signing in when this answers, call it again once they say they are done."""
+        setup page or the extension's settings, never from the chat. Tell the person a browser tab will open. If
+        they are still signing in when this answers, call it again once they say they are done."""
         if remote:
             raise ToolError(
                 f"the person signs in to {network} on their own computer, with `videochain connect {network}` "
@@ -441,7 +481,7 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
                 raise ToolError(str(err)) from None
 
         return jobs.run(
-            f"{home}|connect:{network}",
+            connect_key(network),
             sign_in,
             running=f"The {network} sign-in page is open in the person's browser (it waits 5 minutes). When they "
             f"say they are done, call {as_tool('connect')} with {network} again to see the result.",
@@ -463,7 +503,6 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
             return Progress("trouble", "It could not start. Ask in the chat to try again.")
         return now
 
-    jobs = JOBS
     pages = ApprovalPages(decide, progress=progress)
 
     def review(targets: TargetIds) -> Review:

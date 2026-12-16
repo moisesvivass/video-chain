@@ -41,63 +41,44 @@ You need Claude Desktop, signed in, and an internet connection.
 video-chain uses. You install nothing else yourself. If the extension shows an error right after
 installing, wait a few minutes, then quit Claude and open it again.
 
-## 2. Fill in the form
-
-Open the extension's settings: **Settings > Extensions > video-chain**. Every field is optional, so
-you can fill in one network now and the others later.
-
-| Field | What to enter |
-|---|---|
-| **video-chain folder** | Where it keeps your settings and the list of your posts. Keep the default. |
-| **Your timezone** | Leave it empty to use your computer's own. To use another, write its name from the [timezone list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), exactly like `America/Toronto` or `Europe/Madrid`. Not `EST`, not `GMT-5`. It is used for scheduled times. |
-| **YouTube: client ID** and **client secret** | From step 3, the [YouTube guide](youtube.md) |
-| **Instagram: Meta app ID** and **app secret** | From step 3, the [Instagram guide](meta.md) |
-| **TikTok: client key** and **client secret** | From step 3, the [TikTok guide](tiktok.md) |
-
-The values go from this form straight to video-chain. They never pass through the chat, so the AI never sees
-them.
-
-If the chat later says a field is empty and you did fill it in, quit Claude completely and open it again: the
-form is read when the extension starts.
-
-## 3. Create a developer app for each network
-
-Each network asks you to create your own free developer app. It gives you two values to paste into the form
-from step 2. Follow one guide at a time:
-
-- [YouTube](youtube.md)
-- [Instagram](meta.md)
-- [TikTok](tiktok.md)
-
-Each guide has a box that says **Using the desktop extension? Stop here.** Stop at that box and come back
-to this page. The rest of each guide is for the command line.
-
-## 4. Check the setup and connect your accounts
+## 2. Connect your networks on the setup page
 
 Start a new chat and ask:
 
 > Set up video-chain
 
-**Claude asks before using each tool; allow it.** The answer lists what is ready and what is missing.
+**Claude asks before using each tool; allow it.** A setup page opens in your browser. For each network it says
+where you stand and what to do next:
 
-Then, for each network whose keys you entered, ask:
+1. **Get the network's two keys.** Each network asks you to create your own free developer app once. The page
+   gives the steps and opens the right screens. For YouTube, Google's Personal mode makes this a few clicks: an
+   app only your own Google account can use, with no form to fill in and no warning screen. Instagram and TikTok
+   take longer; the page links their guides: [Instagram](meta.md), [TikTok](tiktok.md).
+2. **Paste the two keys into the page and press Connect.** A tab opens on the network's sign-in. Sign in with the
+   account you post from and accept what it asks. The setup page updates by itself and shows the account it
+   connected. Finish within five minutes: after that the sign-in is dropped and you press Connect again.
 
-> Connect my YouTube
+The keys go from the page straight to your computer's password store (Windows Credential Manager or the macOS
+Keychain). They never pass through the chat, so the AI never sees them, and the page never shows them again.
 
-A browser tab opens on the network's sign-in page. Sign in with the account you post from and accept what it
-asks. **Then go back to the chat and say you finished.** Claude answers with the name of the account it
-connected: check that it is the one you post from. Take your time, but finish within five minutes: after that
-the sign-in is dropped and you ask again.
+When you are done, go back to the chat. Ask "Set up video-chain" again any time to see what is connected; the
+page opens by itself only while nothing is connected yet, so ask Claude to open it if you want to add a network.
 
-On the Google sign-in, expect a warning screen that says **Google hasn't verified this app**. That is normal
-for an app you made yourself. The [YouTube guide](youtube.md#the-screens-you-will-see-when-you-connect) says
-what to click.
+### Or use the extension's settings form
 
-**After a network connects, clear its secret field** in the form from step 2 and save. video-chain has already
-moved the secret into your computer's password store (Windows Credential Manager or the macOS Keychain), so
-the form does not need to hold a second copy. Leave the client ID, app ID and client key fields filled in.
+You can also paste the keys into **Settings > Extensions > video-chain**. The form is read when Claude starts, so
+quit Claude completely and open it again after saving, then ask "connect my YouTube". After a network connects,
+clear its secret field and save: the secret is already in your password store.
 
-## 5. Publish a video
+| Field | What to enter |
+|---|---|
+| **video-chain folder** | Where it keeps your settings and the list of your posts. Keep the default. |
+| **Your timezone** | Leave it empty to use your computer's own. To use another, write its name from the [timezone list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), exactly like `America/Toronto` or `Europe/Madrid`. It is used for scheduled times. |
+| **YouTube: client ID** and **client secret** | From the [YouTube guide](youtube.md) |
+| **Instagram: Meta app ID** and **app secret** | From the [Instagram guide](meta.md) |
+| **TikTok: client key** and **client secret** | From the [TikTok guide](tiktok.md) |
+
+## 3. Publish a video
 
 Ask in the chat, with the video's full path and a line about what the video is:
 

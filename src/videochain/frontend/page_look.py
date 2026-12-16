@@ -88,14 +88,15 @@ DARK = (
 )
 
 
-def document(nonce: str, title: str, body: str, *, refresh: str = "") -> str:
-    """The whole page. `refresh` is its own address, for a page that shows something still going on."""
+def document(nonce: str, title: str, body: str, *, refresh: str = "", style: str = "") -> str:
+    """The whole page. `refresh` is its own address, for a page that shows something still going on. `style` is
+    what one kind of page adds to the shared look."""
     again = f'<meta http-equiv="refresh" content="3;url={html.escape(refresh)}">' if refresh else ""
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<meta name="referrer" content="same-origin">{again}<title>{html.escape(title)} - video-chain</title>'
-        f'<style nonce="{nonce}">{_STYLE}</style></head>\n<body>{body}</body></html>\n'
+        f'<style nonce="{nonce}">{_STYLE}{style}</style></head>\n<body>{body}</body></html>\n'
     )
 
 
