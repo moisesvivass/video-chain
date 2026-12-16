@@ -1,5 +1,6 @@
 """Sign-in for cloud agents whose connector settings take only an address (Claude and Claude Duet, Meta Muse):
-OAuth 2.1 with PKCE and client registration, as MCP asks, served by video-chain itself.
+OAuth 2.1 with PKCE, served by video-chain itself. An agent names itself by the address of its own document
+(`client_documents.py`, the way MCP asks since 2026-07-28) or, as before, registers.
 
 The agent registers, then sends the person to video-chain's own allow page. That page is public (it is reached
 through the tunnel), so it proves who is there the only way video-chain can: the person types the agent key
@@ -51,6 +52,7 @@ from ..auth.agent_keys import AgentKeys
 from ..frontend.approval_page import security_headers
 from ..frontend.page_look import document
 from ..frontend.show import shown
+from .client_documents import ClientDocumentError, ClientDocuments, is_document_address
 
 SIGN_INS_FILE = "agent-sign-ins.json"
 ALLOW_PATH = "/allow"
@@ -93,6 +95,7 @@ class AgentSignIn:
     def __post_init__(self) -> None:
         self.keys = AgentKeys(self.home)
         self.file = self.home / SIGN_INS_FILE
+        self.documents = ClientDocuments(_safe_return)
 
     # --- storage ---------------------------------------------------------------------------------------------
 
@@ -113,6 +116,11 @@ class AgentSignIn:
     # --- clients ---------------------------------------------------------------------------------------------
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        if is_document_address(client_id):  # an agent that names itself by an address: its document says who
+            try:
+                return await self.documents.client(client_id)
+            except ClientDocumentError:
+                return None  # the sign-in stops at the library's "unknown client"
         found = self._read()["clients"].get(client_id)
         return OAuthClientInformationFull.model_validate(found) if found else None
 

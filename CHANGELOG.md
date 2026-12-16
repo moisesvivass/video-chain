@@ -22,6 +22,9 @@ What changed in each version, for the people who use video-chain. The format fol
 
 ### Security
 
+- **Agents can sign in by their own address** (Client ID Metadata Documents, the way MCP asks agents to register
+  since 2026-07-28; open registration stays for older agents). video-chain fetches the agent's document only
+  from a public https site, at the address it checked, with no redirects and a 5 KB cap.
 - Every answer to an agent's sign-in now names video-chain as its issuer (RFC 9207, asked for by MCP since
   2026-07-28), and the sign-in metadata says so. Agents that check it can no longer be handed a code from
   another server.

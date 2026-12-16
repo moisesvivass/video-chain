@@ -152,6 +152,10 @@ out. The agent then gives you the link.
   shown inside another site. It takes no answer sent from another site and ends after five wrong keys.
 - A key made with `--read-only` can only look. The check runs on video-chain, on every call, whatever the
   agent's app says about itself.
+- An agent may name itself by the address of a document on its own site, as MCP now asks, instead of
+  registering. video-chain fetches that document only from a public https site: never from this computer,
+  your home network or a cloud's internal addresses. It follows no redirects, reads at most 5 KB, and accepts
+  the document only if it names that exact address and returns only to https sites.
 - Every answer to a sign-in names video-chain as its sender (`iss`, RFC 9207), so an agent signed in to
   several places is never handed a code from the wrong one.
 - A key is tied to the site its agent first signed in from. If a page made by someone else would send it

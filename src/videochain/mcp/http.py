@@ -220,9 +220,12 @@ def _sign_in_app(sign_in: AgentSignIn, issuer: str, hosts: list[str]) -> App:
     url = AnyHttpUrl(issuer)
     registration, revocation = ClientRegistrationOptions(enabled=True), RevocationOptions(enabled=True)
     routes = create_auth_routes(sign_in, url, client_registration_options=registration, revocation_options=revocation)
-    # The library's metadata, plus what it leaves out: that every answer to a sign-in names its issuer
+    # The library's metadata, plus what it leaves out: every answer to a sign-in names its issuer, and an agent
+    # may name itself by the address of its own document, with no secret, instead of registering
     metadata = build_metadata(url, None, registration, revocation)
     metadata.authorization_response_iss_parameter_supported = True
+    metadata.client_id_metadata_document_supported = True
+    metadata.token_endpoint_auth_methods_supported = ["none", "client_secret_post", "client_secret_basic"]
     told = cors_middleware(MetadataHandler(metadata).handle, ["GET", "OPTIONS"])
     routes = [
         Route(METADATA_PATH, told, methods=["GET", "OPTIONS"]) if getattr(r, "path", "") == METADATA_PATH else r
