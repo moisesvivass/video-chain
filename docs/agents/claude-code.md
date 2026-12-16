@@ -64,6 +64,29 @@ and the exact post for each network, with two buttons: **Post now** and
 Claude Code can also show the post on a card in the chat, but a hook can accept a card with nobody there, so
 cards are off. To turn them on, add the server by hand (below) with `--approval-cards` at the end.
 
+## Running it with nobody watching (`claude -p`)
+
+An agent can run Claude Code on its own, on a schedule or when a job comes in (`claude -p`). Nobody is at
+the computer to answer a permission question, so give the run only the tools its job needs, by name, and
+nothing else. With the server added by hand as `video-chain` (below), the names are `mcp__video-chain__TOOL`;
+with the plugin they are `mcp__plugin_video-chain_video-chain__TOOL`.
+
+| The job | Tools to allow |
+| --- | --- |
+| Look: what is planned, how each post ended | `status`, `show`, `videos` |
+| Prepare a post for the person's yes | the three above, and `add`, `edit` |
+| Send what the person already approved | `publish`, `tick` |
+
+```
+claude -p "..." --allowedTools "mcp__video-chain__status,mcp__video-chain__show,mcp__video-chain__videos"
+```
+
+Leave out `approve`, `resolve` and `accept`: each opens a page on this computer for a person to answer, and
+in an unattended run nobody is there. Leave out `cancel` unless cancelling is the job, and `connect`, which
+only the person can finish. `publish` sends only what the person approved on the page, so allowing it never
+lets the run approve anything. A tool that is not allowed is refused, not asked about, so the run cannot
+stop and wait.
+
 ## Check it works
 
 Say: "set up video-chain". Claude lists what is ready and what is missing.

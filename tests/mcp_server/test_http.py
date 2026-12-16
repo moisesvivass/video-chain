@@ -23,6 +23,7 @@ from mcp_types import ElicitResult
 
 from tests.cli.test_cli import run
 from videochain.auth.agent_keys import PREFIX, AgentKeyError, AgentKeys
+from videochain.mcp.caller import AGENT
 from videochain.mcp.http import AUDIT_FILE, Gate, allowed_hosts, http_app
 from videochain.mcp.server import build
 
@@ -248,3 +249,65 @@ def test_a_key_reaches_only_the_videos_folder_and_starts_no_sign_in(home: Path, 
         )
     assert "just the file name of a video in the videos folder" in add
     assert "the person signs in to youtube on their own computer" in connect
+
+
+def test_a_key_that_only_reads_looks_and_changes_nothing(
+    home: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An agent that answers questions (or reads what strangers wrote) gets a key that can only look: every
+    tool that changes something refuses, named by its annotations, whatever the agent's app says about itself."""
+    run(home, "add", str(clip), "--to", "local", "--notes", "Bread")
+    run(home, "draft", "1")
+    opened: list[str] = []
+    monkeypatch.setattr("videochain.mcp.server.webbrowser.open", lambda page: opened.append(page) or True)
+    with serving(home) as (url, _):
+        looker = AgentKeys(home).add("Muse", read_only=True)
+        answers = remotely(
+            url,
+            looker,
+            ("status", {}),
+            ("show", {"target": 1}),
+            ("videos", {}),
+            ("add", {"file": clip.name, "posts": [{"network": "local"}]}),
+            ("edit", {"target": 1, "text": "changed"}),
+            ("approve", {"targets": [1]}),
+            ("publish", {"targets": [1]}),
+            ("cancel", {"target": 1}),
+            ("tick", {}),
+            yes=True,
+        )
+    looked, changed = answers[:3], answers[3:]
+    assert all('"isError": false' in a or '"is_error": false' in a for a in looked)
+    assert all("can only look" in a and ('"isError": true' in a or '"is_error": true' in a) for a in changed)
+    assert opened == []  # no approval page opened for it
+    assert run(home, "show", "1") == 0  # the draft is untouched
+
+
+def test_a_key_that_only_reads_is_never_trusted_with_cards(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    keys = AgentKeys(home)
+    assert run(home, "agents", "add", "Muse", "--read-only") == 0
+    assert "can only look" in capsys.readouterr().out
+    assert keys.reads_only("Muse") and keys.reads_only("Nobody")  # no key, nothing to change things with
+    assert run(home, "agents", "trust", "Muse") == 1 and not keys.trusts_cards("Muse")
+    assert run(home, "agents", "list") == 0 and "only looks" in capsys.readouterr().out
+    keys.revoke("Muse")
+    keys.add("Muse")
+    assert not keys.reads_only("Muse")  # a new key gets what it is made with
+
+
+def test_the_local_chat_app_is_never_limited(home: Path) -> None:
+    """On this computer there is no agent key: reading only is about a key over HTTP, never the desktop app,
+    even if a name that reads only were somehow set for the call."""
+    AgentKeys(home).add("Muse", read_only=True)
+
+    async def edit_as_muse(remote: bool) -> bool:
+        known = AGENT.set("Muse")
+        try:
+            async with Client(build(home, remote=remote)) as client:
+                answer = await client.call_tool("cancel", {"target": 99})
+        finally:
+            AGENT.reset(known)
+        return any("can only look" in getattr(part, "text", "") for part in answer.content)
+
+    assert asyncio.run(edit_as_muse(remote=True))
+    assert not asyncio.run(edit_as_muse(remote=False))

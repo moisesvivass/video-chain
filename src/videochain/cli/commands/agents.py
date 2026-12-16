@@ -14,6 +14,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     actions = p.add_subparsers(dest="action", required=True, metavar="ACTION")
     add = actions.add_parser("add", help="make a key for one agent; it is shown once")
     add.add_argument("name", help="a name you recognise, like Duet or Muse")
+    add.add_argument(
+        "--read-only",
+        action="store_true",
+        help="it may only look: what is planned and how each post ended. It adds, changes and sends nothing",
+    )
     actions.add_parser("list", help="the agents that have a key")
     revoke = actions.add_parser("revoke", help="take an agent's key away")
     revoke.add_argument("name")
@@ -29,8 +34,10 @@ def agents_cmd(args: argparse.Namespace) -> int:
     keys = AgentKeys(home_of(args))
     try:
         if args.action == "add":
-            key = keys.add(args.name)
+            key = keys.add(args.name, read_only=args.read_only)
             print(f"Key for {args.name.strip()} (shown once, copy it now):\n\n  {key}\n")
+            if args.read_only:
+                print("With it, the agent can only look. It cannot add, change, approve or send anything.")
             print("Paste it in the agent's connector settings as a bearer token (Authorization: Bearer ...).")
             print("Never paste it into a chat. Take it away any time with `videochain agents revoke NAME`.")
         elif args.action == "list":
@@ -39,7 +46,8 @@ def agents_cmd(args: argparse.Namespace) -> int:
                 print("No agent keys yet. Make one with `videochain agents add NAME`.")
             for entry in listed:
                 card = ", approves with a card in its chat" if entry.cards else ""
-                print(f"{entry.name}  (made {entry.created}{card})")
+                looks = ", only looks" if entry.read_only else ""
+                print(f"{entry.name}  (made {entry.created}{looks}{card})")
         elif args.action == "trust":
             keys.trust(args.name.strip(), not args.off)
             if args.off:

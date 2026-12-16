@@ -22,10 +22,11 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 from typing import Annotated, Literal
 
+from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.mcpserver import AcceptedElicitation, Elicit, ElicitationResult, MCPServer, Resolve
 from mcp.server.mcpserver import Context as Call
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_types import ToolAnnotations
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .. import __version__
@@ -113,6 +114,10 @@ TOOLS = frozenset(
         "cancel",
         "publish",
     }
+)
+ONLY_LOOKS = (
+    "This agent can only look: the person gave it a key that reads what is planned and how each post ended, and "
+    "changes nothing. Tell them what you wanted to do, so they can do it themselves or give you a key that can."
 )
 JOB_WAIT = 40.0  # seconds a long tool call waits before answering "still running" (chat apps stop near 60)
 JOBS = Jobs(lambda: JOB_WAIT)  # one per process: a second server for the same home sees the same jobs
@@ -331,6 +336,21 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
 
     instructions = INSTRUCTIONS + REMOTE_NOTE if remote else INSTRUCTIONS
     server = MCPServer("video-chain", instructions=instructions, version=__version__)
+
+    async def only_looking(ctx: ServerRequestContext, call_next: CallNext) -> HandlerResult:
+        """An agent whose key only reads calls only the tools that change nothing. Checked here, on every call,
+        from the tools' own annotations, so a new tool is covered by how it is marked, not by a list."""
+        agent = AGENT.get()
+        if remote and ctx.method == "tools/call" and agent is not None and trusted.reads_only(agent):
+            name = (ctx.params or {}).get("name")
+            looks = {
+                tool.name for tool in await server.list_tools() if tool.annotations and tool.annotations.read_only_hint
+            }
+            if name not in looks:
+                return CallToolResult(content=[TextContent(type="text", text=ONLY_LOOKS)], is_error=True)
+        return await call_next(ctx)
+
+    server.middleware.append(only_looking)
 
     @server.tool(annotations=LOCAL)
     def setup() -> str:
