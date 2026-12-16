@@ -15,8 +15,9 @@ FRAME_WIDTH = 512
 _TURN = {90: "cclock", 270: "clock"}  # degrees counterclockwise to the transpose filter's words
 
 
-def frames(source: Path, duration_s: float, count: int, out_dir: Path) -> list[Path]:
-    """`count` JPEG frames spread evenly over the video, avoiding the very first and last moments."""
+def frames(source: Path, duration_s: float, count: int, out_dir: Path, *, width: int = FRAME_WIDTH) -> list[Path]:
+    """`count` JPEG frames `width` pixels wide, spread evenly over the video, avoiding the very first and last
+    moments."""
     if not count:  # a writer that looks at no pictures: the file is not even opened
         return []
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -29,7 +30,7 @@ def frames(source: Path, duration_s: float, count: int, out_dir: Path) -> list[P
             if frame is None:
                 raise MediaError(f"{source.name}: no picture at {at:.1f} s")
             out = (out_dir / f"frame_{i:02d}.jpg").resolve()
-            _save(frame, out)
+            _save(frame, out, width)
             paths.append(out)
     return paths
 
@@ -53,14 +54,14 @@ def _upright(frame: VideoFrame) -> VideoFrame:
     return turned
 
 
-def _save(frame: VideoFrame, out: Path) -> None:
+def _save(frame: VideoFrame, out: Path, width: int) -> None:
     frame = _upright(frame)
-    height = max(2, round(frame.height * FRAME_WIDTH / frame.width / 2) * 2)
-    picture = frame.reformat(width=FRAME_WIDTH, height=height, format="yuvj420p")
+    height = max(2, round(frame.height * width / frame.width / 2) * 2)
+    picture = frame.reformat(width=width, height=height, format="yuvj420p")
     picture.pts = None
     with av.open(out, "w", format="mjpeg") as image:
         stream = image.add_stream("mjpeg", rate=Fraction(1))
         codec = stream.codec_context
-        codec.width, codec.height, codec.pix_fmt = FRAME_WIDTH, height, "yuvj420p"
+        codec.width, codec.height, codec.pix_fmt = width, height, "yuvj420p"
         image.mux(stream.encode(picture))
         image.mux(stream.encode())

@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 from mcp.server.mcpserver import AcceptedElicitation, Elicit, ElicitationResult, MCPServer, Resolve
 from mcp.server.mcpserver import Context as Call
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_types import ToolAnnotations
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
 from .. import __version__
@@ -47,7 +47,9 @@ from ..frontend.calls import (
     target_text,
     tick_text,
 )
+from ..frontend.chat_views import DASHBOARD, MIME_TYPE, POST_CARD, view_document
 from ..frontend.found import find_post
+from ..frontend.in_chat import dashboard, post_card, still
 from ..frontend.inbox import list_videos, resolve_video, videos_folder
 from ..frontend.known import KNOWN, safe_output
 from ..frontend.onboard import Network, connect_network, ensure_settings, setup_text
@@ -122,6 +124,18 @@ DUE_EVERY = 60.0  # seconds between looks for a scheduled post whose time came
 SENDING = Lock()  # posts approved one after another wait their turn, instead of finding the run lock taken
 FIX_FIRST = "Fix that first: `edit` changes the post, and `connect` signs the person in."
 CARD_LIMIT = 3500  # characters: chat apps may cut a longer approval card, so a longer review goes to the page
+
+
+def shown_in(uri: str) -> dict[str, object]:
+    """A tool's `_meta` naming the screen a chat app that shows MCP Apps draws its answer in. Any other app
+    ignores it and shows the text, which always says everything on its own. The flat key is the older draft's
+    spelling, for apps that have not moved on yet."""
+    return {"ui": {"resourceUri": uri}, "ui/resourceUri": uri}
+
+
+def with_screen(said: str, data: dict[str, object], meta: dict[str, object] | None = None) -> CallToolResult:
+    """The answer as text for the agent and any chat app, with the same thing as data for the screen."""
+    return CallToolResult(content=[TextContent(type="text", text=said)], structured_content=data, _meta=meta)
 
 
 class Approval(BaseModel):
@@ -572,29 +586,42 @@ def build(home: Path, *, cards: bool = False, remote: bool = False) -> MCPServer
         )
         return open_question(target, question, State.MISMATCH)
 
-    @server.tool(annotations=READ)
-    def status() -> str:
-        """Every post and every target: its network, state, time and title."""
+    for uri, name, title in ((POST_CARD, "post-card", "Post preview"), (DASHBOARD, "dashboard", "Your posts")):
+        server.resource(uri, name=name, title=title, mime_type=MIME_TYPE, meta={"ui": {"prefersBorder": True}})(
+            partial(view_document, uri)
+        )
+
+    @server.tool(annotations=READ, meta=shown_in(DASHBOARD))
+    def status() -> CallToolResult:
+        """Every post and every target: its network, state, time and title. A chat app that shows screens
+        draws it as a dashboard for the person."""
         with opened(home) as (settings, ctx):
             networks = ", ".join(sorted(settings.platforms)) or "none"
-            return f"{status_text(settings, ctx, say=as_tool)}\n\nNetworks enabled: {networks}"
+            said = f"{status_text(settings, ctx, say=as_tool)}\n\nNetworks enabled: {networks}"
+            return with_screen(said, dashboard(settings, ctx))
 
-    @server.tool(annotations=ASKS)
-    def show(target: TargetId) -> str:
+    @server.tool(annotations=ASKS, meta=shown_in(POST_CARD))
+    def show(target: TargetId) -> CallToolResult:
         """One target: its settings, draft and history, and exactly what would be published, with anything that
-        stops it from going out."""
+        stops it from going out. A chat app that shows screens also draws a card with the video's post on each
+        of its networks, so after `add` this lets the person see the posts before approving."""
         with opened(home) as (settings, ctx):
             shown = target_text(settings, ctx, target)
             record = ctx.targets.get(target)
+            post = ctx.posts.get(record.post_id)
             if record.state is not State.DRAFTED:
-                return shown
-            screen = review_screen(ctx, record, settings.timezone)
-            step = (
-                FIX_FIRST
-                if screen.problems
-                else f"To publish it, the person approves it with {as_tool('approve', str(target))}."
-            )
-            return "\n".join([shown, "\nWhat would be published", *screen.lines, step])  # the draft as is
+                said, card = shown, post_card(settings, ctx, target)
+            else:
+                screen = review_screen(ctx, record, settings.timezone)
+                step = (
+                    FIX_FIRST
+                    if screen.problems
+                    else f"To publish it, the person approves it with {as_tool('approve', str(target))}."
+                )
+                said = "\n".join([shown, "\nWhat would be published", *screen.lines, step])  # the draft as is
+                card = post_card(settings, ctx, target, {target: screen})
+        picture = still(post.source_path, post.media.duration_s)  # after the store is closed: it reads the video
+        return with_screen(said, card, {"videochain/still": picture} if picture else None)
 
     @server.tool(annotations=WRITES)
     def add(
