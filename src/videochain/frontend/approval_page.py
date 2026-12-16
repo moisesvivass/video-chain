@@ -16,13 +16,13 @@ What the page guards against:
   approval of one is refused if it changed since.
 - Replays: each page decides once. After a yes it only shows how the posts are doing; an unanswered page expires.
 - A click meant for something else: the page opens by itself, so it takes no yes in its first second.
-- Framing, scripts and referrers: no JavaScript, a strict Content-Security-Policy, no framing, and no
+- Framing, scripts and referrers: no JavaScript (the phone's switch between networks is radio buttons and
+  style, outside the form), a strict Content-Security-Policy, no framing, and no
   referrer to any other site.
 """
 
 from __future__ import annotations
 
-import html
 import mimetypes
 import re
 import secrets
@@ -39,6 +39,8 @@ from urllib.parse import parse_qs
 from ..domain.models import Label
 from ..services.context import HasProblems
 from .page_look import document, icon, network_mark
+from .page_look import esc as _e
+from .phone import phone_stage
 from .screen import Screen
 
 EXPIRES_AFTER = 60 * 60  # seconds an unanswered page stays valid: people come back to it later
@@ -437,13 +439,14 @@ class _Handler(BaseHTTPRequestHandler):
         if pending.shown_at is None:
             pending.shown_at = self.owner._clock()
         stage = ""
-        if pending.video.is_file():
-            source = f"/approve/{_e(code)}/video"
+        source = f"/approve/{_e(code)}/video" if pending.video.is_file() else None
+        if question.approval:  # the post as it will look on each network, in a phone
+            stage = phone_stage([post.screen for post in posts], source)
+        elif source is not None:
             stage = (
                 f'<div class=stage><video class=glow src="{source}#t=0.5" muted playsinline preload="metadata" '
                 f'tabindex="-1" aria-hidden="true"></video>'
-                f'<video class=film src="{source}" controls playsinline preload="metadata"></video>'
-                f"<p class=small>Won't play here? Open it from your computer: {_e(posts[0].screen.file)}</p></div>"
+                f'<video class=film src="{source}" controls playsinline preload="metadata"></video></div>'
             )
         box = ""
         if question.field:
@@ -512,10 +515,6 @@ class _Handler(BaseHTTPRequestHandler):
                 return  # the browser stopped reading, as it does when seeking
 
 
-def _e(value: object) -> str:
-    return html.escape(str(value))
-
-
 _LINK = re.compile(r" \((https://[^\s()]+)\)")
 # Only the networks' own terms pages become links: a declaration can repeat an option an agent set (a board id,
 # say), and a link on this page must never lead anywhere an agent chose.
@@ -560,9 +559,8 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     """One network: where the post goes and who sees it, then the post as it will read, then its other settings.
     Only what differs from a plain post is named. A question about a post already approved needs only enough to
     recognise it. `choose` gives it a switch, to leave it out."""
-    seen = "everyone" if screen.public else "link" if "link" in screen.who else "lock"
     keep = ""  # what a scheduled post needs from the person until then
-    facts = [f"<li{' class=open' if screen.public else ''}>{icon(seen)}{_e(_seen(screen))}</li>"]
+    facts = [f"<li{' class=open' if screen.public else ''}>{icon(screen.seen_icon)}{_e(screen.seen_words)}</li>"]
     if approval:
         at, _, keep = screen.when.partition(". ")
         facts.append(f"<li>{icon('time')}{_e(at)}</li>")
@@ -585,12 +583,9 @@ def _place(screen: Screen, approval: bool, *, choose: bool) -> str:
     return (
         f'<section class=place aria-label="{_e(screen.network)}">{head}'
         f"<div class=rest><ul class=facts>{''.join(facts)}</ul>{f'<p class=keep>{_e(keep)}.</p>' if keep else ''}"
-        f"<div class=post>{title}{text}{tags}</div>{f'<ul class=also>{also}</ul>' if also else ''}</div></section>"
+        f"<div class=post>{title}{text}{tags}</div>"
+        f"{f'<p class=label>Declared with the post</p><ul class=also>{also}</ul>' if also else ''}</div></section>"
     )
-
-
-def _seen(screen: Screen) -> str:
-    return screen.who if "(" in screen.who else f"{screen.who} can see it"
 
 
 def _end(screen: Screen, end: Progress) -> str:

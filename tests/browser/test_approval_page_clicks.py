@@ -123,3 +123,24 @@ def test_the_button_wakes_up_only_after_the_page_was_in_sight(
         assert decided == [3]
     finally:
         pages.close()
+
+
+def test_the_phone_switches_between_networks_with_no_script(browser: Any, tmp_path: Path) -> None:
+    """A click on a network's name, or an arrow key, shows the post as that app shows it, and posts nothing."""
+    decided: list[int] = []
+    pages = ApprovalPages(lambda target, digest: decided.append(target) or "Going out.")
+    try:
+        posts = [Post(3, replace(screen("a"), network="TikTok")), Post(4, replace(screen("b"), network="Instagram"))]
+        tab = browser.new_page()
+        tab.goto(pages.open(posts, tmp_path / "none.mp4"))
+        assert tab.locator(".ui-0").is_visible() and not tab.locator(".ui-1").is_visible()
+        tab.locator("label[for=look-1]").click()
+        assert tab.locator(".ui-1").is_visible() and not tab.locator(".ui-0").is_visible()
+        assert tab.locator(".says-1").is_visible()
+        tab.get_by_role("radio", name="Reels").press("ArrowLeft")
+        assert tab.locator(".ui-0").is_visible()
+        tab.get_by_text("Hide the app's buttons").click()  # a phone has no pointer to hover with
+        assert not tab.locator(".ui-0").is_visible()
+        assert decided == [] and tab.get_by_role("button", name="Post now").is_visible()
+    finally:
+        pages.close()

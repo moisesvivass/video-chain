@@ -61,6 +61,26 @@ class Screen:
     options: str
     draft: tuple[str, ...]  # the same title, tags and text as lines, for the terminal and the card
     problems: tuple[Problem, ...] = ()
+    handle: str = ""  # the account's name alone, without a note on why it could not be checked
+    drafted: bool = False  # sent to the network's app as a draft for the person to post, not posted
+    file_name: str = ""
+    vertical: bool = True  # taller than wide: a phone's feed fills its screen with it
+    """The video's file name alone, for a page: a page can be shared as a picture, and the folders around the file
+    can name the person (C:\\Users\\name\\...)."""
+
+    @property
+    def name(self) -> str:
+        """The account as the network's app shows it."""
+        return self.handle or self.account
+
+    @property
+    def seen_icon(self) -> str:
+        return "everyone" if self.public else "link" if "link" in self.who else "lock"
+
+    @property
+    def seen_words(self) -> str:
+        """Who can see it, as a sentence."""
+        return self.who if self.drafted or "(" in self.who else f"{self.who} can see it"
 
     @property
     def sound(self) -> str:
@@ -90,7 +110,7 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
     caps, draft = platform.capabilities, request.draft
     network = NETWORKS.get(target.platform, target.platform)
     unsent = [f for f, value in (("title", draft.title), ("tags", draft.tags)) if value and f not in caps.sends]
-    account, signed_out = _account(ctx, target, network)
+    account, handle, signed_out = _account(ctx, target, network)
     drafted = is_draft(target)  # who sees it is chosen in the app, not here
     return Screen(
         digest=approval_digest(request),
@@ -115,21 +135,25 @@ def review_screen(ctx: Context, target: TargetRecord, tz: ZoneInfo) -> Screen:
             *_account_problems(platform, request, signed_out),
             *ctx.problems(request, ctx.clock.now()),
         ),
+        handle=handle,
+        drafted=drafted,
+        vertical=request.media.is_vertical,
     )
 
 
-def _account(ctx: Context, target: TargetRecord, network: str) -> tuple[str, tuple[Problem, ...]]:
+def _account(ctx: Context, target: TargetRecord, network: str) -> tuple[str, str, tuple[Problem, ...]]:
     """The account by the name a person knows it by, asked of the network now: the settings only hold an id,
     and the sign-in may have been to another channel than they think. A sign-in that is missing or over is a
-    problem: nobody should say yes to a post that cannot go out."""
+    problem: nobody should say yes to a post that cannot go out. Returns (as said, name alone, problems)."""
     known = shown(target.account_id)
     try:
         name = ctx.platform(target.platform).account_name()
     except PlatformError as err:
         if err.kind is ErrorKind.AUTH:
-            return known, (Problem("account", f"you are not signed in to {network}: {shown(err.reason)}"),)
-        return f"{known} (its name could not be checked just now)", ()
-    return shown(name) or known, ()
+            return known, known, (Problem("account", f"you are not signed in to {network}: {shown(err.reason)}"),)
+        return f"{known} (its name could not be checked just now)", known, ()
+    said = shown(name) or known
+    return said, said, ()
 
 
 def _account_problems(platform: object, request: PublishRequest, signed_out: tuple[Problem, ...]) -> list[Problem]:
