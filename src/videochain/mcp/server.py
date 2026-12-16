@@ -33,6 +33,7 @@ from ..auth.agent_keys import AgentKeys
 from ..config.settings import CONFIG_NAME, Settings, default_home, form_home, load
 from ..domain.gate import approval_expires
 from ..domain.paths import shown_path
+from ..domain.states import Event as ChainEvent
 from ..domain.states import State
 from ..frontend.approval_page import DECLINE, ApprovalPages, Post, Progress, Question
 from ..frontend.calls import (
@@ -267,6 +268,15 @@ def time_came(ctx: Context, target: TargetRecord) -> bool:
     return approved_at is not None and at is not None and at <= ctx.clock.now() < approval_expires(approved_at, at)
 
 
+def platform_cut(ctx: Context, target: TargetRecord) -> str:
+    """What the platform itself said it left out of a live post, as a sentence; empty for a mismatch the read-back
+    found, whose comparison is for the chat, not for this page."""
+    mismatches = [e for e in ctx.events.for_target(target.id) if e.kind == ChainEvent.MISMATCH]
+    if not mismatches or mismatches[-1].detail.get("by") != "platform" or not target.last_error:
+        return ""
+    return f"{target.last_error}."
+
+
 def post_progress(ctx: Context, target: TargetRecord, settings: Settings) -> Progress:
     """Where an approved target stands, in a sentence for the person who approved it."""
     network = NETWORKS.get(target.platform, target.platform)
@@ -284,7 +294,8 @@ def post_progress(ctx: Context, target: TargetRecord, settings: Settings) -> Pro
         case State.PUBLISHED | State.VERIFIED:
             return Progress("done", "It is posted." if link else f"It is posted. Open {network} to see it.", link)
         case State.MISMATCH:
-            return Progress("done", "It is posted, but not exactly as you approved it. Ask about it in the chat.", link)
+            said = "It is posted, but not exactly as you approved it."
+            return Progress("done", f"{said} {platform_cut(ctx, target) or 'Ask about it in the chat.'}", link)
         case State.APPROVED | State.QUEUED if time and not holds:
             return Progress("later", f"It goes out {time}. Keep this computer on and your chat app open then.")
         case State.APPROVED | State.QUEUED | State.PUBLISHING:

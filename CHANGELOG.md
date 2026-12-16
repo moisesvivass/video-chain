@@ -25,6 +25,12 @@ What changed in each version, for the people who use video-chain. The format fol
 - **Approve in the agent's chat.** `videochain agents trust NAME` lets an agent you trust show you the approval
   card in its own chat, on your phone or anywhere. Other agents keep the page on your computer.
 
+### Fixed
+
+- **An Instagram Reel that went out without its text says so at once.** Instagram can publish a Reel and drop its
+  text or tags. video-chain now tells you right away what is missing and how to add it in the app, instead of
+  finding it half an hour later.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

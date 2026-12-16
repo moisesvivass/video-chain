@@ -114,8 +114,12 @@ class Problem:
 
 @dataclass(frozen=True)
 class Published:
+    """The post is live. `dropped` is what the platform says it left out of it (its text, say), in words for the
+    person; empty when it took everything."""
+
     remote_id: str
     url: str | None = None
+    dropped: str = ""
 
 
 @dataclass(frozen=True)

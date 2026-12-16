@@ -263,6 +263,15 @@ def retry_target(ctx: Context, target_id: int) -> str:
     return _approve_again(retry(ctx, target_id))
 
 
+def where_and_why(target: TargetRecord) -> tuple[str | None, ...]:
+    """The post's link, or what went wrong; both for a post that is out but not as approved, so a link never
+    hides what the platform left out."""
+    link = shown_link(target.remote_url) if target.remote_url else None
+    if target.state is State.MISMATCH:
+        return link, target.last_error
+    return (link or target.last_error,)
+
+
 def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = as_command) -> str:
     """Publishing a target that is already out is not an error: it is answered with where it is, and nothing
     is uploaded again."""
@@ -276,8 +285,7 @@ def publish_target(settings: Settings, ctx: Context, target_id: int, say: Say = 
         )
     with runner_lock(settings.lock_path):
         after, note = publish_step(ctx, target_id)
-    where = shown_link(after.remote_url or "") or after.last_error or ""
-    head = f"Target {after.id} is {state_label(ctx, after)}. {where}".rstrip()
+    head = " ".join(filter(None, (f"Target {after.id} is {state_label(ctx, after)}.", *where_and_why(after))))
     nxt = NEXT.get(after.state)
     return _text(head, note, nxt(say, str(after.id)) if nxt else "", _paste(ctx, after))
 
